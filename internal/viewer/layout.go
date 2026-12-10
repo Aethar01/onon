@@ -59,19 +59,31 @@ func (a *App) contentBoxesLoaded() bool {
 // when first_page_offset is set, then pairs; otherwise one page each. Each
 // spread is a slice of one shared page list, which callers must not modify.
 func (a *App) spreads() [][]int {
+	key := spreadCacheKey{pageCount: a.pageCount, dualPage: a.dualPage, firstPageOffset: a.firstPageOffset}
+	if a.spreadKey == key && len(a.spreadsCache) > 0 || (a.pageCount == 0 && len(a.spreadsCache) == 0 && a.spreadKey == key) {
+		return a.spreadsCache
+	}
 	pages := make([]int, a.pageCount)
 	for i := range pages {
 		pages[i] = i
 	}
 	spreads := make([][]int, 0, a.pageCount)
+	pageToSpread := make([]int, a.pageCount)
 	for page := 0; page < a.pageCount; {
 		n := 2
 		if !a.dualPage || a.firstPageOffset && page == 0 || page+1 >= a.pageCount {
 			n = 1
 		}
+		idx := len(spreads)
 		spreads = append(spreads, pages[page:page+n:page+n])
+		for k := range n {
+			pageToSpread[page+k] = idx
+		}
 		page += n
 	}
+	a.spreadKey = key
+	a.spreadsCache = spreads
+	a.pageToSpread = pageToSpread
 	return spreads
 }
 
@@ -79,21 +91,24 @@ func (a *App) spreads() [][]int {
 // overview a grid of spreads, their pages edge to edge.
 func (a *App) baseRows() []rowLayout {
 	spreads := a.spreads()
-	arena := newRowArena(a.pageCount)
+	arena := a.reuseRowArena(a.pageCount)
 	if a.overview != nil {
 		// Every cell takes the widest cell's width so columns line up.
 		slot := a.overviewSlot()
 		columns := a.overviewColumns()
-		rows := make([]rowLayout, 0, len(spreads)/columns+1)
+		want := len(spreads)/columns + 1
+		rows := a.reuseRowsBuf(want)
 		for i := 0; i < len(spreads); i += columns {
 			rows = append(rows, a.baseRow(arena, spreads[i:min(len(spreads), i+columns)], float64(a.config.OverviewGap), 0, slot))
 		}
+		a.rowsBuf = rows
 		return rows
 	}
-	rows := make([]rowLayout, len(spreads))
+	rows := a.reuseRowsBuf(len(spreads))
 	for i := range spreads {
-		rows[i] = a.baseRow(arena, spreads[i:i+1], 0, float64(a.horizontalGap()), 0)
+		rows = append(rows, a.baseRow(arena, spreads[i:i+1], 0, float64(a.horizontalGap()), 0))
 	}
+	a.rowsBuf = rows
 	return rows
 }
 
@@ -105,8 +120,26 @@ type rowArena struct {
 	floats []float64
 }
 
-func newRowArena(pages int) *rowArena {
-	return &rowArena{pages: make([]int, pages), floats: make([]float64, 6*pages)}
+func (a *App) reuseRowArena(pages int) *rowArena {
+	if cap(a.arenaPages) < pages {
+		a.arenaPages = make([]int, pages)
+	} else {
+		a.arenaPages = a.arenaPages[:pages]
+	}
+	needFloats := 6 * pages
+	if cap(a.arenaFloats) < needFloats {
+		a.arenaFloats = make([]float64, needFloats)
+	} else {
+		a.arenaFloats = a.arenaFloats[:needFloats]
+	}
+	return &rowArena{pages: a.arenaPages, floats: a.arenaFloats}
+}
+
+func (a *App) reuseRowsBuf(want int) []rowLayout {
+	if cap(a.rowsBuf) < want {
+		return make([]rowLayout, 0, want)
+	}
+	return a.rowsBuf[:0]
 }
 
 // carve takes the next n elements of buf as an empty slice with room for n.
@@ -398,7 +431,10 @@ func rotatedBoundsOrigin(bounds mupdf.Rect, scale, rotation float64) (float64, f
 }
 
 func rotatedBounds(bounds mupdf.Rect, rotation float64) (float64, float64, float64, float64) {
-	points := []mupdf.Point{
+	if normalizeRotation(rotation) == 0 {
+		return float64(bounds.X0), float64(bounds.Y0), float64(bounds.X1), float64(bounds.Y1)
+	}
+	points := [4]mupdf.Point{
 		{X: float64(bounds.X0), Y: float64(bounds.Y0)},
 		{X: float64(bounds.X1), Y: float64(bounds.Y0)},
 		{X: float64(bounds.X0), Y: float64(bounds.Y1)},
@@ -419,7 +455,11 @@ func rotatedBounds(bounds mupdf.Rect, rotation float64) (float64, float64, float
 func transformPoint(x, y, scale, rotation float64) (float64, float64) {
 	x *= scale
 	y *= scale
-	radians := normalizeRotation(rotation) * math.Pi / 180
+	rot := normalizeRotation(rotation)
+	if rot == 0 {
+		return x, y
+	}
+	radians := rot * math.Pi / 180
 	sin, cos := math.Sin(radians), math.Cos(radians)
 	return x*cos - y*sin, x*sin + y*cos
 }
@@ -428,7 +468,11 @@ func inverseTransformPoint(x, y, scale, rotation float64) (float64, float64) {
 	if scale == 0 {
 		return x, y
 	}
-	radians := normalizeRotation(rotation) * math.Pi / 180
+	rot := normalizeRotation(rotation)
+	if rot == 0 {
+		return x / scale, y / scale
+	}
+	radians := rot * math.Pi / 180
 	sin, cos := math.Sin(radians), math.Cos(radians)
 	return (x*cos + y*sin) / scale, (-x*sin + y*cos) / scale
 }

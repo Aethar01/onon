@@ -159,11 +159,19 @@ func (g *windowGroup) run() error {
 		if g.allQuit() {
 			break
 		}
-		wait := g.windows[0].eventWaitTimeoutMS()
-		for _, w := range g.windows[1:] {
-			wait = min(wait, w.eventWaitTimeoutMS())
+		wait := -1
+		for _, w := range g.windows {
+			if tw := w.eventWaitTimeoutMS(); tw >= 0 && (wait < 0 || tw < wait) {
+				wait = tw
+			}
 		}
-		if sdl.WaitEventTimeout(&event, int32(wait)) {
+		var got bool
+		if wait < 0 {
+			got = sdl.WaitEvent(&event)
+		} else {
+			got = sdl.WaitEventTimeout(&event, int32(wait))
+		}
+		if got {
 			if err := g.handleEvent(&event); err != nil {
 				return err
 			}
@@ -261,7 +269,7 @@ func (g *windowGroup) documentsOpen() int {
 // newWindow opens path, at page when it is above 0, or nothing when path
 // is empty, in a new window of this process, sharing from's runtime.
 func (g *windowGroup) newWindow(from *App, path string, page int) (*App, error) {
-	w := newApp(from.runtime, from.iconBytes, NewOptions{Verbose: from.verbose, LaunchArgs: from.launchArgs})
+	w := newApp(from.runtime, from.iconBytes, NewOptions{Verbose: from.verbose, LaunchArgs: from.launchArgs, DeferFontLoad: true})
 	w.group = g
 	w.singleInstance = from.singleInstance
 	w.jumpBack = from.jumpsForNewTab()

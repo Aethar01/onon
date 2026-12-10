@@ -105,6 +105,7 @@ func (a *App) writeDocument(path string, force bool) {
 	if target == a.docPath {
 		a.savedPos = a.editPos
 		a.setUnsaved(false)
+		a.document.onChange = a.wakeLoop
 		a.document.record(a.docPath) // our own write is not an outside change
 	}
 	a.message = "wrote " + filepath.Base(target)

@@ -246,7 +246,7 @@ func (a *App) advanceTitleBar() {
 		t.pressed = titleButtonNone
 		a.pendingRedraw = true
 	}
-	if t.shown && t.pressed == titleButtonNone {
+	if t.shown && t.pressed == titleButtonNone && (!a.tabBarSharesTitleRow() || t.hovered != titleButtonNone) {
 		x, y, ok := a.pointerInWindow()
 		a.noteTitleBarPointer(x, y, ok)
 	}
@@ -285,7 +285,7 @@ func (a *App) titleBarWaitTimeout() time.Duration {
 	if a.titleBar.fading(time.Now()) {
 		return a.animationFrameDuration()
 	}
-	if a.titleBar.shown {
+	if a.titleBar.shown && (!a.tabBarSharesTitleRow() || a.titleBar.hovered != titleButtonNone || a.titleBar.pressed != titleButtonNone) {
 		return titleBarHoverPoll
 	}
 	return 0

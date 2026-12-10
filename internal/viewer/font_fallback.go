@@ -70,24 +70,26 @@ func (f *fallbackFace) glyph(r rune) fallbackRune {
 
 // find loads an installed font that has r, or returns the UI font.
 func (f *fallbackFace) find(r rune) font.Face {
-	if !f.scanned {
-		f.scanned = true
-		fontMap, err := systemFontMap()
-		if err != nil {
-			log.Printf("UI font fallback: %v", err)
-			return f.Face
+	var location fontscan.Location
+	var found bool
+	if err := withSystemFontMap(func(fontMap *fontscan.FontMap) {
+		fontMap.SetQuery(fontscan.Query{Families: f.families, Aspect: f.aspect})
+		resolved := fontMap.ResolveFace(r)
+		if resolved == nil || resolved.Font == nil {
+			return
 		}
-		f.fontMap = fontMap
-	}
-	if f.fontMap == nil {
+		location = fontMap.FontLocation(resolved.Font)
+		found = location.File != ""
+	}); err != nil {
+		if !f.scanned {
+			f.scanned = true
+			log.Printf("UI font fallback: %v", err)
+		}
 		return f.Face
 	}
-	f.fontMap.SetQuery(fontscan.Query{Families: f.families, Aspect: f.aspect})
-	found := f.fontMap.ResolveFace(r)
-	if found == nil || found.Font == nil {
+	if !found {
 		return f.Face
 	}
-	location := f.fontMap.FontLocation(found.Font)
 	if face, ok := f.loaded[location]; ok {
 		return face
 	}

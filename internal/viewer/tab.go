@@ -449,6 +449,17 @@ func (a *App) leaveTab() {
 	a.pendingCount = ""
 	a.pendingMark = ""
 	a.cache.keepProtected()
+	if a.renderWorker != nil {
+		a.renderWorker.SetWanted(nil)
+		a.renderWorker.SetVisible(nil)
+		a.renderWorker.DrainUnwanted(a.renderGeneration)
+		a.renderWorker.discardUpdates()
+	}
+	if a.doc != nil {
+		a.doc.ShrinkCaches()
+	}
+	clear(a.renderPending)
+	a.prefetchValid = false
 }
 
 // enterTab shows the tab that has just become a.tab, previous being the
@@ -757,7 +768,7 @@ func (a *App) restoreTabs(w config.WindowTabs) {
 		}
 		t := a.emptyTab()
 		t.pendingPath = path
-		a.withTab(t, a.rebindInstanceServer) // --unique finds it before it loads
+		t.rebindInstanceServer(a.singleInstance, a.wakeLoop, a.logf) // --unique finds it before it loads
 		tabs = append(tabs, t)
 	}
 	a.tabs = tabs
@@ -781,7 +792,7 @@ func (a *App) restoreNativeTabs(w config.WindowTabs) {
 			continue
 		}
 		tab.pendingPath = path
-		tab.withTab(tab.tab, tab.rebindInstanceServer)
+		tab.tab.rebindInstanceServer(tab.singleInstance, tab.wakeLoop, tab.logf)
 		tab.setWindowTitle()
 		platform.AddTab(a.window, tab.window)
 		order = append(order, tab)

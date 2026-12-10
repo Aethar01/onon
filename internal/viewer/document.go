@@ -224,6 +224,7 @@ func (a *App) openDocumentWithPassword(path string, opts openDocumentOptions, pa
 	}
 	a.runtime.SetPageCount(pages)
 
+	a.document.onChange = a.wakeLoop
 	if opts.remote != nil {
 		a.remoteInfo = *opts.remote
 		a.document.recordRemote(*opts.remote)
@@ -294,6 +295,7 @@ func (a *App) resetForNewDocument(password string) {
 	a.scale = 1
 	a.scrollX = 0
 	a.scrollY = 0
+	a.stopMatchContextLoader()
 	a.search = searchState{}
 	a.outlineMenu = outlineMenuState{}
 	a.keybindMenu = keybindMenuState{}
@@ -390,6 +392,8 @@ func (a *App) installDocument(doc *mupdf.Document, path, file string, pages, sta
 	a.pageLinks = map[int][]mupdf.Link{}
 	a.pageRevisions = nil
 	a.outline = nil
+	a.outlineLoading = false
+	a.outlineReady = nil
 	a.viewEvents = viewStateEvents{}
 	a.selection = textSelection{}
 }

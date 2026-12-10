@@ -224,9 +224,11 @@ func (a *App) moveOverviewSelection(delta int) {
 
 // spreadOf returns the index and pages of the spread holding page.
 func (a *App) spreadOf(page int) (int, []int) {
-	for i, spread := range a.spreads() {
-		if slices.Contains(spread, page) {
-			return i, spread
+	spreads := a.spreads()
+	if page >= 0 && page < len(a.pageToSpread) {
+		i := a.pageToSpread[page]
+		if i >= 0 && i < len(spreads) {
+			return i, spreads[i]
 		}
 	}
 	return 0, []int{page}

@@ -18,6 +18,7 @@ type documentSession struct {
 	remote     *watcher.Remote // in place of watcher for a document on an SSH host
 	pollRemote bool            // auto_reload: whether remote watches check at all
 	delay      time.Duration   // how long writes must settle before a change is reported
+	onChange   func()          // wakes the event loop when a watch fires
 	mod        time.Time
 	size       int64
 
@@ -40,6 +41,9 @@ func (s *documentSession) record(path string) {
 		return
 	}
 	s.watcher = w
+	if s.onChange != nil {
+		s.watcher.SetOnChange(s.onChange)
+	}
 	s.watcher.Record(path)
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
@@ -65,6 +69,9 @@ func (s *documentSession) recordRemote(info remote.Info) {
 	s.stopWatching()
 	if remote.Watchable(info.URI) {
 		s.remote = watcher.NewRemote(info, s.pollRemote)
+		if s.onChange != nil {
+			s.remote.SetOnChange(s.onChange)
+		}
 	}
 }
 
@@ -299,14 +306,14 @@ func (a *App) saveDocumentSession() {
 	if a == nil || !a.config.SessionDatabase || a.docPath == "" || a.pageCount == 0 {
 		return
 	}
-	_ = config.SetDocumentSession(a.docPath, a.captureViewState().documentSession())
+	config.SetDocumentSessionAsync(a.docPath, a.captureViewState().documentSession())
 }
 
 func (a *App) recordRecentFile(path string) {
 	if a == nil || !a.config.SessionDatabase || path == "" {
 		return
 	}
-	_ = config.RecordRecentFile(path, a.config.RecentFilesMax)
+	config.RecordRecentFileAsync(path, a.config.RecentFilesMax)
 	if !remote.IsURI(path) {
 		platform.NoteRecentDocument(path) // the system's lists hold local files
 	}

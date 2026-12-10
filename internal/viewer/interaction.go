@@ -354,6 +354,9 @@ func (a *App) extractSelection(page, first, last int, firstPoint, lastPoint mupd
 }
 
 func (a *App) emitSelectionChanged() {
+	if a.runtime == nil || !a.runtime.HasPluginEventSubscribers("selection_changed") {
+		return
+	}
 	pages := make([]int, len(a.selection.parts))
 	for i, part := range a.selection.parts {
 		pages[i] = part.page + 1

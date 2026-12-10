@@ -28,7 +28,7 @@ func (a *App) raiseWindow() {
 func (a *App) EnableSingleInstance() {
 	a.singleInstance = true
 	for _, t := range a.tabList() {
-		a.withTab(t, a.rebindInstanceServer)
+		t.rebindInstanceServer(true, a.wakeLoop, a.logf)
 	}
 	g := a.windowGroup()
 	if g.server != nil {
@@ -42,6 +42,7 @@ func (a *App) EnableSingleInstance() {
 		a.logf("not listening for new tabs: %v", err)
 		return
 	}
+	g.server.SetOnDelivery(func() { g.waker.wake() })
 	a.noteLastWindow()
 }
 
@@ -58,31 +59,36 @@ func (a *App) noteLastWindow() {
 	}
 }
 
-// rebindInstanceServer points the listener at the current document. Losing the
+// rebindInstanceServer points the active tab's listener at its current document.
+func (a *App) rebindInstanceServer() {
+	a.tab.rebindInstanceServer(a.singleInstance, a.wakeLoop, a.logf)
+}
+
+// rebindInstanceServer points t's listener at t's current document. Losing the
 // address is normal when another window already shows this file; that window
 // answers for it and this one simply does not listen.
-func (a *App) rebindInstanceServer() {
-	if !a.singleInstance {
+func (t *tab) rebindInstanceServer(singleInstance bool, wake func(), logf func(string, ...any)) {
+	if !singleInstance || t == nil {
 		return
 	}
 	// Work out what this document needs before touching the current listener,
 	// so an unchanged document keeps the address it already holds.
 	wanted := ""
-	if path := cmp.Or(a.docPath, a.pendingPath); path != "" {
+	if path := cmp.Or(t.docPath, t.pendingPath); path != "" {
 		address, err := instance.AddressFor(path)
 		if err != nil {
-			a.logf("single instance unavailable: %v", err)
+			logf("single instance unavailable: %v", err)
 		} else {
 			wanted = address
 		}
 	}
-	if a.instanceServer != nil && a.instanceAddress == wanted {
+	if t.instanceServer != nil && t.instanceAddress == wanted {
 		return
 	}
-	if a.instanceServer != nil {
-		a.instanceServer.Close()
-		a.instanceServer = nil
-		a.instanceAddress = ""
+	if t.instanceServer != nil {
+		t.instanceServer.Close()
+		t.instanceServer = nil
+		t.instanceAddress = ""
 	}
 	if wanted == "" {
 		return
@@ -90,12 +96,13 @@ func (a *App) rebindInstanceServer() {
 	address := wanted
 	server, err := instance.Listen(address)
 	if err != nil {
-		a.logf("not listening for %q: %v", remote.Display(a.docPath), err)
+		logf("not listening for %q: %v", remote.Display(t.docPath), err)
 		return
 	}
-	a.instanceServer = server
-	a.instanceAddress = address
-	a.logf("listening for instance commands on %q", address)
+	server.SetOnDelivery(wake)
+	t.instanceServer = server
+	t.instanceAddress = address
+	logf("listening for instance commands on %q", address)
 }
 
 // CloseInstanceServer releases every tab's address at shutdown.

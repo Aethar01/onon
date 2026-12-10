@@ -1,13 +1,13 @@
 package viewer
 
 import (
-	"container/list"
 	"image"
 	"image/color"
 	"log"
 	"math"
 	"slices"
 
+	"onon/internal/cache"
 	"onon/internal/config"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
@@ -142,13 +142,66 @@ func (a *App) drawDefaultBox(renderer *sdl.Renderer, st *config.Style, rect sdl.
 	if parts&boxBody != 0 {
 		a.drawShader(renderer, st, box, shape)
 	}
+	plainRect := shape.Kind == "rect" && shape.radius == [4]float32{}
 	if clr := a.styleColor(st.Fill.V, opacity); clr.A > 0 && parts&boxBody != 0 {
-		a.drawMask(renderer, maskSpec{shape: shape, w: box.W, h: box.H}, box.X, box.Y, clr)
+		if plainRect {
+			a.fillRect(renderer, sdl.FRect{X: float32(box.X), Y: float32(box.Y), W: float32(box.W), H: float32(box.H)}, clr)
+		} else {
+			a.drawMask(renderer, maskSpec{shape: shape, w: box.W, h: box.H}, box.X, box.Y, clr)
+		}
 	}
 	if width := a.lineWidth(st.BorderWidth.V); width > 0 && parts&boxBorder != 0 {
 		if clr := a.styleColor(st.BorderColor.V, opacity); clr.A > 0 {
-			mask := maskSpec{shape: shape, w: box.W, h: box.H, border: width, sides: st.BorderSides.V}
-			a.drawMask(renderer, mask, box.X, box.Y, clr)
+			if plainRect && width == float32(math.Trunc(float64(width))) {
+				a.drawPlainRectBorder(renderer, box, width, st.BorderSides.V, clr)
+			} else {
+				mask := maskSpec{shape: shape, w: box.W, h: box.H, border: width, sides: st.BorderSides.V}
+				a.drawMask(renderer, mask, box.X, box.Y, clr)
+			}
+		}
+	}
+}
+
+// fillRect fills rect in clr without heap-allocating the SDL rect.
+func (a *App) fillRect(renderer *sdl.Renderer, rect sdl.FRect, clr color.RGBA) error {
+	if !sdl.SetRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
+		return sdlError("set draw color")
+	}
+	a.drawRects[0] = rect
+	return renderBool(sdl.RenderFillRect(renderer, &a.drawRects[0]), "fill rect")
+}
+
+// drawPlainRectBorder draws integer-width borders on an unrounded rectangle
+// using up to four filled rects, avoiding a 9-slice mask texture and blending
+// corners only once.
+func (a *App) drawPlainRectBorder(renderer *sdl.Renderer, box sdl.Rect, width float32, sides config.Sides, clr color.RGBA) {
+	if sides == 0 {
+		return
+	}
+	x, y, w, h := float32(box.X), float32(box.Y), float32(box.W), float32(box.H)
+	top, bottom, left, right := float32(0), float32(0), float32(0), float32(0)
+	if sides&config.SideTop != 0 {
+		top = min(width, h)
+		a.fillRect(renderer, sdl.FRect{X: x, Y: y, W: w, H: top}, clr)
+	}
+	if sides&config.SideBottom != 0 {
+		bottom = min(width, max(0, h-top))
+		if bottom > 0 {
+			a.fillRect(renderer, sdl.FRect{X: x, Y: y + h - bottom, W: w, H: bottom}, clr)
+		}
+	}
+	innerH := h - top - bottom
+	if innerH <= 0 {
+		return
+	}
+	if sides&config.SideLeft != 0 {
+		left = min(width, w)
+		a.fillRect(renderer, sdl.FRect{X: x, Y: y + top, W: left, H: innerH}, clr)
+	}
+	if sides&config.SideRight != 0 {
+		right = min(width, max(0, w-left))
+		if right > 0 {
+			a.fillRect(renderer, sdl.FRect{X: x + w - right, Y: y + top, W: right, H: innerH}, clr)
 		}
 	}
 }
@@ -224,6 +277,8 @@ type mask struct {
 	// hollow is a sliced mask whose middle is empty, as a shadow cut
 	// away under its page is, so the middle is not drawn.
 	hollow bool
+	tinted bool
+	tint   color.RGBA
 }
 
 // blurMargin is how far a blur reaches beyond a shape.
@@ -234,29 +289,37 @@ func blurMargin(blur float32) int32 {
 	return int32(math.Ceil(1.5*float64(blur))) + 1 // three standard deviations
 }
 
+// maskSpans computes the 1- or 3-slice spans of a mask along one axis without
+// heap allocation: each entry is {src start, len}, {dst start, len}.
+func maskSpans(size, full, slice int32) ([3][2][2]int32, int) {
+	if slice == 0 {
+		return [3][2][2]int32{{{0, size}, {0, full}}}, 1
+	}
+	return [3][2][2]int32{
+		{{0, slice}, {0, slice}},
+		{{slice, size - 2*slice}, {slice, full - 2*slice}},
+		{{size - slice, slice}, {full - slice, slice}},
+	}, 3
+}
+
 // drawMask draws spec's mask with its box at x, y in clr.
 func (a *App) drawMask(renderer *sdl.Renderer, spec maskSpec, x, y int32, clr color.RGBA) {
 	m, ok := a.shapeMask(renderer, spec)
 	if !ok {
 		return
 	}
-	sdl.SetTextureColorMod(m.texture, clr.R, clr.G, clr.B)
-	sdl.SetTextureAlphaMod(m.texture, clr.A)
-	full := sdl.Rect{X: x - m.pad, Y: y - m.pad, W: spec.w + 2*m.pad, H: spec.h + 2*m.pad}
-	// The mask's columns and rows: the left and right slices as they are,
-	// and the middle stretched to the rest.
-	spans := func(size, full, slice int32) [][2][2]int32 { // {src start, len}, {dst start, len}
-		if slice == 0 {
-			return [][2][2]int32{{{0, size}, {0, full}}}
-		}
-		return [][2][2]int32{
-			{{0, slice}, {0, slice}},
-			{{slice, size - 2*slice}, {slice, full - 2*slice}},
-			{{size - slice, slice}, {full - slice, slice}},
-		}
+	if !m.tinted || m.tint != clr {
+		sdl.SetTextureColorMod(m.texture, clr.R, clr.G, clr.B)
+		sdl.SetTextureAlphaMod(m.texture, clr.A)
+		m.tinted, m.tint = true, clr
 	}
-	for i, col := range spans(m.w, full.W, m.sliceX) {
-		for j, row := range spans(m.h, full.H, m.sliceY) {
+	full := sdl.Rect{X: x - m.pad, Y: y - m.pad, W: spec.w + 2*m.pad, H: spec.h + 2*m.pad}
+	cols, nCols := maskSpans(m.w, full.W, m.sliceX)
+	rows, nRows := maskSpans(m.h, full.H, m.sliceY)
+	for i := range nCols {
+		col := cols[i]
+		for j := range nRows {
+			row := rows[j]
 			if col[1][1] <= 0 || row[1][1] <= 0 || m.hollow && i == 1 && j == 1 {
 				continue
 			}
@@ -271,7 +334,7 @@ func (a *App) drawMask(renderer *sdl.Renderer, spec maskSpec, x, y int32, clr co
 }
 
 // shapeMask returns spec's mask, rasterising it on first use.
-func (a *App) shapeMask(renderer *sdl.Renderer, spec maskSpec) (mask, bool) {
+func (a *App) shapeMask(renderer *sdl.Renderer, spec maskSpec) (*mask, bool) {
 	pad := blurMargin(spec.blur)
 	key, sliceX, sliceY := maskSlices(spec, pad)
 	if m, ok := a.masks.get(key); ok {
@@ -279,7 +342,7 @@ func (a *App) shapeMask(renderer *sdl.Renderer, spec maskSpec) (mask, bool) {
 	}
 	img, pad := a.rasterMask(key, pad)
 	if img == nil {
-		return mask{}, false
+		return nil, false
 	}
 	pix := make([]byte, 4*len(img.Pix))
 	for i, v := range img.Pix {
@@ -288,10 +351,10 @@ func (a *App) shapeMask(renderer *sdl.Renderer, spec maskSpec) (mask, bool) {
 	tex, err := textureFromPixels(renderer, img.Rect.Dx(), img.Rect.Dy(), pix, 4*img.Rect.Dx())
 	if err != nil {
 		log.Printf("shape mask: %v", err)
-		return mask{}, false
+		return nil, false
 	}
 	sdl.SetTextureScaleMode(tex, sdl.ScaleModeNearest)
-	m := mask{texture: tex, w: int32(img.Rect.Dx()), h: int32(img.Rect.Dy()), pad: pad, sliceX: sliceX, sliceY: sliceY}
+	m := &mask{texture: tex, w: int32(img.Rect.Dx()), h: int32(img.Rect.Dy()), pad: pad, sliceX: sliceX, sliceY: sliceY}
 	m.hollow = hollowMiddle(img, sliceX, sliceY)
 	a.masks.add(key, m)
 	return m, true
@@ -593,9 +656,7 @@ func boxBlurLine(line []float32, stride int, tmp []float32, radius int) {
 // maskCache keeps shape masks, evicting the least recently used once
 // full. Its zero value is empty and ready to use.
 type maskCache struct {
-	entries map[maskSpec]*list.Element // values are maskCacheEntry
-	order   list.List
-	bytes   int // the size of the masks' textures
+	lru cache.LRU[maskSpec, *mask]
 }
 
 // A mask the size of its box, as a path shape's is, takes a texture the
@@ -605,43 +666,28 @@ const (
 	maxMaskCacheBytes   = 64 << 20
 )
 
-type maskCacheEntry struct {
-	key  maskSpec
-	mask mask
+func (c *maskCache) ensure() {
+	if c.lru.MaxEntries == 0 {
+		c.lru.MaxEntries = maxMaskCacheEntries
+		c.lru.MaxBytes = maxMaskCacheBytes
+		c.lru.Size = func(m *mask) int64 { return int64(m.bytes()) }
+		c.lru.OnEvict = func(_ maskSpec, m *mask) { destroyTexture(m.texture) }
+	}
 }
 
-func (c *maskCache) get(key maskSpec) (mask, bool) {
-	elem, ok := c.entries[key]
-	if !ok {
-		return mask{}, false
-	}
-	c.order.MoveToBack(elem)
-	return elem.Value.(maskCacheEntry).mask, true
+func (c *maskCache) get(key maskSpec) (*mask, bool) {
+	return c.lru.Get(key)
 }
 
-func (c *maskCache) add(key maskSpec, m mask) {
-	if c.entries == nil {
-		c.entries = map[maskSpec]*list.Element{}
-	}
-	c.entries[key] = c.order.PushBack(maskCacheEntry{key: key, mask: m})
-	c.bytes += m.bytes()
-	for c.order.Len() > 1 && (len(c.entries) > maxMaskCacheEntries || c.bytes > maxMaskCacheBytes) {
-		entry := c.order.Remove(c.order.Front()).(maskCacheEntry)
-		delete(c.entries, entry.key)
-		c.bytes -= entry.mask.bytes()
-		destroyTexture(entry.mask.texture)
-	}
+func (c *maskCache) add(key maskSpec, m *mask) {
+	c.ensure()
+	c.lru.Put(key, m)
 }
 
 func (m mask) bytes() int { return 4 * int(m.w) * int(m.h) }
 
 func (c *maskCache) clear() {
-	for _, elem := range c.entries {
-		destroyTexture(elem.Value.(maskCacheEntry).mask.texture)
-	}
-	c.entries = nil
-	c.order.Init()
-	c.bytes = 0
+	c.lru.Clear()
 }
 
 // drawTextHighlight marks rect on a page the way a highlighter would: on a
@@ -682,16 +728,16 @@ func (a *App) pushClip(renderer *sdl.Renderer, rect sdl.FRect) {
 		clip = intersectRects(clip, a.clips[n-1])
 	}
 	a.clips = append(a.clips, clip)
-	setClip(renderer, &a.clips[n])
+	a.setClip(renderer, &a.clips[n])
 }
 
 // popClip takes away the clip pushClip put in place.
 func (a *App) popClip(renderer *sdl.Renderer) {
 	a.clips = a.clips[:len(a.clips)-1]
 	if n := len(a.clips); n > 0 {
-		setClip(renderer, &a.clips[n-1])
+		a.setClip(renderer, &a.clips[n-1])
 	} else {
-		setClip(renderer, nil)
+		a.setClip(renderer, nil)
 	}
 }
 
@@ -699,7 +745,7 @@ func (a *App) popClip(renderer *sdl.Renderer) {
 // The part of it before the target's left and top edges is cut off: where
 // the viewport is moved past them, as a scaled layer's texture's is, the
 // gpu renderer draws nothing under a clip reaching past them.
-func setClip(renderer *sdl.Renderer, clip *sdl.Rect) {
+func (a *App) setClip(renderer *sdl.Renderer, clip *sdl.Rect) {
 	if renderer == nil {
 		return
 	}
@@ -707,10 +753,15 @@ func setClip(renderer *sdl.Renderer, clip *sdl.Rect) {
 		sdl.SetRenderClipRect(renderer, nil)
 		return
 	}
-	var vp sdl.Rect
-	sdl.GetRenderViewport(renderer, &vp)
-	c := clipOnTarget(*clip, vp)
-	sdl.SetRenderClipRect(renderer, &c)
+	if !a.motion.hasViewport && a.motion.regionX == 0 && a.motion.regionY == 0 && clip.X >= 0 && clip.Y >= 0 {
+		a.clipRects[1] = sdl.Rect{X: clip.X, Y: clip.Y, W: max(0, clip.W), H: max(0, clip.H)}
+		sdl.SetRenderClipRect(renderer, &a.clipRects[1])
+		return
+	}
+	vp := &a.clipRects[0]
+	sdl.GetRenderViewport(renderer, vp)
+	a.clipRects[1] = clipOnTarget(*clip, *vp)
+	sdl.SetRenderClipRect(renderer, &a.clipRects[1])
 }
 
 // clipOnTarget is clip, within viewport vp, less any part before the

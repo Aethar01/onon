@@ -481,9 +481,7 @@ func (a *App) rememberJumps() {
 			Page: jump.page, AnchorPage: jump.anchor.page, AnchorX: jump.anchor.point.X, AnchorY: jump.anchor.point.Y, AnchorValid: jump.anchor.valid,
 		}}
 	}
-	if err := config.SetJumpList(entries); err != nil {
-		a.logf("cannot record the jump list: %v", err)
-	}
+	config.SetJumpListAsync(entries)
 }
 
 // storedJumps is the jump list rememberJumps recorded, its last limit

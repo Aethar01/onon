@@ -10,6 +10,7 @@ import (
 	"onon/internal/platform"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
+	"golang.org/x/image/font"
 )
 
 // onon draws its own tab bar wherever the system draws no tabs: along an
@@ -43,6 +44,29 @@ type tabBarState struct {
 	// pressed is the tab the pointer holds down, when motion's
 	// tab_selection has a press, shown as it is let go over it.
 	pressed *tab
+	// cachedNames and cachedWidths memoize disambiguated labels and measured
+	// widths across mouse moves and draws when tabs and font haven't changed.
+	nameKeys   []tabNameKey
+	names      []string
+	widthKey   tabWidthCacheKey
+	baseWidths []float32
+}
+
+type tabNameKey struct {
+	name    string
+	path    string
+	unsaved bool
+}
+
+type tabWidthCacheKey struct {
+	face     font.Face
+	uiScale  float64
+	winW     int
+	width    config.TabWidth
+	padLeft  float32
+	padRight float32
+	least    float32
+	most     float32
 }
 
 type tabReveal struct {
@@ -334,6 +358,32 @@ func (a *App) tabBarLayout() tabBarLayout {
 	return l
 }
 
+// cachedTabNames returns disambiguated names for tabs, recomputing only when
+// the tab list or any tab's name/path/unsaved state changes.
+func (a *App) cachedTabNames(tabs []*tab) []string {
+	same := len(a.tabBar.nameKeys) == len(tabs) && len(a.tabBar.names) == len(tabs)
+	if same {
+		for i, t := range tabs {
+			k := tabNameKey{name: t.tabName(), path: t.tabPath(), unsaved: t.unsaved}
+			if a.tabBar.nameKeys[i] != k {
+				same = false
+				break
+			}
+		}
+	}
+	if same {
+		return a.tabBar.names
+	}
+	keys := make([]tabNameKey, len(tabs))
+	for i, t := range tabs {
+		keys[i] = tabNameKey{name: t.tabName(), path: t.tabPath(), unsaved: t.unsaved}
+	}
+	a.tabBar.nameKeys = keys
+	a.tabBar.names = disambiguateTabNames(tabs)
+	a.tabBar.baseWidths = nil
+	return a.tabBar.names
+}
+
 // tabWidths is how wide each tab is in a bar at the top or bottom whose
 // tabs have room across, as tab_width says.
 func (a *App) tabWidths(tabs []*tab, room, gap float32) []float32 {
@@ -349,22 +399,42 @@ func (a *App) tabWidths(tabs []*tab, room, gap float32) []float32 {
 		}
 		return widths
 	}
-	names := disambiguateTabNames(tabs)
+	names := a.cachedTabNames(tabs)
+	wkey := tabWidthCacheKey{
+		face:     a.fontFace,
+		uiScale:  a.uiScale,
+		winW:     a.winW,
+		width:    width,
+		padLeft:  padLeft,
+		padRight: padRight,
+		least:    least,
+		most:     most,
+	}
+	if len(a.tabBar.baseWidths) != len(tabs) || a.tabBar.widthKey != wkey {
+		base := make([]float32, len(tabs))
+		for i, t := range tabs {
+			var w float32
+			if width.Mode == "" && width.Size.Value > 0 {
+				w = float32(math.Round(a.uiLength(width.Size, float64(a.winW))))
+			} else {
+				label := names[i]
+				if t.unsaved {
+					label = unsavedMark + label
+				}
+				w = float32(measureText(a.fontFace, label)) + padLeft + padRight
+			}
+			if most > 0 {
+				w = min(w, most)
+			}
+			base[i] = max(w, least)
+		}
+		a.tabBar.widthKey = wkey
+		a.tabBar.baseWidths = base
+	}
+	copy(widths, a.tabBar.baseWidths)
 	total := gap * float32(len(tabs)-1)
-	for i, t := range tabs {
-		label := names[i]
-		if t.unsaved {
-			label = unsavedMark + label
-		}
-		w := float32(measureText(a.fontFace, label)) + padLeft + padRight
-		if width.Mode == "" && width.Size.Value > 0 {
-			w = float32(math.Round(a.uiLength(width.Size, float64(a.winW))))
-		}
-		if most > 0 {
-			w = min(w, most)
-		}
-		widths[i] = max(w, least)
-		total += widths[i]
+	for _, w := range widths {
+		total += w
 	}
 	if total > room {
 		// Share the bar, as far as the narrowest a tab may be.
@@ -587,7 +657,7 @@ func (a *App) drawTabBar(renderer *sdl.Renderer) {
 				return a.drawLayer(in, indicator, func() error { a.drawBox(renderer, &st, indicator); return nil })
 			})
 		}
-		names := disambiguateTabNames(tabs)
+		names := a.cachedTabNames(tabs)
 		for _, i := range order {
 			_ = a.drawLayer(pressed[i], rects[i], func() error { a.drawTabText(renderer, tabs[i], names[i], rects[i], cover(i)); return nil })
 		}

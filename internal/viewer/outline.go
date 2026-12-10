@@ -6,7 +6,13 @@ import (
 	"strings"
 
 	"onon/internal/config"
+	"onon/internal/mupdf"
 )
+
+type outlineLoadResult struct {
+	generation int
+	items      []mupdf.OutlineItem
+}
 
 type outlineMenuState struct {
 	view                 *uiView
@@ -23,31 +29,89 @@ func (a *App) toggleOutlineMenu() {
 		return
 	}
 	a.closeAllUI()
-	if a.outline == nil && a.doc != nil {
-		outline, err := a.doc.Outline()
-		if err == nil {
-			a.outline = outline
-		}
-	}
 	a.outlineMenu = outlineMenuState{expanded: map[int]bool{}}
 	a.outlineMenu.view = a.newOutlineView()
 	a.outlineMenu.preview = a.previewDocument(a.outlineMenu.view, func(a *App, row uiRow) { a.previewOutlineEntry(row.index) })
-	if len(a.outline) > 0 {
-		a.outlineMenu.view.selected = a.outlineIndexForPage(a.page)
-		for i, item := range a.outline {
-			if item.HasChildren && item.Depth < a.config.OutlineInitialDepth {
-				a.outlineMenu.expanded[i] = true
+	if a.outline == nil && a.doc != nil {
+		if a.waker == nil {
+			outline, err := a.doc.Outline()
+			if err == nil {
+				if outline == nil {
+					outline = []mupdf.OutlineItem{}
+				}
+				a.outline = outline
 			}
-		}
-		selected := a.outlineMenu.view.selected
-		for selected >= 0 && selected < len(a.outline) && a.outline[selected].Parent >= 0 {
-			selected = a.outline[selected].Parent
-			a.outlineMenu.expanded[selected] = true
+		} else {
+			a.startOutlineLoad()
 		}
 	}
+	a.populateOutlineMenuState()
 	a.refreshOutlineView()
 	a.showUIView(a.outlineMenu.view)
 	a.outlineMenu.view.notifiedSelected = a.outlineMenu.view.selected // the page shown is already where it opened
+}
+
+func (a *App) populateOutlineMenuState() {
+	if len(a.outline) == 0 || a.outlineMenu.view == nil {
+		return
+	}
+	a.outlineMenu.view.selected = a.outlineIndexForPage(a.page)
+	for i, item := range a.outline {
+		if item.HasChildren && item.Depth < a.config.OutlineInitialDepth {
+			a.outlineMenu.expanded[i] = true
+		}
+	}
+	selected := a.outlineMenu.view.selected
+	for selected >= 0 && selected < len(a.outline) && a.outline[selected].Parent >= 0 {
+		selected = a.outline[selected].Parent
+		a.outlineMenu.expanded[selected] = true
+	}
+}
+
+func (a *App) startOutlineLoad() {
+	if a.outlineLoading || a.doc == nil {
+		return
+	}
+	ch := make(chan outlineLoadResult, 1)
+	a.outlineReady = ch
+	a.outlineLoading = true
+	doc, gen, waker := a.doc, a.generation, a.waker
+	go func() {
+		items, err := doc.Outline()
+		if err == nil && items == nil {
+			items = []mupdf.OutlineItem{}
+		}
+		ch <- outlineLoadResult{generation: gen, items: items}
+		waker.wake()
+	}()
+}
+
+func (a *App) pollOutlineUpdates() {
+	if a.outlineReady == nil {
+		return
+	}
+	select {
+	case res := <-a.outlineReady:
+		a.outlineReady = nil
+		a.outlineLoading = false
+		if res.generation != a.generation {
+			return
+		}
+		if res.items == nil {
+			res.items = []mupdf.OutlineItem{}
+		}
+		a.outline = res.items
+		if a.outlineMenu.view != nil && a.outlineMenu.view.visible {
+			a.outlineMenu.expanded = map[int]bool{}
+			a.invalidateVisibleOutlineIndices()
+			a.outlineMenu.view.fitRows = nil
+			a.populateOutlineMenuState()
+			a.refreshOutlineView()
+			a.outlineMenu.view.notifiedSelected = a.outlineMenu.view.selected
+			a.pendingRedraw = true
+		}
+	default:
+	}
 }
 
 func (a *App) newOutlineView() *uiView {
@@ -67,7 +131,10 @@ func (a *App) newOutlineView() *uiView {
 		}
 		return "Outline", strconv.Itoa(len(a.outline))
 	}
-	view.empty = func(_ *App, view *uiView) string {
+	view.empty = func(a *App, view *uiView) string {
+		if a.outlineLoading {
+			return "Loading outline..."
+		}
 		if view.query != "" {
 			return "No matching outline entries"
 		}

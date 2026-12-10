@@ -88,7 +88,9 @@ func (a *App) openWindow() error {
 	a.window = window
 	a.renderer = renderer
 	a.updateDisplayFrame()
-	a.loadUIFont() // again, now the display scale is known
+	if a.fontFace == nil || a.uiFont != a.config.Theme.Font || a.uiScale != a.displayScale() {
+		a.loadUIFont() // again, now the display scale is known
+	}
 	a.waker = a.windowGroup().waker
 	// Only Linux needs the window icon set. macOS takes the app icon from the
 	// bundle and Windows from the exe's icon resource, and setting one here
@@ -148,13 +150,22 @@ func (a *App) tick() error {
 	a.revealLinkPreview()
 	a.pollPrintResult()
 	a.pollUpdateCheck()
+	a.pollOutlineUpdates()
+	a.pollMatchContextUpdates()
 	a.prefetchVisiblePages()
 	a.adjustRenderBaseScaleForExtremeZoom(a.scale)
 	a.emitViewStateEvents()
 	a.pollShaderCompiles()
 	a.stepShaderAnimation()
 	if a.pendingRedraw {
-		return a.drawFrame()
+		if err := a.drawFrame(); err != nil {
+			return err
+		}
+	}
+	if len(a.pendingNativeTabs.Paths) >= 2 {
+		tabs := a.pendingNativeTabs
+		a.pendingNativeTabs = config.WindowTabs{}
+		a.restoreNativeTabs(tabs)
 	}
 	return nil
 }
@@ -206,7 +217,13 @@ func (a *App) openInitialDocument() error {
 		a.message = err.Error()
 		a.pendingRedraw = true
 	}
-	a.restoreTabs(a.initialTabs)
+	if a.nativeTabsOn() && a.config.RestoreTabs && len(a.initialTabs.Paths) >= 2 {
+		// Defer creating hidden native tab windows until after the active
+		// document's first frame is visible.
+		a.pendingNativeTabs = a.initialTabs
+	} else {
+		a.restoreTabs(a.initialTabs)
+	}
 	a.initialTabs = config.WindowTabs{}
 	return nil
 }
@@ -223,7 +240,7 @@ func (a *App) eventWaitTimeoutMS() int {
 			a.frameStart = time.Now()
 			return 0
 		}
-		return int(left / time.Millisecond)
+		return max(1, int((left+time.Millisecond-1)/time.Millisecond))
 	}
 	// Wake for the earliest pending deadline.
 	deadlines := []time.Time{a.captureDeadline(), a.previewDeadline(), a.renderScaleReadyAt, a.shaderDeadline()}
@@ -244,9 +261,10 @@ func (a *App) eventWaitTimeoutMS() int {
 		if remaining <= 0 {
 			return 1
 		}
-		if remaining < 100*time.Millisecond {
-			return max(1, int(remaining/time.Millisecond))
-		}
+		return max(1, int((remaining+time.Millisecond-1)/time.Millisecond))
+	}
+	if a.waker != nil {
+		return -1
 	}
 	return 100
 }
@@ -417,15 +435,28 @@ func (a *App) handleMouseButtonEvent(e *sdl.MouseButtonEvent) {
 		}
 		return
 	}
+	hasPre := a.runtime.HasPluginEventSubscribers("mouse_button_pre")
+	hasPost := a.runtime.HasPluginEventSubscribers("mouse_button")
+	if !hasPre && !hasPost {
+		if !a.handleInputMouseButton(e) {
+			a.handleSDLMouseButton(e)
+		}
+		return
+	}
 	payload := a.pluginMouseEventPayload(e)
-	consumed := a.emitPluginEvent("mouse_button_pre", payload)
+	consumed := false
+	if hasPre {
+		consumed = a.emitPluginEvent("mouse_button_pre", payload)
+	}
 	if !consumed {
 		consumed = a.handleInputMouseButton(e)
 	}
 	if !consumed {
 		a.handleSDLMouseButton(e)
 	}
-	a.emitPluginEvent("mouse_button", payload)
+	if hasPost {
+		a.emitPluginEvent("mouse_button", payload)
+	}
 }
 
 func (a *App) pluginMouseEventPayload(e *sdl.MouseButtonEvent) map[string]any {
@@ -572,8 +603,13 @@ func (a *App) drawFrameContents() error {
 	a.frameStart = time.Now()
 	a.beginMotionFrame()
 	a.stepEdgeMotion()
+	a.frameEdges = a.computeLayoutEdges()
+	a.frameEdgesValid = true
 	a.drawing = true
-	defer func() { a.drawing, a.frameStatus = false, nil }()
+	defer func() {
+		a.drawing, a.frameStatus = false, nil
+		a.frameEdgesValid = false
+	}()
 	message := a.message
 	a.drawDocument(a.renderer)
 	if a.statusVisible() || a.edgeGhost(edgeStatus) {

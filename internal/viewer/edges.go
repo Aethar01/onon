@@ -69,8 +69,16 @@ func (a *App) edgeItems() []edgeItem {
 	return items
 }
 
-// layoutEdges lays out what lines the window's edges.
+// layoutEdges lays out what lines the window's edges, reusing the frame's
+// cached layout while drawFrame is running.
 func (a *App) layoutEdges() edgeLayout {
+	if a.frameEdgesValid {
+		return a.frameEdges
+	}
+	return a.computeLayoutEdges()
+}
+
+func (a *App) computeLayoutEdges() edgeLayout {
 	rest := sdl.FRect{W: float32(max(a.winW, 1)), H: float32(max(a.winH, 1))}
 	if a.presentation == nil && a.nativeInset > 0 {
 		// The system's tab bar, over the top of the window.

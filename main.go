@@ -181,14 +181,18 @@ func run() error {
 		if handled, err := handOff(); handled || err != nil {
 			return err
 		}
-		if err := runtime.SetDocument(docPath); err != nil {
-			return fmt.Errorf("load config: %w", err)
+		if runtime.ReadDocumentDuringLoad() {
+			if err := runtime.SetDocument(docPath); err != nil {
+				return fmt.Errorf("load config: %w", err)
+			}
+		} else {
+			runtime.SetActiveDocument(docPath, 0)
 		}
 	}
 	defer config.CloseSessionDatabase() // after the viewer saves its session
 	defer remote.Close()                // ends any SSH connections
 
-	app, err := viewer.New(docPath, runtime, startPage-1, iconBMP, viewer.NewOptions{Verbose: verbose, StartPageExplicit: pageSet, LaunchArgs: launchArgs(), RestoreTabs: restoreTabs})
+	app, err := viewer.New(docPath, runtime, startPage-1, iconBMP, viewer.NewOptions{Verbose: verbose, StartPageExplicit: pageSet, LaunchArgs: launchArgs(), RestoreTabs: restoreTabs, DeferFontLoad: true})
 	if err != nil {
 		return fmt.Errorf("start viewer: %w", err)
 	}
@@ -207,23 +211,19 @@ func run() error {
 	return app.Run()
 }
 
-// handOffToRunningInstance asks the window already showing docPath to do the
-// work. It reports whether the request was accepted; no such window is not an
-// error, since the caller then opens one.
-func handOffToRunningInstance(docPath string, target *instance.Request, command string) (bool, error) {
-	address, err := instance.AddressFor(docPath)
-	if err != nil {
-		return false, nil
-	}
+// handOffToAddress pings address, sends the primary request (kind + docPath +
+// optional target), and then sends an optional :command. It reports whether a
+// live instance accepted the handoff.
+func handOffToAddress(address, kind, docPath string, target *instance.Request, command, errLabel string) (bool, error) {
 	if _, err := instance.Send(address, instance.Request{Command: "ping"}); err != nil {
 		return false, nil
 	}
-	request := instance.Request{Command: "open", Path: docPath}
+	request := instance.Request{Command: kind, Path: docPath}
 	if target != nil {
 		request.Page, request.X, request.Y, request.HasPoint = target.Page, target.X, target.Y, target.HasPoint
 	}
 	if _, err := instance.Send(address, request); err != nil {
-		return false, fmt.Errorf("hand off to running onon: %w", err)
+		return false, fmt.Errorf("%s: %w", errLabel, err)
 	}
 	// The command runs after the open so it acts on the requested document.
 	if command != "" {
@@ -232,6 +232,17 @@ func handOffToRunningInstance(docPath string, target *instance.Request, command 
 		}
 	}
 	return true, nil
+}
+
+// handOffToRunningInstance asks the window already showing docPath to do the
+// work. It reports whether the request was accepted; no such window is not an
+// error, since the caller then opens one.
+func handOffToRunningInstance(docPath string, target *instance.Request, command string) (bool, error) {
+	address, err := instance.AddressFor(docPath)
+	if err != nil {
+		return false, nil
+	}
+	return handOffToAddress(address, "open", docPath, target, command, "hand off to running onon")
 }
 
 // handOffToLastWindow asks the window focused last to open docPath, with
@@ -244,22 +255,7 @@ func handOffToLastWindow(kind, docPath string, target *instance.Request, command
 	if !ok || !last.SameArgs(launchArgs()) {
 		return false, nil
 	}
-	if _, err := instance.Send(last.Address, instance.Request{Command: "ping"}); err != nil {
-		return false, nil
-	}
-	request := instance.Request{Command: kind, Path: docPath}
-	if target != nil {
-		request.Page, request.X, request.Y, request.HasPoint = target.Page, target.X, target.Y, target.HasPoint
-	}
-	if _, err := instance.Send(last.Address, request); err != nil {
-		return false, fmt.Errorf("open in a tab of the running onon: %w", err)
-	}
-	if command != "" {
-		if _, err := instance.Send(last.Address, instance.Request{Command: "run", Text: command}); err != nil {
-			return false, fmt.Errorf("run %q: %w", command, err)
-		}
-	}
-	return true, nil
+	return handOffToAddress(last.Address, kind, docPath, target, command, "open in a tab of the running onon")
 }
 
 // launchArgs returns the flags set for this process that a new window's
@@ -281,7 +277,7 @@ func launchArgs() []string {
 // the configuration is loaded.
 func mayBeScheme(arg string) bool {
 	name, _, ok := strings.Cut(arg, ":")
-	if !ok || len(name) < 2 || strings.ContainsAny(name, `/\@[`) || remote.IsURI(arg) {
+	if !ok || len(name) < 2 || strings.ContainsAny(name, `/\@[`) || remote.IsBuiltinScheme(name) {
 		return false
 	}
 	_, err := os.Lstat(arg)

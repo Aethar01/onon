@@ -2,9 +2,11 @@ package viewer
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 
+	"github.com/jupiterrider/purego-sdl3/sdl"
 	"golang.org/x/image/font/basicfont"
 )
 
@@ -12,21 +14,21 @@ func TestTextTextureCacheEvictsLeastRecentlyUsed(t *testing.T) {
 	var c textTextureCache
 	key := func(i int) textTextureKey { return textTextureKey{text: fmt.Sprint(i)} }
 	for i := range maxTextTextureCacheEntries {
-		c.add(key(i), cachedTextTexture{width: i})
+		c.add(key(i), &cachedTextTexture{width: i})
 	}
 	c.get(key(0)) // 0 is now the most recently used
-	c.add(key(-1), cachedTextTexture{})
+	c.add(key(-1), &cachedTextTexture{})
 	if _, ok := c.get(key(1)); ok {
 		t.Fatal("least recently used entry kept past the limit")
 	}
 	if got, ok := c.get(key(0)); !ok || got.width != 0 {
 		t.Fatal("recently used entry was evicted")
 	}
-	if len(c.entries) != maxTextTextureCacheEntries || c.order.Len() != maxTextTextureCacheEntries {
-		t.Fatalf("entries=%d order=%d", len(c.entries), c.order.Len())
+	if c.len() != maxTextTextureCacheEntries {
+		t.Fatalf("len=%d", c.len())
 	}
 	c.clear()
-	if _, ok := c.get(key(0)); ok || c.order.Len() != 0 {
+	if _, ok := c.get(key(0)); ok || c.len() != 0 {
 		t.Fatal("clear left entries")
 	}
 }
@@ -93,5 +95,40 @@ func TestPromptScrollsToKeepCursorOnScreen(t *testing.T) {
 	app.unsaved = true // the template now draws "[+] " before the prompt
 	if got, want := app.promptOrigin(), 8+measureText(app.fontFace, "[+] "); got != want {
 		t.Fatalf("origin with [+] = %d, want %d", got, want)
+	}
+}
+
+func TestGlyphAtlasDrawsAndCachesGlyphs(t *testing.T) {
+	surface := sdl.CreateSurface(200, 40, sdl.PixelFormatARGB8888)
+	if surface == nil {
+		t.Skip("no SDL surface")
+	}
+	defer sdl.DestroySurface(surface)
+	renderer := sdl.CreateSoftwareRenderer(surface)
+	if renderer == nil {
+		t.Skip("no software renderer")
+	}
+	defer sdl.DestroyRenderer(renderer)
+
+	var atlas glyphAtlas
+	defer atlas.clear()
+	handled, err := atlas.drawString(renderer, basicfont.Face7x13, "hello world", 4, 20, color.RGBA{R: 255, G: 255, B: 255, A: 255}, 0)
+	if err != nil || !handled {
+		t.Fatalf("drawString handled=%v err=%v", handled, err)
+	}
+	if len(atlas.pages) != 1 {
+		t.Fatalf("pages = %d, want 1", len(atlas.pages))
+	}
+	// Drawing a different string reusing the same glyphs adds no extra pages.
+	handled, err = atlas.drawString(renderer, basicfont.Face7x13, "world hello!", 4, 20, color.RGBA{R: 255, G: 255, B: 255, A: 255}, 1)
+	if err != nil || !handled {
+		t.Fatalf("second drawString handled=%v err=%v", handled, err)
+	}
+	if len(atlas.pages) != 1 {
+		t.Fatalf("pages = %d, want 1", len(atlas.pages))
+	}
+	atlas.clear()
+	if len(atlas.pages) != 0 || atlas.faces != nil {
+		t.Fatalf("clear left atlas state: pages=%d faces=%v", len(atlas.pages), atlas.faces)
 	}
 }

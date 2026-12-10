@@ -39,6 +39,9 @@ type NewOptions struct {
 	// RestoreTabs are the tabs to open around the document, as the window
 	// had them when it last closed.
 	RestoreTabs config.WindowTabs
+	// DeferFontLoad skips loading the UI font before the SDL window exists,
+	// avoiding an initial 1x font load that HiDPI displays discard in openWindow.
+	DeferFontLoad bool
 }
 
 func New(docPath string, runtime *config.Runtime, startPage int, iconBytes []byte, opts NewOptions) (*App, error) {
@@ -79,7 +82,8 @@ func newApp(runtime *config.Runtime, iconBytes []byte, opts NewOptions) *App {
 		tabs:        []*tab{first},
 		windowState: windowState{pageStep: 64, remotePrompts: make(chan *remotePrompt, 4)},
 		sdlState: sdlState{
-			iconBytes: iconBytes,
+			iconBytes:     iconBytes,
+			deferFontLoad: opts.DeferFontLoad,
 		},
 		inputState: inputState{
 			mouseBindings:  map[string]string{},
@@ -167,6 +171,7 @@ func (a *App) closeWindow() {
 		a.withTab(t, a.closeTabDocument)
 	}
 	a.dropBackgroundPages()
+	a.releaseDocumentSwitchTexture()
 	a.stopTextInput()
 	a.sdlState.Close()
 }

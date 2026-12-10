@@ -67,9 +67,7 @@ func (a *App) recordPromptHistory(m mode, entry string) {
 	h.entries = h.entries[:min(len(h.entries), a.config.PromptHistoryMax)]
 	h.index = -1
 	if a.config.SessionDatabase {
-		if err := config.AddPromptHistory(historyKind(m), entry, a.config.PromptHistoryMax); err != nil {
-			a.logf("save prompt history err=%v", err)
-		}
+		config.AddPromptHistoryAsync(historyKind(m), entry, a.config.PromptHistoryMax)
 	}
 }
 

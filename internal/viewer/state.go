@@ -114,8 +114,10 @@ type documentState struct {
 	pageCount  int
 	page       int
 	generation int
-	pageLinks  map[int][]mupdf.Link
-	outline    []mupdf.OutlineItem
+	pageLinks      map[int][]mupdf.Link
+	outline        []mupdf.OutlineItem
+	outlineLoading bool
+	outlineReady   chan outlineLoadResult
 
 	document documentSession
 
@@ -140,11 +142,23 @@ type viewStateFields struct {
 	trimMargins     bool
 }
 
+type spreadCacheKey struct {
+	pageCount       int
+	dualPage        bool
+	firstPageOffset bool
+}
+
 type layoutState struct {
-	rows      []rowLayout
-	pageToRow []int
-	contentW  float64
-	contentH  float64
+	rows         []rowLayout
+	pageToRow    []int
+	contentW     float64
+	contentH     float64
+	spreadKey    spreadCacheKey
+	spreadsCache [][]int
+	pageToSpread []int
+	arenaPages   []int
+	arenaFloats  []float64
+	rowsBuf      []rowLayout
 }
 
 type sdlState struct {
@@ -157,16 +171,19 @@ type sdlState struct {
 	fontFace    font.Face
 	headingFace font.Face        // heavier, for titles; may be fontFace
 	uiScale     float64          // output pixels per logical pixel the UI font was loaded at
-	uiFont      config.ThemeFont // the font setting the UI font was loaded from
-	fontWarning string           // the last font warning logged, so a reload does not repeat it
-	clips       []sdl.Rect       // the clip rects withClip has in place, innermost last
+	uiFont        config.ThemeFont // the font setting the UI font was loaded from
+	deferFontLoad bool             // defer initial font load until openWindow knows display scale
+	fontWarning   string           // the last font warning logged, so a reload does not repeat it
+	clips       []sdl.Rect // the clip rects withClip has in place, innermost last
 	textCache   textTextureCache
+	glyphAtlas  glyphAtlas
 	shaders     shaderService                      // the theme's shaders
 	masks       maskCache                          // the theme's shapes, rasterised
 	styles      *[config.ElementCount]config.Style // the theme's styles, resolved; nil until drawn
 	pathKeys    pathKeys                           // draw functions' paths, packed
 	canvas      canvasCache                        // what canvases draw beyond the UI font
 	drawRects   [2]sdl.FRect                       // rects handed to SDL while drawing, kept to save allocating them
+	clipRects   [2]sdl.Rect                        // integer rects handed to SDL for clip/viewport without heap escapes
 	pageBoxes   []sdl.Rect                         // where the pages drawn this frame are, while they are drawn
 	frameStart  time.Time                          // when the current animation frame began
 	// displayFrame is the window's display's refresh interval, or 0 when
@@ -179,8 +196,10 @@ type sdlState struct {
 	menuBarShown bool
 	// drawing is set while drawFrame runs; frameStatus is the status bar's
 	// layout for that frame, once something has asked for it.
-	drawing     bool
-	frameStatus *statusLayout
+	drawing         bool
+	frameStatus     *statusLayout
+	frameEdges      edgeLayout
+	frameEdgesValid bool
 	// themeErrors are the theme's shapes and draw functions that failed,
 	// each reported once.
 	themeErrors map[any]bool
@@ -308,7 +327,8 @@ type windowState struct {
 	initialDocPath   string
 	initialStartPage int
 	initialPageSet   bool
-	initialTabs      config.WindowTabs
+	initialTabs       config.WindowTabs
+	pendingNativeTabs config.WindowTabs
 	// remotePrompts brings questions from ssh and web servers to the event
 	// loop; remotePrompt is the one being asked.
 	remotePrompts chan *remotePrompt

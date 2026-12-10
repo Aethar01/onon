@@ -177,6 +177,7 @@ func (a *App) finishRemoteTask(task *remoteTask, result remoteResult) {
 	case remoteSave:
 		if !task.other && info.URI == a.docPath {
 			a.remoteInfo = info
+			a.document.onChange = a.wakeLoop
 			a.document.recordRemote(info)
 			a.savedPos = task.editPos
 			a.setUnsaved(a.editPos != a.savedPos)

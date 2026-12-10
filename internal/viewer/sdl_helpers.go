@@ -1,7 +1,6 @@
 package viewer
 
 import (
-	"container/list"
 	"encoding/binary"
 	"fmt"
 	"image"
@@ -11,8 +10,10 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"unsafe"
 
+	"onon/internal/cache"
 	"onon/internal/config"
 
 	textfont "github.com/go-text/typesetting/font"
@@ -158,43 +159,69 @@ func loadUIFontFaces(f config.ThemeFont, size int) (regular, heading font.Face, 
 		}
 		warning = fmt.Errorf("font.path %q: %w", f.Path, err)
 	}
-	fontMap, err := systemFontMap()
+	err := withSystemFontMap(func(fontMap *fontscan.FontMap) {
+		families := systemUIFamilies()
+		if f.Family != "" {
+			families = append([]string{f.Family}, families...)
+		}
+		for _, family := range families {
+			reg, location, err := loadInstalledFont(fontMap, family, f.Style, f.Weight, size)
+			if err != nil {
+				if family == f.Family && warning == nil {
+					warning = fmt.Errorf("font.family %q is not installed", family)
+				}
+				continue
+			}
+			head, headingLocation, err := loadInstalledFont(fontMap, family, f.Style, min(900, f.Weight+200), size)
+			if err != nil || headingLocation == location {
+				if head != nil {
+					closeFontFace(head)
+				}
+				head = reg // the same font, as a variable font gives
+			}
+			if warning != nil {
+				warning = fmt.Errorf("%w; using %s", warning, family)
+			}
+			regular, heading = reg, head
+			return
+		}
+	})
 	if err != nil {
 		return basicfont.Face7x13, basicfont.Face7x13, fmt.Errorf("listing installed fonts: %w; set onon.theme.font.path", err)
+	}
+	if regular != nil {
+		return regular, heading, warning
 	}
 	families := systemUIFamilies()
 	if f.Family != "" {
 		families = append([]string{f.Family}, families...)
 	}
-	for _, family := range families {
-		regular, location, err := loadInstalledFont(fontMap, family, f.Style, f.Weight, size)
-		if err != nil {
-			if family == f.Family && warning == nil {
-				warning = fmt.Errorf("font.family %q is not installed", family)
-			}
-			continue
-		}
-		heading, headingLocation, err := loadInstalledFont(fontMap, family, f.Style, min(900, f.Weight+200), size)
-		if err != nil || headingLocation == location {
-			if heading != nil {
-				closeFontFace(heading)
-			}
-			heading = regular // the same font, as a variable font gives
-		}
-		if warning != nil {
-			warning = fmt.Errorf("%w; using %s", warning, family)
-		}
-		return regular, heading, warning
-	}
 	return basicfont.Face7x13, basicfont.Face7x13, fmt.Errorf("no interface font found (tried %s); set onon.theme.font.family or onon.theme.font.path", strings.Join(families, ", "))
 }
 
-func systemFontMap() (*fontscan.FontMap, error) {
-	fontMap := fontscan.NewFontMap(log.New(io.Discard, "", 0))
-	if err := fontMap.UseSystemFonts(""); err != nil {
-		return nil, err
+var (
+	cachedSystemFontMapOnce sync.Once
+	cachedSystemFontMapMu   sync.Mutex
+	cachedSystemFontMap     *fontscan.FontMap
+	cachedSystemFontMapErr  error
+)
+
+func withSystemFontMap(fn func(*fontscan.FontMap)) error {
+	cachedSystemFontMapOnce.Do(func() {
+		fm := fontscan.NewFontMap(log.New(io.Discard, "", 0))
+		if err := fm.UseSystemFonts(""); err != nil {
+			cachedSystemFontMapErr = err
+			return
+		}
+		cachedSystemFontMap = fm
+	})
+	if cachedSystemFontMapErr != nil {
+		return cachedSystemFontMapErr
 	}
-	return fontMap, nil
+	cachedSystemFontMapMu.Lock()
+	defer cachedSystemFontMapMu.Unlock()
+	fn(cachedSystemFontMap)
+	return nil
 }
 
 // loadInstalledFont loads the installed family closest to style and weight.
@@ -405,6 +432,11 @@ type cachedTextTexture struct {
 	width   int
 	height  int
 	ascent  int
+	tinted  bool
+	tintR   uint8
+	tintG   uint8
+	tintB   uint8
+	tintA   uint8
 }
 
 func (a *App) drawText(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color) error {
@@ -427,20 +459,48 @@ func (a *App) drawTextFace(renderer *sdl.Renderer, s string, x, baselineY int, c
 }
 
 // drawTextWithFace draws s in face with its baseline at baselineY, with
-// embolden drawing it again a pixel over.
+// embolden drawing it again a pixel over. Repeated strings are cached as a
+// single texture for one-quad rendering; one-off/dynamic strings (e.g. while
+// typing or scrolling fast) draw directly from the glyph atlas with zero
+// texture creation or eviction churn.
 func (a *App) drawTextWithFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color, face font.Face, embolden bool) error {
+	if s == "" {
+		return nil
+	}
+	var shift float32
+	if embolden {
+		shift = float32(max(1, a.ipx(0.5)))
+	}
+	key := textTextureKey{text: s, face: face}
+	if entry, ok := a.textCache.get(key); ok {
+		return a.drawCachedText(renderer, entry, x, baselineY, clr, embolden, shift)
+	}
+	if a.textCache.noteSeen(key) {
+		entry, err := a.cachedTextTexture(renderer, s, face)
+		if err != nil {
+			return err
+		}
+		return a.drawCachedText(renderer, entry, x, baselineY, clr, embolden, shift)
+	}
+	if handled, err := a.glyphAtlas.drawString(renderer, face, s, x, baselineY, clr, shift); handled {
+		return err
+	}
 	entry, err := a.cachedTextTexture(renderer, s, face)
 	if err != nil {
 		return err
 	}
-	tintText(entry.texture, clr)
+	return a.drawCachedText(renderer, entry, x, baselineY, clr, embolden, shift)
+}
+
+func (a *App) drawCachedText(renderer *sdl.Renderer, entry *cachedTextTexture, x, baselineY int, clr color.Color, embolden bool, shift float32) error {
+	tintCachedText(entry, clr)
 	dst := &a.drawRects[0] // the app's own, which SDL is given without an allocation
 	*dst = sdl.FRect{X: float32(x), Y: float32(baselineY - entry.ascent), W: float32(entry.width), H: float32(entry.height)}
 	if err := renderBool(sdl.RenderTexture(renderer, entry.texture, nil, dst), "render text"); err != nil {
 		return err
 	}
 	if embolden {
-		dst.X += float32(max(1, a.ipx(0.5)))
+		dst.X += shift
 		return renderBool(sdl.RenderTexture(renderer, entry.texture, nil, dst), "render text")
 	}
 	return nil
@@ -454,27 +514,46 @@ func (a *App) headingFont() font.Face {
 	return a.fontFace
 }
 
-// tintText sets a text texture to draw in clr, whose components are
-// straight. The texture's pixels are white and premultiplied, so its
-// colour is premultiplied by its alpha too.
+// tintText sets a premultiplied texture's colour and alpha modulation to clr.
 func tintText(tex *sdl.Texture, clr color.Color) {
 	r, g, b, a := clr.RGBA()
 	alpha := uint16(a >> 8)
-	premultiply := func(c uint32) uint8 { return uint8((uint16(c>>8)*alpha + 127) / 255) }
-	sdl.SetTextureColorMod(tex, premultiply(r), premultiply(g), premultiply(b))
+	pr := uint8((uint16(r>>8)*alpha + 127) / 255)
+	pg := uint8((uint16(g>>8)*alpha + 127) / 255)
+	pb := uint8((uint16(b>>8)*alpha + 127) / 255)
+	sdl.SetTextureColorMod(tex, pr, pg, pb)
 	sdl.SetTextureAlphaMod(tex, uint8(alpha))
 }
 
-func (a *App) cachedTextTexture(renderer *sdl.Renderer, s string, face font.Face) (cachedTextTexture, error) {
+// tintCachedText sets entry's texture colour and alpha modulation to clr
+// (premultiplied by alpha, matching white premultiplied text textures),
+// skipping the SDL calls when the modulation already matches.
+func tintCachedText(entry *cachedTextTexture, clr color.Color) {
+	r, g, b, a := clr.RGBA()
+	alpha := uint16(a >> 8)
+	pr := uint8((uint16(r>>8)*alpha + 127) / 255)
+	pg := uint8((uint16(g>>8)*alpha + 127) / 255)
+	pb := uint8((uint16(b>>8)*alpha + 127) / 255)
+	pa := uint8(alpha)
+	if entry.tinted && entry.tintR == pr && entry.tintG == pg && entry.tintB == pb && entry.tintA == pa {
+		return
+	}
+	sdl.SetTextureColorMod(entry.texture, pr, pg, pb)
+	sdl.SetTextureAlphaMod(entry.texture, pa)
+	entry.tinted = true
+	entry.tintR, entry.tintG, entry.tintB, entry.tintA = pr, pg, pb, pa
+}
+
+func (a *App) cachedTextTexture(renderer *sdl.Renderer, s string, face font.Face) (*cachedTextTexture, error) {
 	key := textTextureKey{text: s, face: face}
 	if entry, ok := a.textCache.get(key); ok {
 		return entry, nil
 	}
 	tex, w, h, ascent, err := textTexture(renderer, face, s)
 	if err != nil {
-		return cachedTextTexture{}, err
+		return nil, err
 	}
-	entry := cachedTextTexture{texture: tex, width: w, height: h, ascent: ascent}
+	entry := &cachedTextTexture{texture: tex, width: w, height: h, ascent: ascent}
 	a.textCache.add(key, entry)
 	return entry, nil
 }
@@ -482,47 +561,51 @@ func (a *App) cachedTextTexture(renderer *sdl.Renderer, s string, face font.Face
 // textTextureCache keeps rendered strings, evicting the least recently used
 // once full. Its zero value is empty and ready to use.
 type textTextureCache struct {
-	entries map[textTextureKey]*list.Element // values are textCacheEntry
-	order   list.List
+	lru  cache.LRU[textTextureKey, *cachedTextTexture]
+	seen map[textTextureKey]struct{}
 }
 
-type textCacheEntry struct {
-	key textTextureKey
-	tex cachedTextTexture
+// noteSeen records key and reports whether it had already been seen recently,
+// providing a 2-hit admission filter so one-off dynamic strings stay on the
+// glyph atlas and never evict repeated static strings.
+func (c *textTextureCache) noteSeen(key textTextureKey) bool {
+	if _, ok := c.seen[key]; ok {
+		delete(c.seen, key)
+		return true
+	}
+	if c.seen == nil || len(c.seen) >= maxTextTextureCacheEntries {
+		c.seen = make(map[textTextureKey]struct{}, 64)
+	}
+	c.seen[key] = struct{}{}
+	return false
 }
 
-func (c *textTextureCache) get(key textTextureKey) (cachedTextTexture, bool) {
-	elem, ok := c.entries[key]
-	if !ok {
-		return cachedTextTexture{}, false
+func (c *textTextureCache) ensure() {
+	if c.lru.MaxEntries == 0 {
+		c.lru.MaxEntries = maxTextTextureCacheEntries
+		c.lru.OnEvict = func(_ textTextureKey, tex *cachedTextTexture) { destroyTexture(tex.texture) }
 	}
-	c.order.MoveToBack(elem)
-	return elem.Value.(textCacheEntry).tex, true
 }
 
-func (c *textTextureCache) add(key textTextureKey, tex cachedTextTexture) {
-	if c.entries == nil {
-		c.entries = map[textTextureKey]*list.Element{}
-	}
-	if len(c.entries) >= maxTextTextureCacheEntries {
-		oldest := c.order.Front()
-		entry := c.order.Remove(oldest).(textCacheEntry)
-		delete(c.entries, entry.key)
-		destroyTexture(entry.tex.texture)
-	}
-	c.entries[key] = c.order.PushBack(textCacheEntry{key: key, tex: tex})
+func (c *textTextureCache) get(key textTextureKey) (*cachedTextTexture, bool) {
+	return c.lru.Get(key)
 }
+
+func (c *textTextureCache) add(key textTextureKey, tex *cachedTextTexture) {
+	c.ensure()
+	c.lru.Put(key, tex)
+}
+
+func (c *textTextureCache) len() int { return c.lru.Len() }
 
 func (c *textTextureCache) clear() {
-	for _, elem := range c.entries {
-		destroyTexture(elem.Value.(textCacheEntry).tex.texture)
-	}
-	c.entries = nil
-	c.order.Init()
+	c.lru.Clear()
+	c.seen = nil
 }
 
 func (s *sdlState) clearTextTextureCache() {
 	s.textCache.clear()
+	s.glyphAtlas.clear()
 }
 
 func (s *sdlState) Close() {
