@@ -100,6 +100,21 @@ int ononLaunchHandled(void) {
     return ononLaunchEventHandled;
 }
 
+// ononWaitLaunchEvent blocks in Cocoa's run loop until an event arrives or
+// seconds elapse, waking immediately when the launch Apple Event or
+// NSApplicationDidFinishLaunchingNotification fires instead of polling.
+void ononWaitLaunchEvent(double seconds) {
+    if (ononLaunchEventHandled || seconds <= 0 || NSApp == nil) {
+        return;
+    }
+    @autoreleasepool {
+        [NSApp nextEventMatchingMask:NSEventMaskAny
+                           untilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]
+                              inMode:NSDefaultRunLoopMode
+                             dequeue:NO];
+    }
+}
+
 // ononTakeLaunchDocuments returns the launch documents and stops recording;
 // later documents reach the viewer as SDL drops. The caller frees each path
 // and the array.

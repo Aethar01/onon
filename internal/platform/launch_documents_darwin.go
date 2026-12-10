@@ -7,6 +7,7 @@ package platform
 #include <stdlib.h>
 void ononWatchLaunch(void);
 int ononLaunchHandled(void);
+void ononWaitLaunchEvent(double seconds);
 char **ononTakeLaunchDocuments(int *count);
 */
 import "C"
@@ -37,8 +38,13 @@ func LaunchDocuments(initSDL func() error, verbose bool) []string {
 	}
 	deadline := start.Add(launchDocumentsWait)
 	handled := launchHandled()
-	for !handled && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+	for !handled {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			break
+		}
+		wait := min(remaining, 25*time.Millisecond)
+		C.ononWaitLaunchEvent(C.double(wait.Seconds()))
 		handled = launchHandled()
 	}
 	paths := takeLaunchDocuments()

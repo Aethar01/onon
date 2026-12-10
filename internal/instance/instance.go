@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -78,6 +79,20 @@ type Server struct {
 	address    string
 	deliveries chan Delivery
 	closed     chan struct{}
+	onDelivery atomic.Pointer[func()]
+}
+
+// SetOnDelivery registers a callback invoked whenever a request is queued on
+// Deliveries. Passing nil clears the callback.
+func (s *Server) SetOnDelivery(fn func()) {
+	if s == nil {
+		return
+	}
+	if fn == nil {
+		s.onDelivery.Store(nil)
+		return
+	}
+	s.onDelivery.Store(&fn)
 }
 
 // Listen claims the address for this process. A socket left behind by a crashed
@@ -181,6 +196,9 @@ func (s *Server) serve(conn net.Conn) {
 	reply := make(chan Response, 1)
 	select {
 	case s.deliveries <- Delivery{Request: request, reply: reply}:
+		if fn := s.onDelivery.Load(); fn != nil && *fn != nil {
+			(*fn)()
+		}
 	case <-s.closed:
 		json.NewEncoder(conn).Encode(Response{Error: "instance is shutting down"})
 		return

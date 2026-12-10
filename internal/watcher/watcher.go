@@ -33,6 +33,7 @@ type Document struct {
 	mu        sync.Mutex
 	closeOnce sync.Once
 	started   bool
+	onChange  atomic.Pointer[func()]
 }
 
 // NewDocument creates a watcher for path's directory with the given debounce delay.
@@ -65,6 +66,16 @@ func NewDocument(path string, delay time.Duration) (*Document, error) {
 // SetDelay updates how long writes must settle before a change is reported.
 func (dw *Document) SetDelay(delay time.Duration) {
 	dw.delay.Store(int64(delay))
+}
+
+// SetOnChange registers a callback invoked from the watcher goroutine when a
+// file change becomes ready. Passing nil clears the callback.
+func (dw *Document) SetOnChange(fn func()) {
+	if fn == nil {
+		dw.onChange.Store(nil)
+		return
+	}
+	dw.onChange.Store(&fn)
 }
 
 // Record updates the baseline stat for path and starts the watcher loop if not yet running.
@@ -152,6 +163,9 @@ func (dw *Document) checkAndNotify() {
 	case dw.changed <- struct{}{}:
 	default:
 	}
+	if fn := dw.onChange.Load(); fn != nil && *fn != nil {
+		(*fn)()
+	}
 }
 
 // WaitForChange returns any pending change, waiting up to timeout when positive.
@@ -201,9 +215,10 @@ type Remote struct {
 	done    chan struct{}
 	enabled atomic.Bool
 
-	mu    sync.Mutex
-	known remote.Info
-	saves int // SetKnown calls, to tell a check made across one
+	mu       sync.Mutex
+	known    remote.Info
+	saves    int // SetKnown calls, to tell a check made across one
+	onChange atomic.Pointer[func()]
 }
 
 // NewRemote starts polling a remote document for version changes.
@@ -219,6 +234,16 @@ func (w *Remote) URI() string { return w.uri }
 
 // SetEnabled turns remote polling on or off.
 func (w *Remote) SetEnabled(on bool) { w.enabled.Store(on) }
+
+// SetOnChange registers a callback invoked from the polling goroutine when a
+// remote version change becomes ready. Passing nil clears the callback.
+func (w *Remote) SetOnChange(fn func()) {
+	if fn == nil {
+		w.onChange.Store(nil)
+		return
+	}
+	w.onChange.Store(&fn)
+}
 
 // SetKnown records info as the file's version, as after our own save, and
 // drops a change already seen, which may have been that save.
@@ -255,6 +280,7 @@ func (w *Remote) loop() {
 		// Under the lock, so SetKnown cannot fall between the comparison
 		// and the report. A check that began before our own save may have
 		// seen the file from before it, so is dropped.
+		var notify bool
 		w.mu.Lock()
 		if w.saves == saves && !now.SameVersion(w.known) {
 			w.known = now
@@ -263,8 +289,14 @@ func (w *Remote) loop() {
 			default:
 			}
 			w.changed <- Change{Mod: now.ModTime, Size: now.Size}
+			notify = true
 		}
 		w.mu.Unlock()
+		if notify {
+			if fn := w.onChange.Load(); fn != nil && *fn != nil {
+				(*fn)()
+			}
+		}
 	}
 }
 
