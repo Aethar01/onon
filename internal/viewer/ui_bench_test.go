@@ -7,7 +7,6 @@ import (
 	"onon/internal/config"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
-	lua "github.com/yuin/gopher-lua"
 	"golang.org/x/image/font/basicfont"
 )
 
@@ -212,7 +211,7 @@ func BenchmarkUIMenuMoving(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			app := benchUIApp(b)
 			set := func(t config.MotionTarget, value string) {
-				p, err := config.AnimationFromLua(lua.LString(value))
+				p, err := config.AnimationFromString(value)
 				if err != nil {
 					b.Fatal(err)
 				}

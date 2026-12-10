@@ -82,7 +82,7 @@ func (c *elementCanvas) Default() {
 	c.drawDefault()
 	// What the default drew clipped itself, leaving the clip it found.
 	if c.clipped && c.renderer != nil {
-		setClip(c.renderer, &c.clip)
+		c.app.setClip(c.renderer, &c.clip)
 	}
 }
 

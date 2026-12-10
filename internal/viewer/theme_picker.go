@@ -85,15 +85,3 @@ func (a *App) applyThemePreview() {
 		a.applyConfig(a.runtime.Config(), assigned)
 	}
 }
-
-// notifySelectionChange tells the open view and panels their selection
-// moved, once whatever moved it, a key, the pointer or the query, is done.
-func (a *App) notifySelectionChange() {
-	for _, view := range append([]*uiView{a.activeModalUIView()}, a.views.panels...) {
-		if view == nil || !view.visible || view.onSelectionChanged == nil || view.notifiedSelected == view.selected {
-			continue
-		}
-		view.notifiedSelected = view.selected
-		view.onSelectionChanged(a, view)
-	}
-}

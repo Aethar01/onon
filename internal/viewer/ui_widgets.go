@@ -7,7 +7,6 @@ import (
 	"onon/internal/config"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // A view's canvas draws buttons and check boxes as it draws text fields:
@@ -24,7 +23,7 @@ func (c *elementCanvas) noteControl(id string, rect sdl.FRect) (focused, hovered
 	}
 	view.controls[id] = rect
 	view.focusOrder = append(view.focusOrder, id)
-	view.regions = append(view.regions, uiRegion{id: lua.LString(id), rect: rect})
+	view.regions = append(view.regions, uiRegion{id: id, rect: rect})
 	p := a.pointer
 	hovered = c.pointerOver && pointInFRect(p.X, p.Y, rect)
 	return view.focus == id && a.keyView() == view, hovered

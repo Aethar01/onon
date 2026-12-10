@@ -192,7 +192,9 @@ func TestCanvasImagesReloadAndPagesTurn(t *testing.T) {
 	if img := app.canvasImage(nil, path); img.w != 4 {
 		t.Fatal("the image was looked at again within the interval")
 	}
-	app.canvas.images[path].checked = time.Time{}
+	if img, ok := app.canvas.images.Peek(path); ok {
+		img.checked = time.Time{}
+	}
 	if img := app.canvasImage(nil, path); img.w != 8 {
 		t.Fatalf("the changed image was not reloaded: width %d", img.w)
 	}

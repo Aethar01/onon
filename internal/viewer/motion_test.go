@@ -7,7 +7,6 @@ import (
 	"unsafe"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
-	lua "github.com/yuin/gopher-lua"
 	"runtime"
 	"testing"
 	"time"
@@ -124,7 +123,7 @@ func TestLayerTracks(t *testing.T) {
 	app := &App{tab: &tab{}, winW: 800, winH: 600}
 	app.config.Theme.Motion.Scale = 1
 	stepMotion(app, time.Now(), 0)
-	p, err := config.AnimationFromLua(lua.LString("fade slide x:50% scale:0.5 100ms linear"))
+	p, err := config.AnimationFromString("fade slide x:50% scale:0.5 100ms linear")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,12 +141,12 @@ func TestLayerTracks(t *testing.T) {
 		t.Fatalf("in = %+v, done %v", l, done)
 	}
 	// A track ending elsewhere than at rest stays where it ends.
-	p, _ = config.AnimationFromLua(lua.LString("scale:0.5>2 100ms linear"))
+	p, _ = config.AnimationFromString("scale:0.5>2 100ms linear")
 	if l, done := app.layerAt(p.Apply(config.Animation{}), 500, true, ctx); !done || l.scale != 2 {
 		t.Fatalf("after a from>to = %+v, done %v", l, done)
 	}
 	// Stagger and track timing: a track waits for its delay.
-	p, _ = config.AnimationFromLua(lua.LString("fade 100ms linear delay:40ms"))
+	p, _ = config.AnimationFromString("fade 100ms linear delay:40ms")
 	if l, _ := app.layerAt(p.Apply(config.Animation{}), 20, true, ctx); l.opacity != 0 {
 		t.Fatalf("before the delay = %+v", l)
 	}
@@ -156,7 +155,7 @@ func TestLayerTracks(t *testing.T) {
 func TestChangeLayersCrossfade(t *testing.T) {
 	app := &App{tab: &tab{}}
 	app.config.Theme.Motion.Scale = 1
-	p, _ := config.AnimationFromLua(lua.LString("crossfade 100ms linear"))
+	p, _ := config.AnimationFromString("crossfade 100ms linear")
 	anim := p.Apply(config.Animation{})
 	key := tweenKey{kind: "sel"}
 	start := time.Now()
@@ -176,7 +175,7 @@ func TestChangeLayersCrossfade(t *testing.T) {
 		t.Fatal("the old selection should be gone")
 	}
 	// A glide moves the one box, and nothing leaves.
-	p, _ = config.AnimationFromLua(lua.LString("glide fade 100ms"))
+	p, _ = config.AnimationFromString("glide fade 100ms")
 	stepMotion(app, start, 300*time.Millisecond)
 	app.changeLayers(key, 3, p.Apply(config.Animation{}), layerCtx{})
 	stepMotion(app, start, 310*time.Millisecond)

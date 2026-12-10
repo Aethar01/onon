@@ -30,14 +30,34 @@ func (a *App) captureDocument() {
 		return
 	}
 	r := a.renderer
-	tex := sdl.CreateTexture(r, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, int32(a.winW), int32(a.winH))
-	if tex == nil {
-		return
+	w, h := int32(a.winW), int32(a.winH)
+	// Reuse the pooled texture unless a previous transition is still actively
+	// drawing from it (capturing mid-transition draws the old transition onto
+	// the new target, so they cannot alias).
+	var tex *sdl.Texture
+	var oldTex *sdl.Texture
+	if m.docSwitchTex != nil && (m.documentSwitch == nil || m.documentSwitch.tex != m.docSwitchTex) {
+		if m.docSwitchW == w && m.docSwitchH == h {
+			tex = m.docSwitchTex
+		} else {
+			sdl.DestroyTexture(m.docSwitchTex)
+			m.docSwitchTex, m.docSwitchW, m.docSwitchH = nil, 0, 0
+		}
+	} else if m.docSwitchTex != nil {
+		oldTex = m.docSwitchTex
 	}
-	sdl.SetTextureBlendMode(tex, sdl.BlendModeBlend)
+	if tex == nil {
+		tex = sdl.CreateTexture(r, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
+		if tex == nil {
+			return
+		}
+		sdl.SetTextureBlendMode(tex, sdl.BlendModeBlend)
+	}
 	target := sdl.GetRenderTarget(r)
 	if !sdl.SetRenderTarget(r, tex) {
-		sdl.DestroyTexture(tex)
+		if tex != m.docSwitchTex {
+			sdl.DestroyTexture(tex)
+		}
 		a.dropDocumentSwitch()
 		return
 	}
@@ -45,13 +65,16 @@ func (a *App) captureDocument() {
 	sdl.RenderClear(r)
 	rect := a.documentRect()
 	bg := a.backgroundColor()
-	_ = fillRect(r, rect, bg)
+	_ = a.fillRect(r, rect, bg)
 	loader, redraw, now, animating := a.loaderVisible, a.pendingRedraw, m.now, m.animating
 	m.now = time.Now() // as it is now, between frames
 	a.drawDocument(r)
 	a.loaderVisible, a.pendingRedraw, m.now, m.animating = loader, redraw, now, animating
 	sdl.SetRenderTarget(r, target)
-	a.dropDocumentSwitch()
+	if oldTex != nil && oldTex != tex {
+		sdl.DestroyTexture(oldTex)
+	}
+	m.docSwitchTex, m.docSwitchW, m.docSwitchH = tex, w, h
 	m.documentSwitch = &documentSwitch{tex: tex, rect: rect}
 }
 
@@ -66,13 +89,26 @@ func (a *App) startDocumentSwitch(from, to int) {
 	a.pendingRedraw = true
 }
 
-// dropDocumentSwitch frees the document drawn going.
+// dropDocumentSwitch finishes the tab-switch transition, keeping the backing
+// texture briefly for rapid switches before releaseLayers frees it.
 func (a *App) dropDocumentSwitch() {
 	m := &a.motion
-	if m.documentSwitch != nil && m.documentSwitch.tex != nil {
-		sdl.DestroyTexture(m.documentSwitch.tex)
+	if m.documentSwitch != nil {
+		m.docSwitchUsed = time.Now()
+		m.documentSwitch = nil
 	}
+}
+
+// releaseDocumentSwitchTexture destroys any pooled tab-switch texture immediately.
+func (a *App) releaseDocumentSwitchTexture() {
+	m := &a.motion
 	m.documentSwitch = nil
+	if m.docSwitchTex != nil {
+		sdl.DestroyTexture(m.docSwitchTex)
+		m.docSwitchTex = nil
+		m.docSwitchW, m.docSwitchH = 0, 0
+	}
+	m.docSwitchUsed = time.Time{}
 }
 
 // documentSwitchLayers are how the document coming in and the one going

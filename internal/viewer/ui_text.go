@@ -9,6 +9,7 @@ import (
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
 	"golang.org/x/image/font"
+	"golang.org/x/image/math/fixed"
 )
 
 // Text being edited, in the status bar's prompt, a view's prompt or a
@@ -54,12 +55,31 @@ func layoutLines(face font.Face, s string, width int, multiline bool) []textLine
 	return lines
 }
 
+// advanceRunes adds the horizontal advance of runes (with kerning from prev)
+// onto adv, matching font.Drawer.MeasureString.
+func advanceRunes(face font.Face, adv fixed.Int26_6, prev rune, runes []rune) (fixed.Int26_6, rune) {
+	for _, r := range runes {
+		if prev >= 0 {
+			adv += face.Kern(prev, r)
+		}
+		a, ok := face.GlyphAdvance(r)
+		if !ok {
+			continue
+		}
+		adv += a
+		prev = r
+	}
+	return adv, prev
+}
+
 // wrapSegments breaks runes into lines at most width pixels wide, after
 // the spaces following a word, a word too long for a line broken where it
 // reaches the edge. Every rune is in a segment, so they run on unbroken.
 func wrapSegments(face font.Face, runes []rune, width int) [][2]int {
 	var segs [][2]int
 	start, fits := 0, 0 // the line's start, and the end of what fits on it
+	var lineAdv fixed.Int26_6
+	prev := rune(-1)
 	for i := 0; i < len(runes); {
 		j := i
 		for j < len(runes) && runes[j] != ' ' {
@@ -69,16 +89,20 @@ func wrapSegments(face font.Face, runes []rune, width int) [][2]int {
 		for k < len(runes) && runes[k] == ' ' {
 			k++
 		}
+		wordAdv, wordPrev := advanceRunes(face, lineAdv, prev, runes[i:j])
 		switch {
-		case measureText(face, string(runes[start:j])) <= width:
+		case wordAdv.Ceil() <= width:
+			lineAdv, prev = advanceRunes(face, wordAdv, wordPrev, runes[j:k])
 			fits, i = k, k
 		case fits > start:
 			segs = append(segs, [2]int{start, fits})
 			start = fits
+			lineAdv, prev = 0, -1
 		default: // a word too long for a line of its own
 			cut := start + max(1, len(fittingRunes(face, runes[start:j], width)))
 			segs = append(segs, [2]int{start, cut})
 			start, fits, i = cut, cut, cut
+			lineAdv, prev = 0, -1
 		}
 	}
 	return append(segs, [2]int{start, len(runes)})
@@ -86,8 +110,23 @@ func wrapSegments(face font.Face, runes []rune, width int) [][2]int {
 
 // fittingRunes is the longest prefix of runes that fits in width pixels.
 func fittingRunes(face font.Face, runes []rune, width int) []rune {
+	var adv fixed.Int26_6
+	prev := rune(-1)
 	n := 0
-	for n < len(runes) && measureText(face, string(runes[:n+1])) <= width {
+	for n < len(runes) {
+		r := runes[n]
+		nextAdv := adv
+		if prev >= 0 {
+			nextAdv += face.Kern(prev, r)
+		}
+		if a, ok := face.GlyphAdvance(r); ok {
+			nextAdv += a
+			prev = r
+		}
+		if nextAdv.Ceil() > width {
+			break
+		}
+		adv = nextAdv
 		n++
 	}
 	return runes[:n]
@@ -170,7 +209,7 @@ func (a *App) drawTextCursor(renderer *sdl.Renderer, l *textLayout, input *textI
 	}
 	// Without a glide the cursor where it was goes as the new one comes.
 	changeKey := key
-	changeKey.kind += " change"
+	changeKey.sub |= tweenSubChange
 	ctx := layerCtx{rect: box(x), side: "bottom", auto: float64(l.lineHeight)}
 	in, prev, out, leaving := a.changeLayers(changeKey, int(math.Round(float64(at))), anim, ctx)
 	if leaving {

@@ -66,7 +66,7 @@ func listFrame(app *App, view *uiView, now time.Time) (offset, box float64) {
 	key := tweenKey{kind: "selection", view: view}
 	row := float64(uiViewSelectedRow(view, items))
 	app.glideSpan(key, row, row+1, math.NaN(), math.NaN(), app.anim(config.MotionSelection, config.MomentChange))
-	key.kind += " lo"
+	key.sub |= tweenSubLo
 	return offset, app.shiftTween(key, shift) - offset
 }
 

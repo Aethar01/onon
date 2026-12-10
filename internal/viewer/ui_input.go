@@ -12,7 +12,6 @@ import (
 	"onon/internal/keys"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
-	lua "github.com/yuin/gopher-lua"
 	"golang.org/x/image/font"
 )
 
@@ -343,7 +342,7 @@ func (c *elementCanvas) Input(id string, x, y, w float64, o config.InputOptions)
 	h := (float64(f.lines*faceLineHeight(face)) + float64(padTop+padBottom)) / scale
 	rect := c.rect(x, y, w, h)
 	f.rect = rect
-	view.regions = append(view.regions, uiRegion{id: lua.LString(id), rect: rect})
+	view.regions = append(view.regions, uiRegion{id: id, rect: rect})
 	renderer := c.renderer
 	if !c.visible(rect) {
 		renderer = nil // laid out, for the keys and the pointer, but not drawn
@@ -366,7 +365,7 @@ func (c *elementCanvas) Input(id string, x, y, w float64, o config.InputOptions)
 // itself leaves.
 func (c *elementCanvas) restoreClip() {
 	if c.clipped && c.renderer != nil {
-		setClip(c.renderer, &c.clip)
+		c.app.setClip(c.renderer, &c.clip)
 	}
 }
 

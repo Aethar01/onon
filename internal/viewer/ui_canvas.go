@@ -14,11 +14,12 @@ import (
 	"strings"
 	"time"
 
+	"onon/internal/cache"
 	"onon/internal/config"
 	"onon/internal/mupdf"
 
+	"github.com/go-text/typesetting/fontscan"
 	"github.com/jupiterrider/purego-sdl3/sdl"
-	lua "github.com/yuin/gopher-lua"
 	_ "golang.org/x/image/bmp"
 	"golang.org/x/image/font"
 	_ "golang.org/x/image/webp"
@@ -29,8 +30,8 @@ import (
 // bounded, emptied when full, in case a plugin draws ever new ones.
 type canvasCache struct {
 	faces  map[canvasFaceKey]font.Face
-	lines  map[canvasLinesKey]canvasLines
-	images map[string]*canvasImage
+	lines  cache.LRU[canvasLinesKey, canvasLines]
+	images cache.LRU[string, *canvasImage]
 	// thumbs are the pages canvases drew this frame, with the render a
 	// sharper thumbnail needs, if one does, and tiles the tiles of parts of
 	// pages they drew. Drawing notes them; prefetchVisiblePages asks for
@@ -40,7 +41,16 @@ type canvasCache struct {
 	// asked are the renders requestCanvasRenders has asked for, which a
 	// frame does not ask for again at once if they failed; the prefetch
 	// asks again as it would for any tile.
-	asked map[tileKey]bool
+	asked   map[tileKey]bool
+	reloads chan canvasImageReload
+}
+
+type canvasImageReload struct {
+	path    string
+	modTime time.Time
+	rgba    *image.RGBA
+	changed bool
+	err     error
 }
 
 const (
@@ -74,6 +84,7 @@ type canvasImage struct {
 	// modTime is the file's when loaded, checked against it at most every
 	// imageCheckInterval, the last time at checked.
 	modTime, checked time.Time
+	checking         bool
 }
 
 // imageCheckInterval is how often an image's file is looked at for a
@@ -89,14 +100,21 @@ func (c *canvasCache) closeFaces() {
 		}
 	}
 	c.faces = nil
-	c.lines = nil // keyed by the faces
+	c.lines.Clear() // keyed by the faces
 }
 
 func (c *canvasCache) clearImages() {
-	for _, img := range c.images {
-		destroyTexture(img.texture)
+	c.images.Clear()
+}
+
+func (c *canvasCache) ensureCaches() {
+	if c.lines.MaxEntries == 0 {
+		c.lines.MaxEntries = maxCanvasLines
 	}
-	c.images = nil
+	if c.images.MaxEntries == 0 {
+		c.images.MaxEntries = maxCanvasImages
+		c.images.OnEvict = func(_ string, img *canvasImage) { destroyTexture(img.texture) }
+	}
 }
 
 // canvasFace is the face text options ask for: the UI font's, or another
@@ -152,7 +170,7 @@ func monoFamilies() []string {
 // loadMonoFonts loads the first installed monospaced font at size pixels,
 // with a heavier face for bold, or the UI font if none is installed.
 func loadMonoFonts(base config.ThemeFont, size int) (regular, heading font.Face) {
-	if fontMap, err := systemFontMap(); err == nil {
+	_ = withSystemFontMap(func(fontMap *fontscan.FontMap) {
 		for _, family := range monoFamilies() {
 			face, location, err := loadInstalledFont(fontMap, family, "normal", 400, size)
 			if err != nil {
@@ -165,8 +183,12 @@ func loadMonoFonts(base config.ThemeFont, size int) (regular, heading font.Face)
 				}
 				bold = face
 			}
-			return face, bold
+			regular, heading = face, bold
+			return
 		}
+	})
+	if regular != nil {
+		return regular, heading
 	}
 	regular, heading, _ = loadUIFonts(base, size)
 	return regular, heading
@@ -183,7 +205,7 @@ func faceLineHeight(face font.Face) int {
 func (a *App) canvasTextLines(face font.Face, text string, o config.TextOptions) canvasLines {
 	limit := int(math.Round(o.Width * float64(a.px(1))))
 	key := canvasLinesKey{text: text, face: face, width: limit, wrap: o.Wrap}
-	if laid, ok := a.canvas.lines[key]; ok {
+	if laid, ok := a.canvas.lines.Get(key); ok {
 		return laid
 	}
 	var laid canvasLines
@@ -205,10 +227,8 @@ func (a *App) canvasTextLines(face font.Face, text string, o config.TextOptions)
 	for _, line := range laid.lines {
 		laid.width = max(laid.width, measureText(face, line))
 	}
-	if a.canvas.lines == nil || len(a.canvas.lines) >= maxCanvasLines {
-		a.canvas.lines = map[canvasLinesKey]canvasLines{}
-	}
-	a.canvas.lines[key] = laid
+	a.canvas.ensureCaches()
+	a.canvas.lines.Put(key, laid)
 	return laid
 }
 
@@ -303,7 +323,7 @@ func (c *elementCanvas) Clip(x, y, w, h float64) {
 	}
 	c.clipped = true
 	if c.renderer != nil {
-		setClip(c.renderer, &c.clip)
+		c.app.setClip(c.renderer, &c.clip)
 	}
 }
 
@@ -316,66 +336,139 @@ func (c *elementCanvas) Unclip() {
 		return
 	}
 	if n := len(c.app.clips); n > 0 {
-		setClip(c.renderer, &c.app.clips[n-1])
+		c.app.setClip(c.renderer, &c.app.clips[n-1])
 	} else {
-		setClip(c.renderer, nil)
+		c.app.setClip(c.renderer, nil)
+	}
+}
+
+// drainCanvasImageReloads applies any background image reloads completed
+// since the last draw.
+func (a *App) drainCanvasImageReloads(renderer *sdl.Renderer) {
+	if a.canvas.reloads == nil {
+		return
+	}
+	for {
+		select {
+		case res := <-a.canvas.reloads:
+			img, ok := a.canvas.images.Peek(res.path)
+			if !ok {
+				continue
+			}
+			img.checking = false
+			if !res.changed {
+				continue
+			}
+			destroyTexture(img.texture)
+			img.texture, img.w, img.h, img.err = nil, 0, 0, res.err
+			img.modTime = res.modTime
+			if res.err == nil && res.rgba != nil {
+				img.w, img.h = res.rgba.Bounds().Dx(), res.rgba.Bounds().Dy()
+				if renderer != nil {
+					tex, err := textureFromPremultipliedRGBA(renderer, res.rgba)
+					img.texture, img.err = tex, err
+				}
+			}
+		default:
+			return
+		}
 	}
 }
 
 // canvasImage is the image file at path, decoded and made a texture once.
 func (a *App) canvasImage(renderer *sdl.Renderer, path string) *canvasImage {
-	if img, ok := a.canvas.images[path]; ok {
+	a.canvas.ensureCaches()
+	a.drainCanvasImageReloads(renderer)
+	if img, ok := a.canvas.images.Get(path); ok {
 		if time.Since(img.checked) < imageCheckInterval {
 			return img
 		}
 		img.checked = time.Now()
+		if renderer != nil && a.waker != nil {
+			if !img.checking {
+				img.checking = true
+				if a.canvas.reloads == nil {
+					a.canvas.reloads = make(chan canvasImageReload, 16)
+				}
+				prevMod := img.modTime
+				reloads := a.canvas.reloads
+				wake := a.wakeLoop
+				go func() {
+					info, err := os.Stat(path)
+					if err != nil || info.ModTime().Equal(prevMod) {
+						select {
+						case reloads <- canvasImageReload{path: path}:
+						default:
+						}
+						return
+					}
+					rgba, decErr := decodeImageRGBA(path)
+					select {
+					case reloads <- canvasImageReload{path: path, modTime: info.ModTime(), rgba: rgba, changed: true, err: decErr}:
+						wake()
+					default:
+					}
+				}()
+			}
+			return img
+		}
 		if info, err := os.Stat(path); err != nil || info.ModTime().Equal(img.modTime) {
 			return img
 		}
-		destroyTexture(img.texture)
-		delete(a.canvas.images, path)
-	}
-	if len(a.canvas.images) >= maxCanvasImages {
-		a.canvas.clearImages()
-	}
-	if a.canvas.images == nil {
-		a.canvas.images = map[string]*canvasImage{}
+		a.canvas.images.Remove(path)
 	}
 	img := &canvasImage{checked: time.Now()}
 	if info, err := os.Stat(path); err == nil {
 		img.modTime = info.ModTime()
 	}
 	img.texture, img.w, img.h, img.err = loadImageTexture(renderer, path)
-	a.canvas.images[path] = img
+	a.canvas.images.Put(path, img)
 	return img
 }
 
-func loadImageTexture(renderer *sdl.Renderer, path string) (*sdl.Texture, int, int, error) {
+func decodeImageRGBA(path string) (*image.RGBA, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
 	defer file.Close()
 	decoded, _, err := image.Decode(file)
 	if err != nil {
-		return nil, 0, 0, fmt.Errorf("%s: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	b := decoded.Bounds()
 	rgba := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	draw.Draw(rgba, rgba.Bounds(), decoded, b.Min, draw.Src)
-	if renderer == nil {
-		return nil, b.Dx(), b.Dy(), nil
-	}
+	return rgba, nil
+}
+
+func textureFromPremultipliedRGBA(renderer *sdl.Renderer, rgba *image.RGBA) (*sdl.Texture, error) {
 	tex, err := textureFromRGBA(renderer, rgba)
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
 	// image.RGBA's pixels are premultiplied.
 	if !sdl.SetTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
 		sdl.DestroyTexture(tex)
-		return nil, 0, 0, sdlError("set texture blend mode")
+		return nil, sdlError("set texture blend mode")
 	}
-	return tex, b.Dx(), b.Dy(), nil
+	return tex, nil
+}
+
+func loadImageTexture(renderer *sdl.Renderer, path string) (*sdl.Texture, int, int, error) {
+	rgba, err := decodeImageRGBA(path)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	w, h := rgba.Bounds().Dx(), rgba.Bounds().Dy()
+	if renderer == nil {
+		return nil, w, h, nil
+	}
+	tex, err := textureFromPremultipliedRGBA(renderer, rgba)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return tex, w, h, nil
 }
 
 func (c *elementCanvas) Image(path string, x, y, w, h float64) (float64, float64, error) {
@@ -555,7 +648,8 @@ func (c *elementCanvas) pageArea(page int, box sdl.FRect, area config.PageArea) 
 	if a.canvas.tiles == nil {
 		a.canvas.tiles = map[tileKey]image.Rectangle{}
 	}
-	for _, pt := range tilesCovering(pageRect, pageDeviceAreaAt(t, x, y, box, renderScale)) {
+	covered := tilesCovering(pageRect, pageDeviceAreaAt(t, x, y, box, renderScale))
+	for _, pt := range covered {
 		a.canvas.tiles[tileKey{page: page, scale: renderScale, x: pt.X, y: pt.Y, version: version}] = tileRect(pageRect, pt.X, pt.Y)
 	}
 	if c.renderer == nil {
@@ -566,8 +660,27 @@ func (c *elementCanvas) pageArea(page int, box sdl.FRect, area config.PageArea) 
 		outline = c.boxOutline(box)
 	}
 	alpha := a.styleColor(config.Color{RGB: [3]uint8{0xff, 0xff, 0xff}, Alpha: 1}, c.style.Opacity.V).A
+	var drawTiles []*renderedTile
+	if len(covered) > 0 {
+		allPresent := true
+		matched := make([]*renderedTile, 0, len(covered))
+		for _, pt := range covered {
+			if tile, ok := a.cache.get(tileKey{page: page, scale: renderScale, x: pt.X, y: pt.Y, version: version}); ok {
+				matched = append(matched, tile)
+			} else {
+				allPresent = false
+				break
+			}
+		}
+		if allPresent {
+			drawTiles = matched
+		}
+	}
+	if drawTiles == nil {
+		drawTiles = a.cache.pageTiles(page, version)
+	}
 	a.withClip(c.renderer, box, func() error {
-		for _, tile := range a.cache.pageTiles(page, version) {
+		for _, tile := range drawTiles {
 			dst, ok := tileRectAt(tile, t, scale, x, y, a.winW, a.winH)
 			if !ok {
 				continue
@@ -590,11 +703,11 @@ func (c *elementCanvas) pageArea(page int, box sdl.FRect, area config.PageArea) 
 
 // uiRegion is a rect a view's canvas named, in the window.
 type uiRegion struct {
-	id   lua.LValue
+	id   any
 	rect sdl.FRect
 }
 
-func (c *elementCanvas) Region(id lua.LValue, x, y, w, h float64) bool {
+func (c *elementCanvas) Region(id any, x, y, w, h float64) bool {
 	if c.view == nil {
 		return false
 	}
@@ -606,7 +719,7 @@ func (c *elementCanvas) Region(id lua.LValue, x, y, w, h float64) bool {
 
 // regionAt is the id of the region of view at x, y, the one drawn last
 // where they overlap, or nil.
-func (view *uiView) regionAt(x, y float32) lua.LValue {
+func (view *uiView) regionAt(x, y float32) any {
 	for i := len(view.regions) - 1; i >= 0; i-- {
 		r := view.regions[i].rect
 		if pointInFRect(x, y, r) {

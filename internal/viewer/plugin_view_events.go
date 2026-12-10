@@ -32,21 +32,25 @@ func (a *App) emitViewStateEvents() {
 	if a.page != a.viewEvents.page {
 		previous := a.viewEvents.page
 		a.viewEvents.page = a.page
-		a.emitPluginEvent("page_changed", map[string]any{
-			"page":          a.page + 1,
-			"label":         a.pageLabel(a.page),
-			"previous_page": previous + 1,
-			"page_count":    a.pageCount,
-		})
+		if a.runtime.HasPluginEventSubscribers("page_changed") {
+			a.emitPluginEvent("page_changed", map[string]any{
+				"page":          a.page + 1,
+				"label":         a.pageLabel(a.page),
+				"previous_page": previous + 1,
+				"page_count":    a.pageCount,
+			})
+		}
 	}
 	if !scalesEqual(a.scale, a.viewEvents.scale) {
 		previous := a.viewEvents.scale
 		a.viewEvents.scale = a.scale
-		a.emitPluginEvent("zoom_changed", map[string]any{
-			"scale":          a.scale,
-			"previous_scale": previous,
-			"percent":        a.scale * 100,
-		})
+		if a.runtime.HasPluginEventSubscribers("zoom_changed") {
+			a.emitPluginEvent("zoom_changed", map[string]any{
+				"scale":          a.scale,
+				"previous_scale": previous,
+				"percent":        a.scale * 100,
+			})
+		}
 	}
 }
 

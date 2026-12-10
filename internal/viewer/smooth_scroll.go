@@ -5,12 +5,13 @@ import (
 	"time"
 
 	"onon/internal/config"
+	"onon/internal/motion"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
 const (
-	smoothAnimationFrame  = 16 * time.Millisecond
+	smoothAnimationFrame  = motion.DefaultFrame
 	smoothScrollSnap      = 0.25
 	modalSmoothScrollSnap = 0.01
 	// trackpadWheelGap is how long after a trackpad's last wheel event a
@@ -79,18 +80,7 @@ func withSmoothInputSource(a *App, source smoothInputSource, run func()) {
 }
 
 func smoothToward(current, target, dampening float64, elapsed, frame time.Duration) float64 {
-	if elapsed <= 0 {
-		return current
-	}
-	if frame <= 0 {
-		frame = smoothAnimationFrame
-	}
-	dampening = clampFloat(dampening, 0.01, 1)
-	if dampening >= 1 {
-		return target
-	}
-	factor := 1 - math.Pow(1-dampening, float64(elapsed)/float64(frame))
-	return current + (target-current)*factor
+	return motion.SmoothToward(current, target, dampening, elapsed, frame)
 }
 
 // animationFrameDuration is how often animations draw a frame: the

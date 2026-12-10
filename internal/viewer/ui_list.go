@@ -11,7 +11,6 @@ import (
 	"onon/internal/keys"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
-	lua "github.com/yuin/gopher-lua"
 	"golang.org/x/image/font"
 )
 
@@ -33,7 +32,7 @@ type uiRow struct {
 	hint      string            // shown muted on the right while the row is selected and has no secondary
 	edit      *config.UIRowEdit // choosing the row types into it; see editRow
 	cells     []string          // the text in each of the view's columns
-	lua       lua.LValue        // the row a plugin gave, handed back to its callbacks
+	lua       any               // the row a plugin gave, handed back to its callbacks
 	// highlight is the part of text, from byte to byte, drawn in the
 	// accent colour, as a search match is; empty for none.
 	highlight [2]int
@@ -64,7 +63,8 @@ func searchDetail(query string, shown, total int) string {
 // uiView is a menu or panel: onon's own and plugins' alike. Its body is
 // its rows, or what its draw function draws, under a header with its
 // title or prompt; hooks give it behaviour of its own.
-type uiView struct {
+// uiViewChrome holds a view's identity, header, panel placement, and visibility.
+type uiViewChrome struct {
 	id         string
 	owner      string
 	generation int
@@ -94,7 +94,11 @@ type uiView struct {
 	sizeFrom *sdl.FPoint
 	sizeTo   sdl.FPoint
 	visible  bool
+}
 
+// uiListModel holds a list view's rows, filtering, selection, scrolling, and
+// inline row editing state.
+type uiListModel struct {
 	rows []uiRow
 	// fitRows, if set, are the rows a fitted list's width is measured
 	// for in place of rows, for a list whose rows come and go.
@@ -115,7 +119,24 @@ type uiView struct {
 	filtered     uiRowFilter    // visibleRows' last result
 	keyWidth     uiKeyWidth     // keyColumnWidth's last result
 	contentWidth uiContentWidth // listContentWidth's last result
+	// rowEdit is the row being typed into, if one is.
+	rowEdit *uiRowEdit
+	// columns lay out rows' cells as a table.
+	columns []uiColumn
+	// pointerSelected is set while the selection is where the pointer
+	// passing over the rows put it, not the keys or the query.
+	pointerSelected bool
+	// pressed is whether the selected row is held down, by pressKey or,
+	// with none, by the pointer on pressRow, when motion's selection has
+	// a press: the row is chosen as it is let go.
+	pressed  bool
+	pressKey sdl.Keycode
+	pressRow int
+}
 
+// uiCanvasBody holds a custom-drawn view's canvas callback, regions, scrolling,
+// and interactive form fields/controls.
+type uiCanvasBody struct {
 	// drawBody draws the body in place of the rows, which the canvas's
 	// default draws, returning whether to draw it again on the next frame.
 	drawBody func(a *App, canvas *elementCanvas, state config.DrawState) (bool, error)
@@ -125,21 +146,6 @@ type uiView struct {
 	regions  []uiRegion
 	extent   float64
 	scrollPx float64
-
-	draggingScrollbar    bool
-	scrollbarDragOffsetY int
-	// pointerDown is set from a press in the view to its release, and
-	// pointerOver while the pointer is over it, over hoveredRegion;
-	// pressTaken while the press is a field's or a button's.
-	pointerDown, pointerOver, pressTaken bool
-	hoveredRegion                        lua.LValue
-
-	// prompt labels the text field in the header whose text is the query.
-	prompt       string
-	promptInput  textInput
-	promptScroll [2]int
-	promptRect   sdl.FRect  // where its text was last drawn
-	promptLayout textLayout // its text as last drawn
 	// fields are the text fields drawBody has drawn, and controls where
 	// it last drew its buttons and check boxes. focusOrder holds what it
 	// drew last that the keys can reach, in order, and focus the one they
@@ -150,11 +156,30 @@ type uiView struct {
 	focusOrder     []string
 	focus          string
 	pressedControl string
-	// rowEdit is the row being typed into, if one is.
-	rowEdit *uiRowEdit
-	// columns lay out rows' cells as a table.
-	columns []uiColumn
+}
 
+// uiViewPrompt holds the header prompt / search text input state of a view.
+type uiViewPrompt struct {
+	prompt       string
+	promptInput  textInput
+	promptScroll [2]int
+	promptRect   sdl.FRect  // where its text was last drawn
+	promptLayout textLayout // its text as last drawn
+}
+
+// uiViewPointer holds transient pointer/scrollbar interaction state for a view.
+type uiViewPointer struct {
+	draggingScrollbar    bool
+	scrollbarDragOffsetY int
+	// pointerDown is set from a press in the view to its release, and
+	// pointerOver while the pointer is over it, over hoveredRegion;
+	// pressTaken while the press is a field's or a button's.
+	pointerDown, pointerOver, pressTaken bool
+	hoveredRegion                        any
+}
+
+// uiViewHooks holds the event and lifecycle callbacks attached to a view.
+type uiViewHooks struct {
 	// keyHook has each key pressed while the view has the keys, but for
 	// those typed into it, before the list; it reports whether it took
 	// the key.
@@ -173,20 +198,36 @@ type uiView struct {
 	// was notifiedSelected when it last ran.
 	onSelectionChanged func(*App, *uiView)
 	notifiedSelected   int
-	// pointerSelected is set while the selection is where the pointer
-	// passing over the rows put it, not the keys or the query.
-	pointerSelected bool
-	// pressed is whether the selected row is held down, by pressKey or,
-	// with none, by the pointer on pressRow, when motion's selection has
-	// a press: the row is chosen as it is let go.
-	pressed  bool
-	pressKey sdl.Keycode
-	pressRow int
 	// onInput runs as a field's text changes, and onSubmit on Enter in a
 	// field, or the prompt, whose id is empty.
 	onInput, onSubmit func(a *App, id, text string)
 	// onClick runs when a button or check box is clicked.
 	onClick func(a *App, id string)
+}
+
+type uiView struct {
+	uiViewChrome
+	uiListModel
+	uiCanvasBody
+	uiViewPrompt
+	uiViewPointer
+	uiViewHooks
+}
+
+// notifySelectionChange tells the open view and panels their selection
+// moved, once whatever moved it, a key, the pointer or the query, is done.
+func (a *App) notifySelectionChange() {
+	notify := func(view *uiView) {
+		if view == nil || !view.visible || view.onSelectionChanged == nil || view.notifiedSelected == view.selected {
+			return
+		}
+		view.notifiedSelected = view.selected
+		view.onSelectionChanged(a, view)
+	}
+	notify(a.activeModalUIView())
+	for _, view := range a.views.panels {
+		notify(view)
+	}
 }
 
 // uiColumn is a column of a table of rows; see config.UIColumn.
@@ -932,8 +973,8 @@ func (a *App) drawUIListItems(renderer *sdl.Renderer, rect sdl.FRect, rows int, 
 				key := tweenKey{kind: "selection", view: view}
 				_, _, stretch := a.glideSpan(key, float64(index), float64(index+1), math.NaN(), math.NaN(), anim)
 				loKey, hiKey := key, key
-				loKey.kind += " lo"
-				hiKey.kind += " hi"
+				loKey.sub |= tweenSubLo
+				hiKey.sub |= tweenSubHi
 				lo, hi := a.shiftTween(loKey, shift), a.shiftTween(hiKey, shift)
 				st := a.style(config.ElementRowSelected)
 				box := a.viewRowBox(view, rect, rowY(lo), rowHeight)
@@ -1031,7 +1072,7 @@ func (a *App) drawRowText(renderer *sdl.Renderer, item uiRow, shown string, x, b
 		return a.drawTextFace(renderer, shown, x, baseline, clr, st.Bold.V)
 	}
 	accent := a.styleColor(config.Color{Name: "accent", Alpha: 1}, st.Opacity.V)
-	for _, part := range []struct {
+	for _, part := range [3]struct {
 		text string
 		clr  color.RGBA
 	}{{shown[:start], clr}, {shown[start:end], accent}, {shown[end:], clr}} {
