@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"onon/internal/printing"
 )
 
 // Printing starts from a small dialog for the printer, pages, copies and
@@ -219,39 +221,35 @@ func (a *App) pickPrinter(printers []string, back func()) {
 	})
 }
 
+func (a *App) printJob(s printSettings, lpArgs []string) (func() (string, error), error) {
+	spec := printing.DocumentSpec{
+		File:         a.docFile,
+		Name:         a.docName,
+		OpenOptions:  a.openOptions(a.docPassword),
+		AntiAliasing: a.config.AntiAliasing,
+	}
+	ps := printing.Settings{
+		Printer: s.printer,
+		Pages:   s.pages,
+		Copies:  s.copies,
+		Sides:   s.sides,
+	}
+	job, err := printing.PrepareJob(spec, ps, lpArgs)
+	if err != nil {
+		return nil, err
+	}
+	return func() (string, error) { return job() }, nil
+}
+
+func findPrinterList() printerList {
+	p := printing.FindPrinters()
+	return printerList{names: p.Names, defaultName: p.DefaultName}
+}
+
 // parsePageRanges turns lp page ranges such as "1-3,5,7-" into 0-based
 // pages of a document count pages long; empty means every page.
 func parsePageRanges(ranges string, count int) ([]int, error) {
-	if strings.TrimSpace(ranges) == "" {
-		ranges = "1-"
-	}
-	var pages []int
-	for part := range strings.SplitSeq(ranges, ",") {
-		part = strings.TrimSpace(part)
-		lo, hi, isRange := strings.Cut(part, "-")
-		first, last := 1, count
-		var err error
-		if lo != "" || !isRange {
-			if first, err = strconv.Atoi(lo); err != nil {
-				return nil, fmt.Errorf("bad page range %q", part)
-			}
-		}
-		switch {
-		case !isRange:
-			last = first
-		case hi != "":
-			if last, err = strconv.Atoi(hi); err != nil {
-				return nil, fmt.Errorf("bad page range %q", part)
-			}
-		}
-		if first < 1 || last < first || last > count {
-			return nil, fmt.Errorf("page range %q is outside 1-%d", part, count)
-		}
-		for p := first; p <= last; p++ {
-			pages = append(pages, p-1)
-		}
-	}
-	return pages, nil
+	return printing.ParsePageRanges(ranges, count)
 }
 
 // startPrintJob is what runPrint prints with; tests replace it, so that
