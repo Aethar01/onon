@@ -128,6 +128,7 @@ typedef struct {
 
 onon_doc *onon_open_document(const char *path, const char *password, size_t store_size, char **err);
 void onon_close_document(onon_doc *handle);
+void onon_shrink_caches(onon_doc *handle);
 int onon_count_pages(onon_doc *handle, int *count, char **err);
 int onon_page_content_bounds(onon_doc *handle, int page_number, onon_rect *out, char **err);
 int onon_page_info(onon_doc *handle, int page_number, onon_rect *bounds, char **label, char **err);
@@ -149,7 +150,7 @@ onon_renderer *onon_new_renderer(onon_doc *handle, char **err);
 void onon_drop_renderer(onon_renderer *renderer);
 void onon_arm_renderer(onon_renderer *renderer);
 void onon_cancel_renderer(onon_renderer *renderer);
-int onon_render_display_list(onon_renderer *renderer, fz_display_list *list, float scale, onon_irect clip, int aa_level, unsigned char **samples, int *width, int *height, int *stride, int *x, int *y, char **err);
+int onon_render_display_list(onon_renderer *renderer, fz_display_list *list, float scale, onon_irect clip, int aa_level, unsigned char *reuse, size_t reuse_cap, unsigned char **samples, size_t *out_cap, int *width, int *height, int *stride, int *x, int *y, char **err);
 void onon_free_rendered_page(unsigned char *samples);
 int onon_extract_selection(onon_doc *handle, int page_number, float ax, float ay, float bx, float by, int mode, onon_selection *out, char **err);
 int onon_page_text_ends(onon_doc *handle, int page_number, onon_point *start, onon_point *end, int *found, char **err);

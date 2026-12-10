@@ -44,14 +44,16 @@ type RenderedPage struct {
 	X       int
 	Y       int
 	samples unsafe.Pointer
+	cap     int
 }
 
 func (p *RenderedPage) Close() {
 	if p == nil || p.samples == nil {
 		return
 	}
-	C.onon_free_rendered_page((*C.uchar)(p.samples))
+	releaseTileBuf(p.samples, p.cap)
 	p.samples = nil
+	p.cap = 0
 	if p.Image != nil {
 		p.Image.Pix = nil
 	}
@@ -194,6 +196,22 @@ func (d *Document) Close() {
 	}
 	C.onon_close_document(d.handle)
 	d.handle = nil
+	DrainTileBufferPool()
+}
+
+// ShrinkCaches releases cached pages, display lists, stext pages, and MuPDF's
+// decoded-image/font store for this document, freeing memory while keeping the
+// document open for instant resume (e.g. when a tab moves to the background).
+func (d *Document) ShrinkCaches() {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	if d.handle != nil {
+		C.onon_shrink_caches(d.handle)
+	}
+	d.mu.Unlock()
+	DrainTileBufferPool()
 }
 
 func (d *Document) PageCount() (int, error) {
@@ -361,25 +379,47 @@ func (d *Document) SearchPage(page int, needle string) ([]SearchHit, error) {
 	}
 	var hits []SearchHit
 	err := d.readText(page, func(r *C.onon_renderer, list *C.fz_display_list) error {
-		cneedle := C.CString(needle)
-		defer C.free(unsafe.Pointer(cneedle))
-		var result C.onon_search_result
-		var cerr *C.char
-		if C.onon_search_display_list(r, list, cneedle, &result, &cerr) == 0 {
-			return consumeError("search page", cerr)
-		}
-		defer C.onon_free_search_result(&result)
-		if result.hit_count == 0 || result.hits == nil {
-			return nil
-		}
-		rawHits := unsafe.Slice(result.hits, int(result.hit_count))
-		hits = make([]SearchHit, len(rawHits))
-		for i, rawHit := range rawHits {
-			hits[i].Quads = copyQuads(rawHit.quads, int(rawHit.quad_count))
-		}
-		return nil
+		var err error
+		hits, err = searchDisplayList(r, list, needle)
+		return err
 	})
 	return hits, err
+}
+
+// SearchPage returns the hits of needle on page using this renderer's private
+// MuPDF context, allowing concurrent multi-page searches across workers.
+func (r *Renderer) SearchPage(page int, needle string) ([]SearchHit, error) {
+	if needle == "" {
+		return nil, nil
+	}
+	if r == nil || r.handle == nil {
+		return nil, fmt.Errorf("search page: renderer is closed")
+	}
+	list, err := r.doc.textListForRenderer(page)
+	if err != nil {
+		return nil, err
+	}
+	return searchDisplayList(r.handle, list, needle)
+}
+
+func searchDisplayList(r *C.onon_renderer, list *C.fz_display_list, needle string) ([]SearchHit, error) {
+	cneedle := C.CString(needle)
+	defer C.free(unsafe.Pointer(cneedle))
+	var result C.onon_search_result
+	var cerr *C.char
+	if C.onon_search_display_list(r, list, cneedle, &result, &cerr) == 0 {
+		return nil, consumeError("search page", cerr)
+	}
+	defer C.onon_free_search_result(&result)
+	if result.hit_count == 0 || result.hits == nil {
+		return nil, nil
+	}
+	rawHits := unsafe.Slice(result.hits, int(result.hit_count))
+	hits := make([]SearchHit, len(rawHits))
+	for i, rawHit := range rawHits {
+		hits[i].Quads = copyQuads(rawHit.quads, int(rawHit.quad_count))
+	}
+	return hits, nil
 }
 
 // readText runs read on a display list of page with the document's own
@@ -394,6 +434,20 @@ func (d *Document) readText(page int, read func(*C.onon_renderer, *C.fz_display_
 		return err
 	}
 	return read(d.text.handle, list)
+}
+
+func (d *Document) textListForRenderer(page int) (*C.fz_display_list, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.validatePageLocked(page); err != nil {
+		return nil, err
+	}
+	var list *C.fz_display_list
+	var cerr *C.char
+	if C.onon_page_text_list(d.handle, C.int(page), &list, &cerr) == 0 {
+		return nil, consumeError("page text", cerr)
+	}
+	return list, nil
 }
 
 func (d *Document) textList(page int) (*C.fz_display_list, error) {

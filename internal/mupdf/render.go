@@ -72,6 +72,69 @@ func (r *Renderer) Cancel() {
 	C.onon_cancel_renderer(r.handle)
 }
 
+const (
+	maxPooledTileBuffers = 4
+	maxPooledTileBytes   = 4 << 20 // standard 1024x1024 RGBA tile
+)
+
+type pooledTileBuf struct {
+	ptr unsafe.Pointer
+	cap int
+}
+
+var tileBufPool struct {
+	mu   sync.Mutex
+	bufs []pooledTileBuf
+}
+
+func acquireTileBuf(hintBytes int) pooledTileBuf {
+	tileBufPool.mu.Lock()
+	defer tileBufPool.mu.Unlock()
+	best := -1
+	for i, b := range tileBufPool.bufs {
+		if b.cap >= hintBytes {
+			if best < 0 || b.cap < tileBufPool.bufs[best].cap {
+				best = i
+			}
+		}
+	}
+	if best < 0 {
+		return pooledTileBuf{}
+	}
+	b := tileBufPool.bufs[best]
+	last := len(tileBufPool.bufs) - 1
+	tileBufPool.bufs[best] = tileBufPool.bufs[last]
+	tileBufPool.bufs = tileBufPool.bufs[:last]
+	return b
+}
+
+func releaseTileBuf(ptr unsafe.Pointer, cap int) {
+	if ptr == nil {
+		return
+	}
+	if cap > 0 && cap <= maxPooledTileBytes {
+		tileBufPool.mu.Lock()
+		if len(tileBufPool.bufs) < maxPooledTileBuffers {
+			tileBufPool.bufs = append(tileBufPool.bufs, pooledTileBuf{ptr: ptr, cap: cap})
+			tileBufPool.mu.Unlock()
+			return
+		}
+		tileBufPool.mu.Unlock()
+	}
+	C.onon_free_rendered_page((*C.uchar)(ptr))
+}
+
+// DrainTileBufferPool frees all pooled C tile pixel buffers immediately.
+func DrainTileBufferPool() {
+	tileBufPool.mu.Lock()
+	bufs := tileBufPool.bufs
+	tileBufPool.bufs = nil
+	tileBufPool.mu.Unlock()
+	for _, b := range bufs {
+		C.onon_free_rendered_page((*C.uchar)(b.ptr))
+	}
+}
+
 // Render rasterises the part of page inside clip, given in device pixels at
 // scale. The result's X and Y give its origin in the same space.
 func (r *Renderer) Render(page int, scale float64, clip image.Rectangle, aaLevel int) (*RenderedPage, error) {
@@ -88,10 +151,17 @@ func (r *Renderer) Render(page int, scale float64, clip image.Rectangle, aaLevel
 	if err != nil {
 		return nil, err
 	}
+	var reuse pooledTileBuf
+	if clip.Dx() > 0 && clip.Dy() > 0 {
+		if hint := int64(clip.Dx()) * int64(clip.Dy()) * 4; hint > 0 && hint <= maxPooledTileBytes {
+			reuse = acquireTileBuf(int(hint))
+		}
+	}
 	var samples *C.uchar
+	var outCap C.size_t
 	var width, height, stride, x, y C.int
 	var cerr *C.char
-	switch C.onon_render_display_list(r.handle, list, C.float(scale), irect(clip), C.int(aaLevel), &samples, &width, &height, &stride, &x, &y, &cerr) {
+	switch C.onon_render_display_list(r.handle, list, C.float(scale), irect(clip), C.int(aaLevel), (*C.uchar)(reuse.ptr), C.size_t(reuse.cap), &samples, &outCap, &width, &height, &stride, &x, &y, &cerr) {
 	case 0:
 		return nil, consumeError("render page", cerr)
 	case 2:
@@ -101,7 +171,7 @@ func (r *Renderer) Render(page int, scale float64, clip image.Rectangle, aaLevel
 		return &RenderedPage{Image: image.NewRGBA(image.Rect(0, 0, 0, 0)), X: int(x), Y: int(y)}, nil
 	}
 	img := &image.RGBA{Pix: unsafe.Slice((*byte)(unsafe.Pointer(samples)), int(stride)*int(height)), Stride: int(stride), Rect: image.Rect(0, 0, int(width), int(height))}
-	return &RenderedPage{Image: img, X: int(x), Y: int(y), samples: unsafe.Pointer(samples)}, nil
+	return &RenderedPage{Image: img, X: int(x), Y: int(y), samples: unsafe.Pointer(samples), cap: int(outCap)}, nil
 }
 
 func irect(r image.Rectangle) C.onon_irect {
