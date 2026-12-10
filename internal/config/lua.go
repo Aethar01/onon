@@ -81,15 +81,12 @@ func (r *Runtime) updateLuaDocument() {
 	if r.state == nil {
 		return
 	}
-	mod, ok := r.state.GetGlobal("onon").(*lua.LTable)
-	if ok {
-		r.state.SetField(mod, "document", newLuaDocumentTable(r.state, r))
-	}
+	r.docTable = newLuaDocumentTable(r.state, r)
 }
 
 func newLuaModule(L *lua.LState, rt *Runtime, cfg *Config) *lua.LTable {
 	mod := L.NewTable()
-	L.SetField(mod, "document", newLuaDocumentTable(L, rt))
+	rt.docTable = newLuaDocumentTable(L, rt)
 	L.SetField(mod, "cache", newLuaCacheTable(L, rt))
 	L.SetField(mod, "tabs", newLuaTabsTable(L, rt))
 	L.SetField(mod, "ui", newLuaViewAPI(L, rt))
@@ -138,12 +135,23 @@ func newLuaModule(L *lua.LState, rt *Runtime, cfg *Config) *lua.LTable {
 	L.SetField(mod, "options", options)
 	L.SetField(mod, "o", options)
 	L.SetField(mod, "themes", newLuaThemesTable(L))
-	// onon.theme is read and assigned through the metatable, as assigning
-	// it sets the theme rather than replacing the field.
+	// onon.theme and onon.document are served through the metatable: theme
+	// so assigning it replaces the theme, document so config/plugin load can
+	// tell whether SetDocument needs a full Lua reload.
 	mt := L.NewTable()
 	L.SetField(mt, "__index", L.NewFunction(func(L *lua.LState) int {
-		if L.CheckString(2) == "theme" {
+		switch L.CheckString(2) {
+		case "theme":
 			L.Push(newLuaThemeTable(L, rt, cfg, ""))
+			return 1
+		case "document":
+			if rt.loadingConfig || rt.loadingTheme || rt.loadingPlugin != "" {
+				rt.readDocumentDuringLoad = true
+			}
+			if rt.docTable == nil {
+				rt.docTable = newLuaDocumentTable(L, rt)
+			}
+			L.Push(rt.docTable)
 			return 1
 		}
 		L.Push(lua.LNil)
@@ -181,6 +189,9 @@ func newLuaOptionsTable(L *lua.LState, rt *Runtime, cfg *Config) *lua.LTable {
 	}))
 	L.SetField(mt, "__index", L.NewFunction(func(L *lua.LState) int {
 		name := strings.ToLower(strings.TrimSpace(L.CheckString(2)))
+		if rt.loadingTheme && name == "shaders" {
+			rt.themeReadShaders = true
+		}
 		if name == "theme" {
 			L.Push(newLuaThemeTable(L, rt, cfg, ""))
 			return 1

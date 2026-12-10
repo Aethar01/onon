@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 
+	"onon/internal/remote"
+
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -14,12 +16,6 @@ import (
 // added without onon knowing them.
 
 var schemeName = regexp.MustCompile(`^[a-z][a-z0-9+.-]+$`)
-
-// builtinSchemes are the schemes onon opens itself, which Lua cannot take.
-var builtinSchemes = map[string]bool{
-	"file": true, "http": true, "https": true, "sftp": true, "ssh": true, "scp": true,
-	"dav": true, "davs": true, "webdav": true, "webdavs": true,
-}
 
 // maxSchemeDepth limits schemes resolving to other schemes, so two that
 // name each other end with an error rather than hanging.
@@ -53,7 +49,7 @@ func luaRegisterScheme(rt *Runtime) lua.LGFunction {
 		if !schemeName.MatchString(name) {
 			L.ArgError(1, fmt.Sprintf("%q is not a scheme name", name))
 		}
-		if builtinSchemes[name] {
+		if remote.IsBuiltinScheme(name) {
 			L.ArgError(1, fmt.Sprintf("%s is built in", name))
 		}
 		if rt.schemes == nil {

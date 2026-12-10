@@ -41,12 +41,30 @@ var pluginFunctions = []apiEntry{
 	{"plugin:job(spec, callback)", "[Handle](#handle)", "Start a subprocess from a [Job spec](#job-spec) without invoking a shell, calling `callback` with its [Job result](#job-result)."},
 }
 
+func formatByteCount(n int) string {
+	s := fmt.Sprintf("%d", n)
+	if len(s) <= 3 {
+		return s + " bytes"
+	}
+	var out []byte
+	rem := len(s) % 3
+	if rem == 0 {
+		rem = 3
+	}
+	out = append(out, s[:rem]...)
+	for i := rem; i < len(s); i += 3 {
+		out = append(out, ',')
+		out = append(out, s[i:i+3]...)
+	}
+	return string(out) + " bytes"
+}
+
 var apiLimits = []apiEntry{
-	{"Storage value", "65,536 bytes", "Limit applies to the encoded JSON value for each key."},
-	{"HTTP response body", "8 MiB", "A larger response fails the operation; request bodies have no API-specific size limit."},
-	{"HTTP redirects", "10", "Following a redirect after the tenth redirect fails the operation."},
-	{"Job stdout", "4 MiB", "Captured independently; additional output is discarded."},
-	{"Job stderr", "4 MiB", "Captured independently; additional output is discarded."},
+	{"Storage value", formatByteCount(config.PluginStorageValueLimit), "Limit applies to the encoded JSON value for each key."},
+	{"HTTP response body", fmt.Sprintf("%d MiB", config.PluginHTTPBodyLimit>>20), "A larger response fails the operation; request bodies have no API-specific size limit."},
+	{"HTTP redirects", fmt.Sprintf("%d", config.PluginHTTPRedirectLimit), "Following a redirect after the tenth redirect fails the operation."},
+	{"Job stdout", fmt.Sprintf("%d MiB", config.PluginJobOutputLimit>>20), "Captured independently; additional output is discarded."},
+	{"Job stderr", fmt.Sprintf("%d MiB", config.PluginJobOutputLimit>>20), "Captured independently; additional output is discarded."},
 }
 
 // renderPortableReference writes the modules and document functions

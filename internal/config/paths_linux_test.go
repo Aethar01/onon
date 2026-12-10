@@ -8,15 +8,17 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"onon/internal/paths"
 )
 
 // isolateSystemDir keeps a test from finding plugins and themes installed
 // on the machine running it.
 func isolateSystemDir(t *testing.T) {
 	t.Helper()
-	old := systemDir
-	systemDir = t.TempDir()
-	t.Cleanup(func() { systemDir = old })
+	old := paths.SystemDir
+	paths.SystemDir = t.TempDir()
+	t.Cleanup(func() { paths.SystemDir = old })
 }
 
 func TestLinuxSearchPaths(t *testing.T) {
@@ -61,7 +63,7 @@ func TestPluginsLoadFromEverySearchPath(t *testing.T) {
 	for id, base := range map[string]string{
 		"local":  filepath.Join(home, ".local", "share", "onon", "plugins"),
 		"user":   filepath.Join(home, ".config", "onon", "plugins"),
-		"system": filepath.Join(systemDir, "plugins"),
+		"system": filepath.Join(paths.SystemDir, "plugins"),
 	} {
 		root := writeTestPlugin(t, id, `return onon.plugin.register("`+id+`")`)
 		if err := os.MkdirAll(base, 0o755); err != nil {
@@ -101,7 +103,7 @@ func TestThemesLoadFromEverySearchPath(t *testing.T) {
 	write(filepath.Join(configDir, "themes"), "forest", `return { accent = "#111111" }`)
 	write(filepath.Join(home, ".local", "share", "onon", "themes"), "dusk", `return { accent = "#222222" }`)
 	write(filepath.Join(home, ".config", "onon", "themes"), "forest", `return { accent = "#333333" }`)
-	write(filepath.Join(systemDir, "themes"), "slate", `return { accent = "#444444" }`)
+	write(filepath.Join(paths.SystemDir, "themes"), "slate", `return { accent = "#444444" }`)
 	rt := openThemeChoiceRuntime(t, configDir, "", nil)
 
 	var names []string

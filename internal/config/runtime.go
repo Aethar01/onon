@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"onon/internal/paths"
 	"onon/internal/remote"
 
 	lua "github.com/yuin/gopher-lua"
@@ -64,10 +65,9 @@ func OpenWithOptions(explicitPath, docPath string, options OpenOptions) (*Runtim
 	if err := rt.Reload(); err != nil {
 		return nil, err
 	}
-	for _, note := range migrationNotes {
+	for _, note := range paths.DrainMigrationNotes() {
 		rt.warnings = append(rt.warnings, note) // logged when made
 	}
-	migrationNotes = nil
 	return rt, nil
 }
 
@@ -75,7 +75,7 @@ func candidatePaths(explicitPath string) []string {
 	if explicitPath != "" {
 		return []string{explicitPath}
 	}
-	return unique(platformConfigPaths())
+	return paths.Unique(paths.ConfigPaths())
 }
 
 func unique(paths []string) []string {
@@ -129,6 +129,12 @@ func (r *Runtime) AttachHost(host Host) {
 // It must be safe to call from any goroutine.
 func (r *Runtime) SetWake(wake func()) {
 	r.wake = wake
+}
+
+// ReadDocumentDuringLoad reports whether config.lua, a theme, or a plugin read
+// onon.document during the last Reload.
+func (r *Runtime) ReadDocumentDuringLoad() bool {
+	return r != nil && r.readDocumentDuringLoad
 }
 
 func (r *Runtime) SetDocument(path string, pageCount ...int) error {
@@ -351,14 +357,23 @@ func (r *Runtime) Eval(code string) (bool, error) {
 	return r.dirty, nil
 }
 
+func opaqueToLuaValue(v any) lua.LValue {
+	switch v := v.(type) {
+	case nil:
+		return lua.LNil
+	case lua.LValue:
+		return v
+	case string:
+		return lua.LString(v)
+	default:
+		return lua.LNil
+	}
+}
+
 // RunUIRow runs a view's row callback, on_select or on_selection_changed,
 // as fn(index, value, text, id, row), row being the row the plugin gave.
 func (r *Runtime) RunUIRow(callback string, row UIRowRef) error {
-	lv := row.Lua
-	if lv == nil {
-		lv = lua.LNil
-	}
-	return r.runCallback(callback, lua.LNumber(row.Index), lua.LString(row.Value), lua.LString(row.Text), lua.LString(row.ID), lv)
+	return r.runCallback(callback, lua.LNumber(row.Index), lua.LString(row.Value), lua.LString(row.Text), lua.LString(row.ID), opaqueToLuaValue(row.Lua))
 }
 
 // RunUIText runs on_input or on_submit with a text field's text and id,
@@ -408,8 +423,8 @@ func (r *Runtime) RunUIMouse(callback string, e UIMouseEvent) (bool, error) {
 	if e.Clicks > 0 {
 		tbl.RawSetString("clicks", lua.LNumber(e.Clicks))
 	}
-	if e.Region != nil && e.Region != lua.LNil {
-		tbl.RawSetString("region", e.Region)
+	if region := opaqueToLuaValue(e.Region); region != lua.LNil {
+		tbl.RawSetString("region", region)
 	}
 	if e.Type == "wheel" {
 		tbl.RawSetString("dx", lua.LNumber(e.DX))

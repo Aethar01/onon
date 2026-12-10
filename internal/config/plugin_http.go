@@ -11,7 +11,11 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
-const pluginHTTPBodyLimit = 8 << 20
+const (
+	PluginHTTPBodyLimit     = 8 << 20
+	PluginHTTPRedirectLimit = 10
+	pluginHTTPBodyLimit     = PluginHTTPBodyLimit
+)
 
 func newLuaPluginHTTP(L *lua.LState, instance *pluginInstance) *lua.LTable {
 	httpModule := L.NewTable()
@@ -80,6 +84,15 @@ func parsePluginHTTPRequest(spec *lua.LTable) (pluginHTTPRequest, error) {
 	return request, nil
 }
 
+var pluginHTTPClient = &http.Client{
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= PluginHTTPRedirectLimit {
+			return fmt.Errorf("redirect limit exceeded")
+		}
+		return nil
+	},
+}
+
 func runPluginHTTPRequest(parent context.Context, spec pluginHTTPRequest) map[string]any {
 	ctx := parent
 	cancel := func() {}
@@ -94,15 +107,7 @@ func runPluginHTTPRequest(parent context.Context, spec pluginHTTPRequest) map[st
 	for key, value := range spec.headers {
 		req.Header.Set(key, value)
 	}
-	client := &http.Client{
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 {
-				return fmt.Errorf("redirect limit exceeded")
-			}
-			return nil
-		},
-	}
-	response, err := client.Do(req)
+	response, err := pluginHTTPClient.Do(req)
 	if err != nil {
 		return httpOperationError(err, ctx.Err() == context.DeadlineExceeded)
 	}

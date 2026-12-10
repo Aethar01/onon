@@ -138,8 +138,9 @@ func (r *Runtime) loadTheme(name string) (Theme, error) {
 	dirs := r.themeDirs()
 	path := ""
 	for _, dir := range dirs {
-		if i := slices.IndexFunc(themeFiles(dir), func(file string) bool { return filepath.Base(file) == name+".lua" }); i >= 0 {
-			path = themeFiles(dir)[i]
+		files := themeFiles(dir)
+		if i := slices.IndexFunc(files, func(file string) bool { return filepath.Base(file) == name+".lua" }); i >= 0 {
+			path = files[i]
 			break
 		}
 	}
@@ -152,7 +153,11 @@ func (r *Runtime) loadTheme(name string) (Theme, error) {
 	}
 	top := L.GetTop()
 	defer L.SetTop(top)
-	if err := L.DoFile(path); err != nil {
+	prevLoading := r.loadingTheme
+	r.loadingTheme = true
+	err := L.DoFile(path)
+	r.loadingTheme = prevLoading
+	if err != nil {
 		return Theme{}, err
 	}
 	if L.GetTop() == top {
@@ -254,7 +259,10 @@ func (r *Runtime) applyChosenTheme() {
 // that a theme reading onon.options.shaders sees them on. It was loaded
 // before config.lua ran, when they were still off.
 func (r *Runtime) reloadChosenThemeForShaders() {
-	if !r.cfg.Shaders || r.themeChoice == "" || r.configSetsTheme {
+	if !r.cfg.Shaders || r.themeChoice == "" || r.configSetsTheme || !r.themeReadShaders {
+		return
+	}
+	if _, builtin := Preset(r.themeChoice); builtin {
 		return
 	}
 	theme, err := r.loadTheme(r.themeChoice)

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"onon/internal/paths"
 )
 
 func writeTestFile(t *testing.T, path, text string) {
@@ -119,18 +121,18 @@ func TestMigrateLegacyDirsUnderHome(t *testing.T) {
 		t.Setenv(name, "")
 	}
 	writeTestFile(t, filepath.Join(home, ".config", "gopdf", "config.lua"), "gopdf.bind(\"j\", \"next_page\")\n")
-	migrationNotes = nil
-	t.Cleanup(func() { migrationNotes = nil })
+	paths.DrainMigrationNotes()
+	t.Cleanup(func() { paths.DrainMigrationNotes() })
 
 	MigrateLegacyDirs()
 	if got := readTestFile(t, filepath.Join(home, ".config", "onon", "config.lua")); got != "onon.bind(\"j\", \"next_page\")\n" {
 		t.Errorf("config.lua = %q", got)
 	}
-	if len(migrationNotes) != 1 {
-		t.Errorf("notes = %q, want one", migrationNotes)
+	if notes := paths.DrainMigrationNotes(); len(notes) != 1 {
+		t.Errorf("notes = %q, want one", notes)
 	}
 	MigrateLegacyDirs()
-	if len(migrationNotes) != 1 {
-		t.Errorf("second run added notes: %q", migrationNotes)
+	if notes := paths.DrainMigrationNotes(); len(notes) != 0 {
+		t.Errorf("second run added notes: %q", notes)
 	}
 }

@@ -2,9 +2,10 @@ package config
 
 import (
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
+
+	"onon/internal/paths"
 
 	lua "github.com/yuin/gopher-lua"
 )
@@ -16,9 +17,9 @@ func NewLuaPlatformModule(L *lua.LState) *lua.LTable {
 	L.SetField(mod, "arch", lua.LString(runtime.GOARCH))
 	L.SetField(mod, "hostname", lua.LString(hostname()))
 	L.SetField(mod, "home_dir", lua.LString(homeDir()))
-	L.SetField(mod, "config_dir", lua.LString(platformLuaConfigDir()))
-	L.SetField(mod, "data_dir", lua.LString(DataDir()))
-	L.SetField(mod, "cache_dir", lua.LString(platformLuaCacheDir()))
+	L.SetField(mod, "config_dir", lua.LString(paths.ConfigDir()))
+	L.SetField(mod, "data_dir", lua.LString(paths.DataDir()))
+	L.SetField(mod, "cache_dir", lua.LString(paths.CacheDir()))
 	L.SetField(mod, "temp_dir", lua.LString(os.TempDir()))
 	return mod
 }
@@ -41,18 +42,4 @@ func hostname() string {
 func homeDir() string {
 	home, _ := os.UserHomeDir()
 	return home
-}
-
-func platformLuaConfigDir() string {
-	if dir, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(dir, "onon")
-	}
-	return ""
-}
-
-func platformLuaCacheDir() string {
-	if dir, err := os.UserCacheDir(); err == nil {
-		return filepath.Join(dir, "onon")
-	}
-	return ""
 }

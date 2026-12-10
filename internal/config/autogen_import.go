@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"onon/internal/paths"
 )
 
 // onon used to keep keybindings changed in the viewer in a generated
@@ -24,7 +26,7 @@ func (r *Runtime) autogenPath() string {
 	if r.explicitPath != "" {
 		return filepath.Join(filepath.Dir(r.explicitPath), "autogen.lua")
 	}
-	return platformAutogenPath()
+	return paths.AutogenPath()
 }
 
 // importAutogen moves the keybindings in an old autogen.lua into the

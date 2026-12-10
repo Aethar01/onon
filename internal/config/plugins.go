@@ -41,6 +41,7 @@ type pluginState struct {
 	active           map[string]*pluginInstance
 	activationOrder  []string
 	nextSubscription int
+	eventCounts      map[string]int
 }
 
 type pluginInstance struct {
@@ -85,6 +86,10 @@ type pluginSubscription struct {
 	event  string
 	fn     *lua.LFunction
 }
+
+// PluginJobOutputLimit is the maximum bytes captured independently from a
+// plugin job's stdout and stderr streams.
+const PluginJobOutputLimit = 4 << 20
 
 type limitedBuffer struct {
 	bytes.Buffer
@@ -343,6 +348,11 @@ func pluginLocalModulePath(manifest pluginManifest, name string) (string, string
 
 func (r *Runtime) rollbackPluginLoad(id string) {
 	if r.plugins != nil {
+		if inst := r.plugins.active[id]; inst != nil {
+			for _, sub := range inst.subscriptions {
+				r.plugins.decEventCount(sub.event)
+			}
+		}
 		delete(r.plugins.active, id)
 		for i, activeID := range r.plugins.activationOrder {
 			if activeID == id {
@@ -736,8 +746,27 @@ func (instance *pluginInstance) subscribe(L *lua.LState) int {
 	instance.runtime.plugins.nextSubscription++
 	id := instance.runtime.plugins.nextSubscription
 	instance.subscriptions[id] = pluginSubscription{plugin: instance.manifest.ID, event: event, fn: fn}
+	instance.runtime.plugins.incEventCount(event)
 	L.Push(lua.LNumber(id))
 	return 1
+}
+
+func (ps *pluginState) incEventCount(event string) {
+	if ps.eventCounts == nil {
+		ps.eventCounts = map[string]int{}
+	}
+	ps.eventCounts[event]++
+}
+
+func (ps *pluginState) decEventCount(event string) {
+	if ps.eventCounts == nil {
+		return
+	}
+	if n := ps.eventCounts[event]; n <= 1 {
+		delete(ps.eventCounts, event)
+	} else {
+		ps.eventCounts[event] = n - 1
+	}
 }
 
 func (instance *pluginInstance) requireLoadingPlugin(L *lua.LState, method string) {
@@ -759,7 +788,10 @@ func (instance *pluginInstance) loading() bool {
 
 func (instance *pluginInstance) unsubscribe(L *lua.LState) int {
 	id := int(lua.LVAsNumber(L.CheckAny(2)))
-	delete(instance.subscriptions, id)
+	if sub, ok := instance.subscriptions[id]; ok {
+		delete(instance.subscriptions, id)
+		instance.runtime.plugins.decEventCount(sub.event)
+	}
 	return 0
 }
 
@@ -1025,8 +1057,18 @@ var PluginEvents = []string{
 
 func validPluginEvent(event string) bool { return slices.Contains(PluginEvents, event) }
 
-func (r *Runtime) emitPluginEvent(event string, payload map[string]any) bool {
+// HasPluginEventSubscribers reports whether any active plugin (or config.lua)
+// has registered a callback for event. Callers can use this to avoid building
+// event payload maps when nobody is listening.
+func (r *Runtime) HasPluginEventSubscribers(event string) bool {
 	if r == nil || r.state == nil || r.plugins == nil {
+		return false
+	}
+	return r.plugins.eventCounts[event] > 0
+}
+
+func (r *Runtime) emitPluginEvent(event string, payload map[string]any) bool {
+	if !r.HasPluginEventSubscribers(event) {
 		return false
 	}
 	consumed := false
@@ -1188,8 +1230,8 @@ func runPluginJob(ctx context.Context, timeout time.Duration, command string, ar
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
-	stdout := &limitedBuffer{limit: 4 << 20}
-	stderr := &limitedBuffer{limit: 4 << 20}
+	stdout := &limitedBuffer{limit: PluginJobOutputLimit}
+	stderr := &limitedBuffer{limit: PluginJobOutputLimit}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	err := cmd.Run()

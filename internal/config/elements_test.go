@@ -383,8 +383,8 @@ func (c *recordingCanvas) Checkbox(id string, x, y float64, label string, checke
 	c.calls = append(c.calls, "checkbox "+id)
 	return 20, 20
 }
-func (c *recordingCanvas) Region(id lua.LValue, x, y, w, h float64) bool {
-	c.calls = append(c.calls, "region "+id.String())
+func (c *recordingCanvas) Region(id any, x, y, w, h float64) bool {
+	c.calls = append(c.calls, "region "+fmt.Sprint(id))
 	return false
 }
 

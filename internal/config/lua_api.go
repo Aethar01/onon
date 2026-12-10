@@ -5,8 +5,6 @@ import (
 	"log"
 	"strings"
 
-	"onon/internal/filepicker"
-
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -250,7 +248,13 @@ func luaPickFile(rt *Runtime) lua.LGFunction {
 		if host, ok := rt.host.(DocumentFormatHost); ok {
 			extensions = host.SupportedExtensions()
 		}
-		path, err := filepicker.PickDocument(extensions)
+		var path string
+		var err error
+		if picker, ok := rt.host.(FilePickerHost); ok {
+			path, err = picker.PickDocument(extensions)
+		} else {
+			err = fmt.Errorf("file picker unavailable")
+		}
 		result := L.NewTable()
 		L.SetField(result, "success", lua.LBool(err == nil && path != ""))
 		L.SetField(result, "path", lua.LString(path))
@@ -289,7 +293,7 @@ func luaPickDirectory(rt *Runtime) lua.LGFunction {
 		if picker, ok := rt.host.(DirectoryPicker); ok {
 			path, err = picker.PickDirectory()
 		} else {
-			path, err = filepicker.PickDirectory()
+			err = fmt.Errorf("directory picker unavailable")
 		}
 		result := luaTableFromMap(L, map[string]any{"success": err == nil && path != "", "path": path, "cancelled": err == nil && path == "", "error": errorString(err)})
 		if err := rt.callLua(lua.P{Fn: fn, NRet: 0, Protect: true}, result); err != nil {

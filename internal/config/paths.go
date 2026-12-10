@@ -5,21 +5,22 @@ import (
 	"path/filepath"
 	"strings"
 
+	"onon/internal/paths"
 	"onon/internal/remote"
 )
 
 func DataDir() string {
-	return platformDataDir()
+	return paths.DataDir()
 }
 
 func PluginPaths() []string {
-	return unique(platformSearchPaths("plugins"))
+	return paths.PluginPaths()
 }
 
 // ThemePaths are the directories :theme looks in after the one beside
 // config.lua, the same as PluginPaths with themes in place of plugins.
 func ThemePaths() []string {
-	return unique(platformSearchPaths("themes"))
+	return paths.ThemePaths()
 }
 
 // AbsoluteDocumentPath makes a document path absolute. A remote URI is left

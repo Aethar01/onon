@@ -27,7 +27,7 @@ func NewLuaJSONModule(L *lua.LState) *lua.LTable {
 
 	L.SetField(mod, "null", null)
 	L.SetField(mod, "encode", L.NewFunction(func(L *lua.LState) int {
-		value, err := luaJSONValue(L.CheckAny(1), null, shapes, make(map[*lua.LTable]bool), "$")
+		value, err := luaJSONValue(L.CheckAny(1), null, shapes, make(map[*lua.LTable]bool), "$", false)
 		if err != nil {
 			L.RaiseError("json.encode: %v", err)
 		}
@@ -68,9 +68,12 @@ func ensureJSONEOF(decoder *json.Decoder) error {
 	return nil
 }
 
-func luaJSONValue(value lua.LValue, null *lua.LUserData, shapes map[*lua.LTable]luaJSONShape, active map[*lua.LTable]bool, path string) (any, error) {
+func luaJSONValue(value lua.LValue, null *lua.LUserData, shapes map[*lua.LTable]luaJSONShape, active map[*lua.LTable]bool, path string, allowNil bool) (any, error) {
 	switch value := value.(type) {
 	case *lua.LNilType:
+		if allowNil {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("%s: nil is not a JSON value; use json.null", path)
 	case lua.LBool:
 		return bool(value), nil
@@ -83,7 +86,7 @@ func luaJSONValue(value lua.LValue, null *lua.LUserData, shapes map[*lua.LTable]
 		}
 		return n, nil
 	case *lua.LUserData:
-		if value == null {
+		if null != nil && value == null {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("%s: unsupported userdata", path)
@@ -93,14 +96,18 @@ func luaJSONValue(value lua.LValue, null *lua.LUserData, shapes map[*lua.LTable]
 		}
 		active[value] = true
 		defer delete(active, value)
-		return luaJSONTable(value, null, shapes, active, path)
+		return luaJSONTable(value, null, shapes, active, path, allowNil)
 	default:
 		return nil, fmt.Errorf("%s: unsupported %s", path, value.Type().String())
 	}
 }
 
-func luaJSONTable(table *lua.LTable, null *lua.LUserData, shapes map[*lua.LTable]luaJSONShape, active map[*lua.LTable]bool, path string) (any, error) {
-	shape, marked := shapes[table]
+func luaJSONTable(table *lua.LTable, null *lua.LUserData, shapes map[*lua.LTable]luaJSONShape, active map[*lua.LTable]bool, path string, allowNil bool) (any, error) {
+	var shape luaJSONShape
+	var marked bool
+	if shapes != nil {
+		shape, marked = shapes[table]
+	}
 	if !marked {
 		shape = luaJSONObject
 		table.ForEach(func(key, _ lua.LValue) {
@@ -124,7 +131,7 @@ func luaJSONTable(table *lua.LTable, null *lua.LUserData, shapes map[*lua.LTable
 				tableErr = fmt.Errorf("%s: arrays require contiguous positive integer keys", path)
 				return
 			}
-			converted, err := luaJSONValue(value, null, shapes, active, fmt.Sprintf("%s[%d]", path, index))
+			converted, err := luaJSONValue(value, null, shapes, active, fmt.Sprintf("%s[%d]", path, index), allowNil)
 			if err != nil {
 				tableErr = err
 				return
@@ -152,7 +159,7 @@ func luaJSONTable(table *lua.LTable, null *lua.LUserData, shapes map[*lua.LTable
 			tableErr = fmt.Errorf("%s: object keys must be strings", path)
 			return
 		}
-		converted, err := luaJSONValue(value, null, shapes, active, path+"."+string(name))
+		converted, err := luaJSONValue(value, null, shapes, active, path+"."+string(name), allowNil)
 		if err != nil {
 			tableErr = err
 			return
@@ -173,11 +180,16 @@ func luaJSONIndex(value lua.LValue) (int, bool) {
 func jsonLuaValue(L *lua.LState, value any, null *lua.LUserData, shapes map[*lua.LTable]luaJSONShape) (lua.LValue, error) {
 	switch value := value.(type) {
 	case nil:
-		return null, nil
+		if null != nil {
+			return null, nil
+		}
+		return lua.LNil, nil
 	case bool:
 		return lua.LBool(value), nil
 	case string:
 		return lua.LString(value), nil
+	case float64:
+		return lua.LNumber(value), nil
 	case json.Number:
 		n, err := strconv.ParseFloat(string(value), 64)
 		if err != nil {
@@ -186,7 +198,9 @@ func jsonLuaValue(L *lua.LState, value any, null *lua.LUserData, shapes map[*lua
 		return lua.LNumber(n), nil
 	case []any:
 		table := L.NewTable()
-		shapes[table] = luaJSONArray
+		if shapes != nil {
+			shapes[table] = luaJSONArray
+		}
 		for _, item := range value {
 			converted, err := jsonLuaValue(L, item, null, shapes)
 			if err != nil {
@@ -197,7 +211,9 @@ func jsonLuaValue(L *lua.LState, value any, null *lua.LUserData, shapes map[*lua
 		return table, nil
 	case map[string]any:
 		table := L.NewTable()
-		shapes[table] = luaJSONObject
+		if shapes != nil {
+			shapes[table] = luaJSONObject
+		}
 		for key, item := range value {
 			converted, err := jsonLuaValue(L, item, null, shapes)
 			if err != nil {

@@ -148,7 +148,7 @@ type Canvas interface {
 	DocumentPage(id, page int, x, y, w, h float64) (float64, float64)
 	// Region names a rect for the pointer events over it, reporting
 	// whether the pointer is over it.
-	Region(id lua.LValue, x, y, w, h float64) bool
+	Region(id any, x, y, w, h float64) bool
 	// Input draws the text field id of a view, w wide, Button the button
 	// id, and Checkbox the check box id, each returning its size.
 	Input(id string, x, y, w float64, opts InputOptions) (float64, float64)

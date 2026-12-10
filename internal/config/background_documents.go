@@ -176,7 +176,11 @@ func luaBackgroundDocumentMetatable(L *lua.LState, r *Runtime) *lua.LTable {
 			return 0
 		},
 		"metadata": func(L *lua.LState) int {
-			value, err := answerer(L, "metadata").(DocumentMetadataHost).Metadata()
+			host, ok := answerer(L, "metadata").(DocumentMetadataHost)
+			if !ok {
+				L.RaiseError("document:metadata: host unavailable")
+			}
+			value, err := host.Metadata()
 			if err != nil {
 				L.RaiseError("document:metadata: %v", err)
 			}
@@ -184,7 +188,11 @@ func luaBackgroundDocumentMetatable(L *lua.LState, r *Runtime) *lua.LTable {
 			return 1
 		},
 		"outline": func(L *lua.LState) int {
-			value, err := answerer(L, "outline").(DocumentOutlineHost).Outline()
+			host, ok := answerer(L, "outline").(DocumentOutlineHost)
+			if !ok {
+				L.RaiseError("document:outline: host unavailable")
+			}
+			value, err := host.Outline()
 			if err != nil {
 				L.RaiseError("document:outline: %v", err)
 			}
@@ -192,7 +200,11 @@ func luaBackgroundDocumentMetatable(L *lua.LState, r *Runtime) *lua.LTable {
 			return 1
 		},
 		"page_info": func(L *lua.LState) int {
-			value, err := answerer(L, "page_info").(DocumentPageInfoHost).PageInfo(L.CheckInt(2))
+			host, ok := answerer(L, "page_info").(DocumentPageInfoHost)
+			if !ok {
+				L.RaiseError("document:page_info: host unavailable")
+			}
+			value, err := host.PageInfo(L.CheckInt(2))
 			if err != nil {
 				L.RaiseError("document:page_info: %v", err)
 			}

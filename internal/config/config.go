@@ -140,10 +140,14 @@ type luaGeneration struct {
 	// changes to the theme in themeOps and whether it assigns the theme
 	// whole in configSetsTheme; themeChoice is the theme picked with
 	// :theme, if any. See theme_choice.go.
-	loadingConfig   bool
-	themeOps        []themeOp
-	configSetsTheme bool
-	themeChoice     string
+	loadingConfig          bool
+	loadingTheme           bool
+	themeReadShaders       bool
+	readDocumentDuringLoad bool
+	docTable               *lua.LTable
+	themeOps               []themeOp
+	configSetsTheme        bool
+	themeChoice            string
 }
 
 type UIOverlay struct {
@@ -330,8 +334,8 @@ type UIListRow struct {
 	// Edit, if set, has choosing the row type into it in place of its
 	// secondary text, rather than run on_select.
 	Edit *UIRowEdit
-	// Lua is the row as the plugin gave it, handed back to callbacks.
-	Lua lua.LValue
+	// Lua is the row as the plugin gave it, handed back to callbacks as an opaque value.
+	Lua any
 }
 
 // UIRowEdit is how a row is typed into: the text it starts from, a hint
@@ -354,7 +358,7 @@ type UIViewState struct {
 type UIRowRef struct {
 	Index           int // 1-based, in the rows as set, however filtered
 	Value, Text, ID string
-	Lua             lua.LValue
+	Lua             any
 }
 
 // UIMouseEvent is a pointer event over a view. X and Y are logical
@@ -367,7 +371,7 @@ type UIMouseEvent struct {
 	DX, DY float64 // for wheel: positive is right and down
 	// Region is the id of the region the canvas last drew under the
 	// pointer, the one drawn last where they overlap.
-	Region lua.LValue
+	Region any
 }
 
 type documentMeta struct {
@@ -378,9 +382,8 @@ type documentMeta struct {
 	hasPages  bool
 }
 
-type Host interface {
-	ExecuteAction(action string) error
-	Open(path string) error
+// UIHost controls plugin and viewer UI overlay views.
+type UIHost interface {
 	ShowUI(overlay UIOverlay) error
 	CloseUI(id string)
 	UIVisible(id string) bool
@@ -412,6 +415,12 @@ type Host interface {
 	// it another where it is, each of width and height kept if nil.
 	UIViewSize(id string) (w, h float64)
 	SetUISize(id string, width, height *UISize)
+}
+
+// NavigationHost controls document opening, actions, commands, and page navigation.
+type NavigationHost interface {
+	ExecuteAction(action string) error
+	Open(path string) error
 	Page() int
 	PageCount() int
 	GotoPage(page int) error
@@ -420,13 +429,21 @@ type Host interface {
 	SetMessage(message string)
 	RunCommand(command string) error
 	Mode() string
+	CurrentCount() string
+	PendingKeys() []string
+	ClearPendingKeys()
+}
+
+// SearchHost exposes document search controls and state.
+type SearchHost interface {
 	Search(query string, backward bool) error
 	SearchQuery() string
 	SearchMatchCount() int
 	SearchMatchIndex() int
-	CurrentCount() string
-	PendingKeys() []string
-	ClearPendingKeys()
+}
+
+// ViewHost controls zoom, fit, layout, rotation, and fullscreen state.
+type ViewHost interface {
 	FitMode() string
 	SetFitMode(mode string) error
 	RenderMode() string
@@ -437,11 +454,24 @@ type Host interface {
 	SetRotation(rotation float64) error
 	Fullscreen() bool
 	SetFullscreen(fullscreen bool) error
+}
+
+// CacheHost exposes render tile cache inspection and limits.
+type CacheHost interface {
 	CacheEntries() int
 	CachePending() int
 	CacheLimit() int
 	SetCacheLimit(limit int) error
 	ClearCache()
+}
+
+// Host is the complete viewer host surface composed of focused sub-interfaces.
+type Host interface {
+	UIHost
+	NavigationHost
+	SearchHost
+	ViewHost
+	CacheHost
 }
 
 type ClipboardGetter interface {
@@ -454,6 +484,10 @@ type ClipboardSetter interface {
 
 type ExternalOpener interface {
 	OpenExternal(uri string) error
+}
+
+type FilePickerHost interface {
+	PickDocument(extensions []string) (string, error)
 }
 
 type DirectoryPicker interface {

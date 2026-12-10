@@ -110,15 +110,51 @@ func parseInputSourcesValue(value lua.LValue, option string, allowed SmoothInput
 }
 
 func parseInputSourcesText(raw, option string, allowed SmoothInputSources) (SmoothInputSources, SmoothInputSources, error) {
-	state := lua.NewState()
-	defer state.Close()
-
-	fn, err := state.Load(strings.NewReader("return "+strings.TrimSpace(raw)), option)
-	if err != nil {
+	text := strings.TrimSpace(raw)
+	switch text {
+	case "true":
+		return allowed, allowed, nil
+	case "false":
+		return 0, allowed, nil
+	}
+	if !strings.HasPrefix(text, "{") || !strings.HasSuffix(text, "}") {
 		return 0, 0, fmt.Errorf("expected table or boolean")
 	}
-	if err := state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}); err != nil {
-		return 0, 0, fmt.Errorf("expected table or boolean")
+	known := map[string]SmoothInputSources{}
+	for _, n := range inputSourceNames {
+		if allowed.Has(n.source) {
+			known[n.name] = n.source
+		}
 	}
-	return parseInputSourcesValue(state.Get(-1), option, allowed)
+	body := strings.TrimSpace(text[1 : len(text)-1])
+	var sources, present SmoothInputSources
+	if body == "" {
+		return 0, 0, nil
+	}
+	for _, entry := range strings.FieldsFunc(body, func(r rune) bool { return r == ',' || r == ';' }) {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		k, v, ok := strings.Cut(entry, "=")
+		if !ok {
+			return 0, 0, fmt.Errorf("expected table or boolean")
+		}
+		name := strings.TrimSpace(k)
+		source, knownKey := known[name]
+		if !knownKey {
+			return 0, 0, fmt.Errorf("unknown %s source %q", option, name)
+		}
+		val := strings.TrimSpace(v)
+		switch val {
+		case "true":
+			present |= source
+			sources |= source
+		case "false":
+			present |= source
+		default:
+			return 0, 0, fmt.Errorf("%s.%s must be boolean", option, name)
+		}
+	}
+	return sources, present, nil
 }

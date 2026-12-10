@@ -855,6 +855,11 @@ var animationTableKeys = []string{"duration", "delay", "stagger", "stretch", "ea
 // a table of duration, delay, stagger, easing, glide, effect (text, as an
 // animation is written) and tracks, each a value, {from, to}, or a table
 // with its own duration, delay and easing.
+// AnimationFromString parses a shorthand animation string (e.g. "fade 100ms linear").
+func AnimationFromString(spec string) (*AnimationPatch, error) {
+	return AnimationFromLua(lua.LString(spec))
+}
+
 func AnimationFromLua(value lua.LValue) (*AnimationPatch, error) {
 	switch value := value.(type) {
 	case lua.LString:
