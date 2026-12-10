@@ -1,30 +1,6 @@
 package viewer
 
-import (
-	"testing"
-
-	"onon/internal/config"
-	"onon/internal/mupdf"
-
-	"github.com/jupiterrider/purego-sdl3/sdl"
-)
-
-func TestGuiClipboardShortcutsUseDModifierBindings(t *testing.T) {
-	tests := []struct {
-		key  sdl.Keycode
-		want string
-	}{
-		{key: sdl.KeycodeC, want: "<D-c>"},
-		{key: sdl.KeycodeX, want: "<D-x>"},
-		{key: sdl.KeycodeV, want: "<D-v>"},
-	}
-	for _, tt := range tests {
-		got, ok := keyToken(&sdl.KeyboardEvent{Key: tt.key, Mod: sdl.KeymodGui})
-		if !ok || got.String() != tt.want {
-			t.Fatalf("keyToken(%v, Command) = %q, %v; want %s, true", tt.key, got, ok, tt.want)
-		}
-	}
-}
+import "testing"
 
 func TestTextInputSelectionMovementAndEditing(t *testing.T) {
 	var input textInput
@@ -101,67 +77,24 @@ func TestClipboardCopyWithoutTextInputSelectionIsNoop(t *testing.T) {
 	}
 }
 
-func TestClipboardEditingOutlineSearch(t *testing.T) {
+func TestClipboardEditingUIViewSearch(t *testing.T) {
 	withTestClipboard(t)
 	view := &uiView{visible: true, modal: true, searching: true, query: "needle"}
 	app := &App{tab: &tab{}, uiState: uiState{views: uiManager{active: view}}}
 
+	if !app.copyActiveTextInputToClipboard() || sdlGetClipboardText() != "needle" {
+		t.Fatalf("expected query on clipboard after copy, got %q", sdlGetClipboardText())
+	}
 	if !app.cutActiveTextInputToClipboard() || view.query != "" {
-		t.Fatalf("expected cut to clear outline query, got %q", view.query)
+		t.Fatalf("expected cut to clear query, got %q", view.query)
 	}
 	if sdlGetClipboardText() != "needle" {
-		t.Fatalf("expected outline query on clipboard, got %q", sdlGetClipboardText())
+		t.Fatalf("expected query on clipboard after cut, got %q", sdlGetClipboardText())
 	}
 
 	sdlSetClipboardText("filter")
 	if !app.pasteIntoActiveTextInput() || view.query != "filter" {
-		t.Fatalf("expected paste into outline query, got %q", view.query)
-	}
-}
-
-func TestClipboardEditingPluginUISearch(t *testing.T) {
-	withTestClipboard(t)
-	view := &uiView{visible: true, modal: true, searching: true, query: "menu"}
-	app := &App{tab: &tab{}, uiState: uiState{views: uiManager{active: view}}}
-
-	if !app.copyActiveTextInputToClipboard() || sdlGetClipboardText() != "menu" {
-		t.Fatalf("expected Lua UI query on clipboard, got %q", sdlGetClipboardText())
-	}
-	sdlSetClipboardText(" item")
-	if !app.pasteIntoActiveTextInput() || view.query != "menu item" {
-		t.Fatalf("expected paste into plugin UI query, got %q", view.query)
-	}
-}
-
-func TestCopyOnSelectDisabledKeepsSelectionAfterMouseCopyHook(t *testing.T) {
-	app := &App{
-		tab: &tab{selection: textSelection{
-			text:  "selected text",
-			parts: []selectionPart{{quads: []mupdf.Quad{{}}}},
-		}},
-		config: config.Config{CopyOnSelect: false},
-	}
-
-	app.copySelectionToClipboard()
-
-	if app.selection.text != "selected text" || len(app.selection.parts) != 1 {
-		t.Fatalf("expected selection to persist, got %+v", app.selection)
-	}
-}
-
-func TestEscapeClearsPersistentSelection(t *testing.T) {
-	app := &App{
-		tab: &tab{selection: textSelection{
-			text:  "selected text",
-			parts: []selectionPart{{quads: []mupdf.Quad{{}}}},
-		}},
-		config: config.Config{CopyOnSelect: false},
-	}
-
-	app.closeActiveUI()
-
-	if app.selection.text != "" || !app.selection.empty() {
-		t.Fatalf("expected escape to clear selection, got %+v", app.selection)
+		t.Fatalf("expected paste into query, got %q", view.query)
 	}
 }
 

@@ -337,15 +337,47 @@ func TestElementReferencesCoverEveryElement(t *testing.T) {
 	}
 }
 
+func formatPath(ops []PathOp) string {
+	var b strings.Builder
+	length := func(l Length) {
+		switch {
+		case l.Frac == 0:
+			b.WriteString(strconv.FormatFloat(l.Px, 'f', -1, 64))
+		default:
+			b.WriteString(strconv.FormatFloat(l.Frac*100, 'f', -1, 64) + "%")
+			if l.Px > 0 {
+				b.WriteByte('+')
+			}
+			if l.Px != 0 {
+				b.WriteString(strconv.FormatFloat(l.Px, 'f', -1, 64))
+			}
+		}
+	}
+	points := map[byte]int{'M': 1, 'L': 1, 'Q': 2, 'C': 3}
+	for i, op := range ops {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteByte(op.Op)
+		for _, p := range op.Pts[:points[op.Op]] {
+			b.WriteByte(' ')
+			length(p.X)
+			b.WriteByte(',')
+			length(p.Y)
+		}
+	}
+	return b.String()
+}
+
 // recordingCanvas notes what a draw function draws.
 type recordingCanvas struct{ calls []string }
 
 func (c *recordingCanvas) Default() { c.calls = append(c.calls, "default") }
 func (c *recordingCanvas) Fill(path []PathOp, clr Color) {
-	c.calls = append(c.calls, "fill "+FormatPath(path)+" "+formatStyleColor(clr))
+	c.calls = append(c.calls, "fill "+formatPath(path)+" "+formatStyleColor(clr))
 }
 func (c *recordingCanvas) Stroke(path []PathOp, clr Color, width float64) {
-	c.calls = append(c.calls, "stroke "+FormatPath(path)+" "+formatStyleColor(clr)+" "+formatNumber(width))
+	c.calls = append(c.calls, "stroke "+formatPath(path)+" "+formatStyleColor(clr)+" "+formatNumber(width))
 }
 func (c *recordingCanvas) Text(x, y float64, text string, clr Color, o TextOptions) (float64, float64) {
 	c.calls = append(c.calls, "text "+text)
@@ -443,17 +475,6 @@ onon.theme.elements.panel.draw = function(canvas) canvas:fill("M0,0 L1,1", "acen
 	}
 	if _, err := loadThemeTestConfig(t, `onon.theme.elements.hint.draw = 3`); err == nil || !strings.Contains(err.Error(), "expected a function") {
 		t.Fatalf("draw = 3: %v", err)
-	}
-}
-
-func TestFormatPathParsesBack(t *testing.T) {
-	text := "M 0,0 L 100%-6,0 Q 50%,100%+2 0,10 C 1,2 3,4 25%,-1 Z"
-	ops, err := ParsePath(text)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := FormatPath(ops); got != text {
-		t.Fatalf("FormatPath = %q, want %q", got, text)
 	}
 }
 

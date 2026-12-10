@@ -127,7 +127,7 @@ func TestSetCommandInspectsAndAssignsRegisteredOptions(t *testing.T) {
 	}
 	app.runCommand(":set invert_scroll={ trackpad = true }")
 	if app.config.InvertScrollSources != config.SmoothInputTrackpad || app.message != "invert_scroll={ mouse = false, trackpad = true }" {
-		t.Fatalf("expected trackpad-only invert_scroll, value=%q message=%q", config.FormatSmoothInputSources(app.config.InvertScrollSources), app.message)
+		t.Fatalf("expected trackpad-only invert_scroll, value=%v message=%q", app.config.InvertScrollSources, app.message)
 	}
 	app.runCommand(":set fit_mode?")
 	if app.message != `fit_mode="page"` {

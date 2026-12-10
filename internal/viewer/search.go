@@ -300,16 +300,6 @@ func matchTextRanges(text string, re *regexp.Regexp) [][2]int {
 	return ranges
 }
 
-func matchTextLayer(layer *mupdf.TextLayer, re *regexp.Regexp) []mupdf.SearchHit {
-	var hits []mupdf.SearchHit
-	for _, rg := range matchTextRanges(layer.Text, re) {
-		if quads := layer.Quads(rg[0], rg[1]); len(quads) > 0 {
-			hits = append(hits, mupdf.SearchHit{Quads: quads})
-		}
-	}
-	return hits
-}
-
 // wordBoundsHold checks where a match passed through \< and \>, which Go's
 // regexp cannot test itself: its \b knows only ASCII words.
 func wordBoundsHold(re *regexp.Regexp, text string, loc []int) bool {

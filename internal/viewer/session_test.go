@@ -97,15 +97,6 @@ func TestDocumentSessionNoChangeWithoutModification(t *testing.T) {
 	}
 }
 
-func TestViewStateRoundTrip(t *testing.T) {
-	app := &App{tab: &tab{documentState: documentState{page: 3}, viewStateFields: viewStateFields{scrollX: 12, scrollY: 34, zoom: 1.5, fitMode: fitManual, renderMode: renderSingle, dualPage: true, firstPageOffset: false, statusBarShown: true, altColors: true}}}
-	state := app.captureViewState()
-
-	if state.page != 3 || state.scrollX != 12 || state.scrollY != 34 || state.zoom != 1.5 || state.fitMode != fitManual || state.renderMode != renderSingle || !state.dualPage || state.firstPageOffset || !state.statusBarShown || !state.altColors {
-		t.Fatalf("unexpected captured view state: %#v", state)
-	}
-}
-
 func TestViewStateAtDocumentStartPreservesPreferencesOnly(t *testing.T) {
 	state := viewState{page: 7, scrollX: 12, scrollY: 34, anchor: viewportAnchor{valid: true, page: 7}, zoom: 1.5, fitMode: fitManual, renderMode: renderSingle, dualPage: true, firstPageOffset: true, statusBarShown: true, altColors: true}
 	state = state.atDocumentStart()

@@ -36,7 +36,7 @@ func TestMigrateLegacyDirCopiesAndRewrites(t *testing.T) {
 	writeTestFile(t, filepath.Join(old, "plugins", "clock", "gopdf-plugin.json"), `{"id":"clock","module":"gopdf_clock"}`)
 	writeTestFile(t, filepath.Join(old, "plugins", "clock", "init.lua"), "gopdf.plugin.register(\"clock\")\n")
 
-	note, err := migrateLegacyDir(old, dst)
+	note, err := paths.MigrateLegacyDir(old, dst)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestMigrateLegacyDirLeavesExistingTarget(t *testing.T) {
 	old, dst := filepath.Join(parent, "gopdf"), filepath.Join(parent, "onon")
 	writeTestFile(t, filepath.Join(old, "config.lua"), "gopdf.bind(\"j\", \"next_page\")\n")
 	writeTestFile(t, filepath.Join(dst, "config.lua"), "-- mine\n")
-	note, err := migrateLegacyDir(old, dst)
+	note, err := paths.MigrateLegacyDir(old, dst)
 	if err != nil || note != "" {
 		t.Fatalf("note %q, err %v", note, err)
 	}
@@ -82,7 +82,7 @@ func TestMigrateLegacyDirLeavesExistingTarget(t *testing.T) {
 
 func TestMigrateLegacyDirNothingToDo(t *testing.T) {
 	parent := t.TempDir()
-	note, err := migrateLegacyDir(filepath.Join(parent, "gopdf"), filepath.Join(parent, "onon"))
+	note, err := paths.MigrateLegacyDir(filepath.Join(parent, "gopdf"), filepath.Join(parent, "onon"))
 	if err != nil || note != "" {
 		t.Fatalf("note %q, err %v", note, err)
 	}
@@ -99,7 +99,7 @@ func TestMigrateLegacyDirLeavesLink(t *testing.T) {
 	if err := os.Symlink(target, old); err != nil {
 		t.Skip("symbolic links unavailable:", err)
 	}
-	note, err := migrateLegacyDir(old, dst)
+	note, err := paths.MigrateLegacyDir(old, dst)
 	if err != nil {
 		t.Fatal(err)
 	}

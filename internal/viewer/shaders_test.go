@@ -147,7 +147,7 @@ func runShaderProbe(dir string) int {
 		fillRect(renderer, sdl.FRect{W: 200, H: 200}, color.RGBA{R: 255, A: 255})
 		var layer layerToken
 		if scaled {
-			app.beginScale(&layer, 0.5, box)
+			app.beginScaleXY(&layer, 0.5, 0.5, box)
 		}
 		app.drawDefaultBox(renderer, &st, box, boxAll)
 		if scaled {

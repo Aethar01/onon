@@ -151,18 +151,6 @@ func BenchmarkUIPagePointAtScreen(b *testing.B) {
 	}
 }
 
-func BenchmarkUIPrefetch(b *testing.B) {
-	app := benchUIApp(b)
-	app.renderPending = map[tileKey]renderRequest{}
-	app.renderBaseScale = 1
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		app.scrollY = float64((i % len(app.rows)) * 210)
-		app.prefetchVisiblePages()
-	}
-}
-
 // A plugin's docked panel drawing text, boxes and regions through Lua on
 // every frame, as a sidebar does.
 func BenchmarkUILuaPanelFrame(b *testing.B) {

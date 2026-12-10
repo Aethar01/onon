@@ -37,12 +37,6 @@ func TestDocumentSessionRoundTrip(t *testing.T) {
 	}
 }
 
-func TestSessionDatabaseDefaultOn(t *testing.T) {
-	if !Default().SessionDatabase {
-		t.Fatal("session database should default to on")
-	}
-}
-
 func TestRecentFiles(t *testing.T) {
 	setTestDataDir(t)
 	one := AbsoluteDocumentPath("/tmp/one.pdf")

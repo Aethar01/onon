@@ -176,8 +176,6 @@ static NSMenuItem *ononSystemItem(NSString *role, NSString *title, NSMenu **serv
         action = @selector(toggleTabOverview:);
         key = @"\\";
         modifiers |= NSEventModifierFlagShift;
-    } else if ([role isEqualToString:@"tab_bar"]) {
-        action = @selector(toggleTabBar:);
     } else if (![role isEqualToString:@"services"] && ![role isEqualToString:@"recent_documents"]) {
         return nil; // a role macOS has no item for
     }

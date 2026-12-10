@@ -35,9 +35,7 @@ func (a *App) backgroundColor() color.RGBA {
 }
 
 func (a *App) pageBackgroundColor() color.RGBA { return rgb(a.palette().Page) }
-func (a *App) foregroundColor() color.RGBA     { return rgb(a.palette().Foreground) }
 func (a *App) mutedColor() color.RGBA          { return rgb(a.palette().Muted) }
-func (a *App) statusBarColor() color.RGBA      { return rgb(a.palette().StatusBar) }
 
 // showWindowColors gives the system's window frame the colours behind
 // the pages, on systems that draw one, when they have changed.

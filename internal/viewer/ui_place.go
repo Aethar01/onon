@@ -174,17 +174,6 @@ func (a *App) dockLayout(target *uiView) (doc, rect sdl.FRect) {
 	return l.doc, l.panel(target)
 }
 
-// hasDock reports whether a view is docked, moving the document from the
-// window's corner.
-func (a *App) hasDock() bool {
-	for _, view := range a.views.panels {
-		if view.place.dock != "" && view.visible {
-			return true
-		}
-	}
-	return false
-}
-
 // documentMoved reports whether the document's part of the window starts
 // anywhere but its top left corner: below the tab bar, or beside a docked
 // view.

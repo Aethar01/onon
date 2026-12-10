@@ -77,11 +77,6 @@ func AutogenPath() string {
 	return platformAutogenPath()
 }
 
-// AppDirParents returns the parent directories that hold user onon directories.
-func AppDirParents() []string {
-	return platformAppDirParents()
-}
-
 // Unique returns values without duplicates, preserving order and dropping empty strings.
 func Unique(values []string) []string {
 	seen := make(map[string]struct{}, len(values))

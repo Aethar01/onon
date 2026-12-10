@@ -14,11 +14,6 @@ type DocumentMetadata struct {
 	ModificationDate string
 }
 
-type DocumentPoint struct {
-	X float64
-	Y float64
-}
-
 type DocumentRect struct {
 	X0 float64
 	Y0 float64

@@ -690,20 +690,6 @@ func (c *maskCache) clear() {
 	c.lru.Clear()
 }
 
-// drawTextHighlight marks rect on a page the way a highlighter would: on a
-// light page it multiplies, so the text under it stays dark, and on a dark
-// page it adds, so light text stays light.
-func (a *App) drawTextHighlight(renderer *sdl.Renderer, rect sdl.FRect, clr color.RGBA) {
-	mode := sdl.BlendMode(sdl.BlendModeMod)
-	if !isLight(a.pageBackgroundColor()) {
-		mode = sdl.BlendModeAdd
-		clr.A = 0xa0
-	}
-	sdl.SetRenderDrawBlendMode(renderer, mode)
-	fillRect(renderer, rect, clr)
-	sdl.SetRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
-}
-
 // withClip runs draw with drawing limited to rect, inside any clip already
 // in place, so content such as scrolled text stays within its box.
 func (a *App) withClip(renderer *sdl.Renderer, rect sdl.FRect, draw func() error) error {

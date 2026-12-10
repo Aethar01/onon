@@ -18,6 +18,12 @@ func TestSmoothToward(t *testing.T) {
 	if got := SmoothToward(0, 100, 0.5, 2*DefaultFrame, DefaultFrame); math.Abs(got-75) > 1e-9 {
 		t.Fatalf("two frames at 0.5 got %v, want 75", got)
 	}
+	if got := SmoothToward(0, 1, 2, DefaultFrame, DefaultFrame); got != 1 {
+		t.Fatalf("dampening>1 got %v, want 1", got)
+	}
+	if got := SmoothToward(0, 1, 0, DefaultFrame, DefaultFrame); math.Abs(got-0.01) > 1e-9 {
+		t.Fatalf("dampening=0 got %v, want 0.01", got)
+	}
 }
 
 func TestSqueezePreservesArea(t *testing.T) {

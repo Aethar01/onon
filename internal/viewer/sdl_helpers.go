@@ -443,11 +443,6 @@ func (a *App) drawText(renderer *sdl.Renderer, s string, x, baselineY int, clr c
 	return a.drawTextFace(renderer, s, x, baselineY, clr, false)
 }
 
-// drawHeading draws s in the heavier heading face.
-func (a *App) drawHeading(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color) error {
-	return a.drawTextFace(renderer, s, x, baselineY, clr, true)
-}
-
 func (a *App) drawTextFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color, heading bool) error {
 	face := a.fontFace
 	if heading {
@@ -506,7 +501,7 @@ func (a *App) drawCachedText(renderer *sdl.Renderer, entry *cachedTextTexture, x
 	return nil
 }
 
-// headingFont is the face drawHeading draws in.
+// headingFont is the heavier face used for bold text and headings.
 func (a *App) headingFont() font.Face {
 	if a.headingFace != nil {
 		return a.headingFace
@@ -595,8 +590,6 @@ func (c *textTextureCache) add(key textTextureKey, tex *cachedTextTexture) {
 	c.ensure()
 	c.lru.Put(key, tex)
 }
-
-func (c *textTextureCache) len() int { return c.lru.Len() }
 
 func (c *textTextureCache) clear() {
 	c.lru.Clear()

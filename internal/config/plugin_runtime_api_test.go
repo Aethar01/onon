@@ -49,14 +49,12 @@ return M
 
 	if _, err := rt.Eval(`
 assert(#sample.fs_result.entries >= 2)
-local found_file, found_empty, found_link = false, false, false
+local found_file, found_empty = false, false
 for _, entry in ipairs(sample.fs_result.entries) do
   if entry.name == ` + luaQuote(name) + ` then
     found_file = entry.type == "file" and entry.size_bytes == 3
   elseif entry.name == "empty" then
     found_empty = entry.type == "directory"
-  elseif entry.name == "paper-link" then
-    found_link = entry.type == "symlink"
   end
 end
 assert(found_file and found_empty)

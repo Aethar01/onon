@@ -9,10 +9,6 @@ import (
 	"onon/internal/remote"
 )
 
-func DataDir() string {
-	return paths.DataDir()
-}
-
 func PluginPaths() []string {
 	return paths.PluginPaths()
 }

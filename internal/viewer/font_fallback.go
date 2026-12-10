@@ -18,8 +18,7 @@ type fallbackFace struct {
 	families  []string
 	aspect    textfont.Aspect
 	size      int
-	fontMap   *fontscan.FontMap
-	scanned   bool                            // whether fontMap has been looked for
+	scanned   bool                            // whether the system font map has been looked for
 	ascii     [128]fallbackRune               // how each ASCII character is drawn, once looked up
 	runes     map[rune]fallbackRune           // how each other character is drawn, once looked up
 	loaded    map[fontscan.Location]font.Face // the fallback fonts loaded

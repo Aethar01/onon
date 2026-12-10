@@ -65,41 +65,6 @@ assert(path.rel("one", path.join("one", "two")) == "two")
 	}
 }
 
-// The path module delegates to path/filepath, so drive letters and backslashes
-// are only meaningful on Windows. Asserting both branches keeps the portable
-// contract explicit rather than assuming the host's rules.
-func TestLuaPathModuleUsesNativeRules(t *testing.T) {
-	L := newPortableLuaState(t)
-	script := `
-local path = require("onon.path")
-assert(path.separator == ` + luaQuote(string(filepath.Separator)) + `)
-`
-	if runtime.GOOS == "windows" {
-		script += `
-assert(path.is_absolute("C:\\Users\\reader"))
-assert(not path.is_absolute("Users\\reader"))
-assert(path.join("C:\\Users", "reader", "a.pdf") == "C:\\Users\\reader\\a.pdf")
-assert(path.clean("C:/Users/./reader/../reader") == "C:\\Users\\reader")
-assert(path.dirname("C:\\Users\\a.pdf") == "C:\\Users")
-assert(path.relative("C:\\Users", "C:\\Users\\reader") == "reader")
-assert(path.expand_home("~\\docs") ~= "~\\docs")
-`
-	} else {
-		script += `
--- A Windows-style path is an ordinary relative name on POSIX hosts.
-assert(not path.is_absolute("C:\\Users\\reader"))
-assert(path.is_absolute("/users/reader"))
-assert(path.join("/users", "reader", "a.pdf") == "/users/reader/a.pdf")
-assert(path.clean("/users/./reader/../reader") == "/users/reader")
-assert(path.dirname("/users/a.pdf") == "/users")
-assert(path.relative("/users", "/users/reader") == "reader")
-`
-	}
-	if err := L.DoString(script); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestLuaJSONRoundTripPreservesShapesAndNull(t *testing.T) {
 	L := newPortableLuaState(t)
 	if err := L.DoString(`

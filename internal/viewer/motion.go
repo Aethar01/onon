@@ -19,9 +19,9 @@ type motionState struct {
 	frame     uint64    // frames drawn
 	now       time.Time // when the frame being drawn is drawn
 	animating bool      // something is still moving this frame
-	tweens    map[tweenKey]*tween
-	plays     map[tweenKey]*play
-	changes   map[tweenKey]*changeState
+	tweens    map[tweenKey]*motion.Tween
+	plays     map[tweenKey]*motion.Play
+	changes   map[tweenKey]*motion.Change
 	fade      float64 // how far what is drawn now is faded out, from 0 to 1
 	// shownView is the menu drawn last frame, shownPanels the panels, and
 	// closing those drawn leaving after they closed.
@@ -90,44 +90,6 @@ const (
 	tweenSubY
 )
 
-// tween is a value moving to its target. Each time the target moves, a
-// segment eases the distance from the old target to the new away to
-// nothing, while those begun before play on: the value is the target
-// plus what each segment has left. So retargeted mid-way it moves on
-// from where it is, at the pace it had, never jumping, and under a key
-// held faster than a transition runs it trails by at most the steps of
-// one transition.
-type tween struct {
-	to, value float64
-	segments  []tweenSegment
-	// began is the frame the target last moved, and startValue where the
-	// value was then.
-	began      time.Time
-	startValue float64
-	seen       uint64 // the last frame the value was asked for
-}
-
-// tweenSegment is what is left of one move of a tween's target: it eases
-// from delta, the old target less the new, to nothing.
-type tweenSegment struct {
-	delta float64
-	start time.Time
-}
-
-// play is an animation playing from when it was first asked for.
-type play struct {
-	start time.Time
-	seen  uint64
-}
-
-// changeState is what a changing thing, such as the selection, is now and
-// was before, and when it changed.
-type changeState struct {
-	id, prev int
-	at       time.Time // zero until it first changes
-	seen     uint64
-}
-
 // beginMotionFrame starts a frame's motion.
 func (a *App) beginMotionFrame() {
 	m := &a.motion
@@ -140,17 +102,17 @@ func (a *App) beginMotionFrame() {
 	// is much, so a closed view is not kept by its keys.
 	if len(m.tweens)+len(m.plays)+len(m.changes) > 64 || m.frame%64 == 0 {
 		for key, tw := range m.tweens {
-			if tw.seen+1 < m.frame {
+			if tw.Seen+1 < m.frame {
 				delete(m.tweens, key)
 			}
 		}
 		for key, p := range m.plays {
-			if p.seen+1 < m.frame {
+			if p.Seen+1 < m.frame {
 				delete(m.plays, key)
 			}
 		}
 		for key, c := range m.changes {
-			if c.seen+1 < m.frame {
+			if c.Seen+1 < m.frame {
 				delete(m.changes, key)
 			}
 		}
@@ -286,11 +248,11 @@ func (a *App) glideSpan(key tweenKey, lo, hi, fromLo, fromHi float64, anim confi
 	// Which way it heads: towards its new place, or the way it was going.
 	dir := 0.0
 	m := &a.motion
-	if tw := m.tweens[loKey]; tw != nil && tw.seen+1 >= m.frame {
-		if tw.to != lo {
-			dir = lo - tw.to
-		} else if n := len(tw.segments); n > 0 {
-			dir = -tw.segments[n-1].delta
+	if tw := m.tweens[loKey]; tw != nil && tw.Seen+1 >= m.frame {
+		if tw.To != lo {
+			dir = lo - tw.To
+		} else if n := len(tw.Segments); n > 0 {
+			dir = -tw.Segments[n-1].Delta
 		}
 	} else if !math.IsNaN(fromLo) {
 		dir = lo - fromLo
@@ -366,55 +328,55 @@ func (a *App) animateFrom(key tweenKey, from, target float64, anim config.Animat
 	m := &a.motion
 	tw := m.tweens[key]
 	switch {
-	case tw == nil || tw.seen+1 < m.frame:
+	case tw == nil || tw.Seen+1 < m.frame:
 		if math.IsNaN(from) {
 			from = target
 		}
-		tw = &tween{to: target, value: from, began: m.now, startValue: from}
+		tw = &motion.Tween{To: target, Value: from, Began: m.now, StartValue: from}
 		if from != target {
-			tw.segments = []tweenSegment{{delta: from - target, start: m.now}}
+			tw.Segments = []motion.TweenSegment{{Delta: from - target, Start: m.now}}
 		}
 		if m.tweens == nil {
-			m.tweens = map[tweenKey]*tween{}
+			m.tweens = map[tweenKey]*motion.Tween{}
 		}
 		m.tweens[key] = tw
-	case tw.to != target:
+	case tw.To != target:
 		// A new target moves on from where the value is, the segments
 		// begun before playing on.
-		tw.segments = append(tw.segments, tweenSegment{delta: tw.to - target, start: m.now})
-		tw.to, tw.began, tw.startValue = target, m.now, tw.value
+		tw.Segments = append(tw.Segments, motion.TweenSegment{Delta: tw.To - target, Start: m.now})
+		tw.To, tw.Began, tw.StartValue = target, m.now, tw.Value
 	}
-	tw.seen = m.frame
+	tw.Seen = m.frame
 	duration := a.scaledMs(anim.Duration)
-	tw.value = tw.to
-	live := tw.segments[:0]
-	for _, seg := range tw.segments {
+	tw.Value = tw.To
+	live := tw.Segments[:0]
+	for _, seg := range tw.Segments {
 		progress := 1.0
 		if duration > 0 {
-			progress = float64(m.now.Sub(seg.start)-a.scaledMs(anim.Delay)) / float64(duration)
+			progress = float64(m.now.Sub(seg.Start)-a.scaledMs(anim.Delay)) / float64(duration)
 		}
-		if progress >= 1 || seg.delta == 0 {
+		if progress >= 1 || seg.Delta == 0 {
 			continue
 		}
-		tw.value += seg.delta * (1 - a.ease(anim.Easing, max(0, progress)))
+		tw.Value += seg.Delta * (1 - a.ease(anim.Easing, max(0, progress)))
 		live = append(live, seg)
 	}
-	clear(tw.segments[len(live):])
-	tw.segments = live
+	clear(tw.Segments[len(live):])
+	tw.Segments = live
 	if len(live) > 0 {
 		m.animating = true
 	}
-	return tw.value
+	return tw.Value
 }
 
 // tweenBegan reports whether key's target moved this frame, and where its
 // value was then.
 func (a *App) tweenBegan(key tweenKey) (float64, bool) {
 	tw := a.motion.tweens[key]
-	if tw == nil || !tw.began.Equal(a.motion.now) {
+	if tw == nil || !tw.Began.Equal(a.motion.now) {
 		return 0, false
 	}
-	return tw.startValue, true
+	return tw.StartValue, true
 }
 
 // shiftTween moves where key's latest move starts by d, if it began this
@@ -424,12 +386,12 @@ func (a *App) shiftTween(key tweenKey, d float64) float64 {
 	if tw == nil {
 		return math.NaN()
 	}
-	if n := len(tw.segments); d != 0 && n > 0 && tw.began.Equal(a.motion.now) && tw.segments[n-1].start.Equal(a.motion.now) {
-		tw.segments[n-1].delta += d
-		tw.value += d
-		tw.startValue += d
+	if n := len(tw.Segments); d != 0 && n > 0 && tw.Began.Equal(a.motion.now) && tw.Segments[n-1].Start.Equal(a.motion.now) {
+		tw.Segments[n-1].Delta += d
+		tw.Value += d
+		tw.StartValue += d
 	}
-	return tw.value
+	return tw.Value
 }
 
 // played is how long key has played, in milliseconds as written: since
@@ -438,15 +400,15 @@ func (a *App) shiftTween(key tweenKey, d float64) float64 {
 func (a *App) played(key tweenKey) float64 {
 	m := &a.motion
 	p := m.plays[key]
-	if p == nil || p.seen+1 < m.frame {
-		p = &play{start: m.now}
+	if p == nil || p.Seen+1 < m.frame {
+		p = &motion.Play{Start: m.now}
 		if m.plays == nil {
-			m.plays = map[tweenKey]*play{}
+			m.plays = map[tweenKey]*motion.Play{}
 		}
 		m.plays[key] = p
 	}
-	p.seen = m.frame
-	return a.unscaled(m.now.Sub(p.start))
+	p.Seen = m.frame
+	return a.unscaled(m.now.Sub(p.Start))
 }
 
 // unscaled is d in milliseconds as written, at the motion's scale.
@@ -465,20 +427,20 @@ func (a *App) changed(key tweenKey, id int) (prev int, since float64, ok bool) {
 	m := &a.motion
 	c := m.changes[key]
 	switch {
-	case c == nil || c.seen+1 < m.frame:
-		c = &changeState{id: id, prev: id}
+	case c == nil || c.Seen+1 < m.frame:
+		c = &motion.Change{ID: id, Prev: id}
 		if m.changes == nil {
-			m.changes = map[tweenKey]*changeState{}
+			m.changes = map[tweenKey]*motion.Change{}
 		}
 		m.changes[key] = c
-	case c.id != id:
-		c.prev, c.id, c.at = c.id, id, m.now
+	case c.ID != id:
+		c.Prev, c.ID, c.At = c.ID, id, m.now
 	}
-	c.seen = m.frame
-	if c.at.IsZero() {
+	c.Seen = m.frame
+	if c.At.IsZero() {
 		return id, 0, false
 	}
-	return c.prev, a.unscaled(m.now.Sub(c.at)), true
+	return c.Prev, a.unscaled(m.now.Sub(c.At)), true
 }
 
 // layer is how something is drawn as it moves: faded, moved, scaled about

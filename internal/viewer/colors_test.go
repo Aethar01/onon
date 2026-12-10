@@ -30,14 +30,10 @@ func TestColorHelpersUseNormalAndAltPalettes(t *testing.T) {
 
 	assertColor(t, app.backgroundColor(), color.RGBA{R: 1, G: 2, B: 3, A: 0xff})
 	assertColor(t, app.pageBackgroundColor(), color.RGBA{R: 4, G: 5, B: 6, A: 0xff})
-	assertColor(t, app.foregroundColor(), color.RGBA{R: 7, G: 8, B: 9, A: 0xff})
-	assertColor(t, app.statusBarColor(), color.RGBA{R: 10, G: 11, B: 12, A: 0xff})
 
 	app.altColors = true
 	assertColor(t, app.backgroundColor(), color.RGBA{R: 13, G: 14, B: 15, A: 0xff})
 	assertColor(t, app.pageBackgroundColor(), color.RGBA{R: 16, G: 17, B: 18, A: 0xff})
-	assertColor(t, app.foregroundColor(), color.RGBA{R: 19, G: 20, B: 21, A: 0xff})
-	assertColor(t, app.statusBarColor(), color.RGBA{R: 22, G: 23, B: 24, A: 0xff})
 }
 
 func TestRemapPageColorsPreservesAlphaAndMapsLuminance(t *testing.T) {

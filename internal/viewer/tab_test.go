@@ -454,7 +454,7 @@ func TestTabBarSqueezesTabsAndKeepsTheShownOneInView(t *testing.T) {
 	tabStyle := app.style(config.ElementTab)
 	_, padRight, _, padLeft := app.insets(tabStyle.Padding.V)
 	for i, r := range l.tabs {
-		natural := float32(measureText(app.fontFace, app.tabLabel(app.tabs[i]))) + padLeft + padRight
+		natural := float32(measureText(app.fontFace, app.tabDisplayName(app.tabs[i]))) + padLeft + padRight
 		if least := app.px(app.style(config.ElementTab).MinWidth.V); r.W < least-0.5 {
 			t.Fatalf("a tab %v wide, under the least %v (%v natural)", r.W, least, natural)
 		}

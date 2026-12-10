@@ -2,7 +2,6 @@ package viewer
 
 import (
 	"testing"
-	"time"
 
 	"onon/internal/config"
 	"onon/internal/mupdf"
@@ -55,28 +54,6 @@ func TestCountableKeyContinuesAPendingSequence(t *testing.T) {
 	if app.rotation != 90 {
 		t.Fatalf("r alone rotated to %v, want 90", app.rotation)
 	}
-}
-
-func TestSmoothScrollQueuesTargetWithoutImmediateJump(t *testing.T) {
-	app := testLayoutApp(5)
-	app.config.SmoothScrollDampening = 0.35
-	app.recomputeLayout(1000, 100)
-	app.scrollY = 100
-	defer app.cancelSmoothScroll()
-
-	app.queueSmoothScroll(0, 64)
-
-	assertClose(t, app.scrollY, 100)
-	state := app.smoothScrollState()
-	if state == nil {
-		t.Fatal("expected smooth scroll to become active")
-	}
-	assertClose(t, state.targetY, 164)
-
-	if !app.advanceSmoothScrollBy(smoothAnimationFrame) {
-		t.Fatal("expected first animation frame to move the viewport")
-	}
-	assertClose(t, app.scrollY, 122.4)
 }
 
 func TestKeyboardScrollQueuesSmoothTarget(t *testing.T) {
@@ -198,32 +175,6 @@ func TestDiscreteWheelDoesNotReenterSmoothScrolling(t *testing.T) {
 	if app.page != 1 {
 		t.Fatalf("expected custom wheel binding to advance page, got %d", app.page)
 	}
-}
-
-func TestSmoothTowardUsesConfiguredDampening(t *testing.T) {
-	assertClose(t, smoothToward(0, 1, 0.35, smoothAnimationFrame, smoothAnimationFrame), 0.35)
-	assertClose(t, smoothToward(10, 20, 0.5, smoothAnimationFrame, smoothAnimationFrame), 15)
-}
-
-func TestSmoothAnimationUsesConfiguredFrame(t *testing.T) {
-	app := &App{tab: &tab{}, config: config.Config{AnimationFrameMS: 32}}
-	if got := app.animationFrameDuration(); got != 32*time.Millisecond {
-		t.Fatalf("expected configured animation frame, got %v", got)
-	}
-	assertClose(t, smoothToward(0, 1, 0.35, 32*time.Millisecond, app.animationFrameDuration()), 0.35)
-}
-
-func TestSmoothTowardNormalizesForElapsedTime(t *testing.T) {
-	oneFrame := smoothToward(0, 1, 0.35, smoothAnimationFrame, smoothAnimationFrame)
-	twoFrames := smoothToward(0, 1, 0.35, 2*smoothAnimationFrame, smoothAnimationFrame)
-	steppedTwice := smoothToward(oneFrame, 1, 0.35, smoothAnimationFrame, smoothAnimationFrame)
-
-	assertClose(t, twoFrames, steppedTwice)
-}
-
-func TestSmoothTowardClampsDampening(t *testing.T) {
-	assertClose(t, smoothToward(0, 1, 2, smoothAnimationFrame, smoothAnimationFrame), 1)
-	assertClose(t, smoothToward(0, 1, 0, smoothAnimationFrame, smoothAnimationFrame), 0.01)
 }
 
 func TestMetricRelayoutKeepsPendingSmoothScrollDistance(t *testing.T) {

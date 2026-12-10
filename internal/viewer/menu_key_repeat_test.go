@@ -62,18 +62,6 @@ func TestHeldKeysAreNotCapturedAsKeybinds(t *testing.T) {
 	}
 }
 
-func TestUIViewSearchRepeatsBackspace(t *testing.T) {
-	view := &uiView{visible: true, modal: true, searchable: true, searching: true, query: "abc"}
-	app := &App{tab: &tab{}, uiState: uiState{views: uiManager{active: view}}}
-	e := sdl.KeyboardEvent{CommonEvent: sdl.CommonEvent{Type: sdl.EventKeyDown}, Key: sdl.KeycodeBackspace, Repeat: true}
-
-	app.handleUIViewSearchKey(view, &e)
-
-	if view.query != "ab" {
-		t.Fatalf("expected repeated backspace to edit query, got %q", view.query)
-	}
-}
-
 func TestPluginUIViewSearchRepeatsBackspace(t *testing.T) {
 	view := &uiView{visible: true, modal: true, searchable: true, searching: true, query: "abc"}
 	app := &App{tab: &tab{}, uiState: uiState{views: uiManager{active: view}}}

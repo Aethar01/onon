@@ -36,7 +36,6 @@ const (
 	RoleMergeWindows    Role = "merge_windows"
 	RoleMoveTabToWindow Role = "move_tab_to_window"
 	RoleTabOverview     Role = "tab_overview"
-	RoleTabBar          Role = "tab_bar"
 
 	// RoleRecentDocuments is the system's list of documents opened lately.
 	RoleRecentDocuments Role = "recent_documents"
@@ -55,11 +54,6 @@ type Item struct {
 
 // Separator is a line between groups of items.
 var Separator = Item{}
-
-// IsSeparator reports whether the item is a separator.
-func (i Item) IsSeparator() bool {
-	return i.Action == "" && i.Role == ""
-}
 
 // Menu is a titled menu in the menu bar.
 type Menu struct {

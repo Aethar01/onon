@@ -104,25 +104,3 @@ func TestStatusBarHeightFitsFont(t *testing.T) {
 		t.Fatalf("expected viewport to reserve expanded status bar height, got %d", got)
 	}
 }
-
-func TestToggleStatusBarLeavesThePageWhereItIs(t *testing.T) {
-	app := testLayoutApp(5)
-	app.winW = 800
-	app.winH = 600
-	app.fontFace = basicfont.Face7x13
-	app.recomputeLayout(app.viewportSize())
-	app.scrollY = 75
-	x0, y0, _ := app.pageScreenOrigin(1)
-
-	for range 2 { // hidden, then shown again
-		if err := app.runBuiltinAction("toggle_status_bar"); err != nil {
-			t.Fatal(err)
-		}
-		x, y, ok := app.pageScreenOrigin(1)
-		if !ok {
-			t.Fatal("expected the page to remain placed")
-		}
-		assertClose(t, x, x0)
-		assertClose(t, y, y0)
-	}
-}

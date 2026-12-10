@@ -57,13 +57,6 @@ func TestLuaUIEmptyViewHasNoSelection(t *testing.T) {
 	}
 }
 
-func TestLuaUIRowsPreserveID(t *testing.T) {
-	rows := uiRowsFromConfig([]config.UIListRow{{ID: "stable-id", Text: "row"}})
-	if len(rows) != 1 || rows[0].id != "stable-id" {
-		t.Fatalf("row ID was not preserved: %+v", rows)
-	}
-}
-
 func TestLuaUISelectionCallbackReceivesRowID(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.lua")

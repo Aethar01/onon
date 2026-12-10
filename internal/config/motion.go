@@ -312,16 +312,6 @@ func (a Animation) EndsAtRest() bool {
 // Moves reports whether a moves anything.
 func (a Animation) Moves() bool { return a.Duration > 0 && (a.Glide || len(a.Tracks) > 0) }
 
-// Track returns a's track of prop, if it has one.
-func (a Animation) Track(prop string) (Track, bool) {
-	for _, t := range a.Tracks {
-		if t.Prop == prop {
-			return t, true
-		}
-	}
-	return Track{}, false
-}
-
 // AnimationPatch is an animation as written: the parts given, to set over
 // another. A timing alone changes only the timing.
 type AnimationPatch struct {
@@ -516,30 +506,6 @@ func (m *Motion) Animation(target MotionTarget, moment Moment, reduced bool) Ani
 		a = m.Reduced.Patches[target][moment].Apply(a)
 	}
 	return a
-}
-
-// Active is the motion to use, and its scale, with motion reduced or not.
-func (m *Motion) Active(reduced bool) (Moves, float64) {
-	if !reduced && !m.ForceReduced {
-		moves := m.Moves
-		for t := range moves {
-			if !m.KeysSet[t] {
-				moves[t][MomentKeys] = moves[t][MomentChange]
-			}
-		}
-		return moves, m.Scale
-	}
-	var moves Moves
-	for t := range moves {
-		for moment := range moves[t] {
-			moves[t][moment] = m.Animation(MotionTarget(t), Moment(moment), true)
-		}
-	}
-	scale := m.Scale
-	if m.Reduced.Scale.Set {
-		scale = m.Reduced.Scale.V
-	}
-	return moves, scale
 }
 
 // fadeOnly is a with only its fades: nothing glides, slides or grows.

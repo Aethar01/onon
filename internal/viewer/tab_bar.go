@@ -467,16 +467,6 @@ func (a *App) revealShownTab(l *tabBarLayout) {
 	a.tabBar.scroll = scroll
 }
 
-// tabLabel is what a tab shows: its name, marked when it has unsaved
-// edits.
-func (a *App) tabLabel(t *tab) string {
-	name := a.tabDisplayName(t)
-	if t.unsaved {
-		return unsavedMark + name
-	}
-	return name
-}
-
 // tabAt is the index of the tab at x, y in render pixels, or -1.
 func (a *App) tabAt(x, y float64) int {
 	l := a.tabBarLayout()

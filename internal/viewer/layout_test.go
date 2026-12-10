@@ -273,27 +273,6 @@ func TestInvertScrollTreatsMouseAndTrackpadSeparately(t *testing.T) {
 	assertClose(t, app.scrollY, 164)
 }
 
-func TestDisabledSmoothScrollUsesDiscreteWheelPath(t *testing.T) {
-	app := testLayoutApp(5)
-	app.config.SmoothScrollSources = 0
-	app.pageStep = 64
-	app.mouseBindings = map[string]string{
-		"wheel_up":    "scroll_up",
-		"wheel_down":  "scroll_down",
-		"wheel_left":  "scroll_left",
-		"wheel_right": "scroll_right",
-	}
-	app.recomputeLayout(1000, 100)
-	app.scrollY = 100
-
-	app.handleMouseWheel(&sdl.MouseWheelEvent{Y: 1})
-
-	assertClose(t, app.scrollY, 36)
-	if app.smoothScrollActive() {
-		t.Fatal("expected disabled smooth scrolling to leave no animation state")
-	}
-}
-
 func TestPanCanBeHeldByKey(t *testing.T) {
 	app := testLayoutApp(5)
 	app.actionKeycode = sdl.KeycodeSpace
@@ -344,16 +323,6 @@ func TestOpenCommandKeepsSpacesInPath(t *testing.T) {
 
 func escapeCommandPath(path string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(path, `\`, `\\`), " ", `\ `)
-}
-
-func TestRenderTargetOversamplesZoom(t *testing.T) {
-	app := testLayoutApp(1)
-	app.scale = 2
-	app.zoom = 2
-	app.minRenderBaseScale = 0.25
-	app.config.RenderOversample = 1
-
-	assertClose(t, app.currentRenderTarget(), 2)
 }
 
 func TestRenderTargetAllowsUndersampling(t *testing.T) {

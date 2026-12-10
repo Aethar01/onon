@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode"
 
 	"onon/internal/testpdf"
 )
@@ -50,17 +51,46 @@ func TestRenderClipsToTile(t *testing.T) {
 	}
 }
 
-func TestNewTextLayerJoinsLinesAndBlocks(t *testing.T) {
-	layer := newTextLayer([]pageChar{
-		{r: 'a', line: 0, block: 0},
-		{r: 'b', line: 1, block: 0},
-		{r: ' ', line: 1, block: 0},
-		{r: 'c', line: 2, block: 0},
-		{r: 'd', line: 3, block: 1},
-	})
-	if want := "a b c\nd"; layer.Text != want {
-		t.Fatalf("Text = %q, want %q", layer.Text, want)
+type pageChar struct {
+	r     rune
+	line  int
+	block int
+	quad  Quad
+}
+
+func newTextLayer(chars []pageChar) *TextLayer {
+	var b strings.Builder
+	b.Grow(len(chars) + len(chars)/16)
+	layer := &TextLayer{
+		chars:   make([]layerChar, 0, len(chars)),
+		offsets: make([]int32, 0, len(chars)),
 	}
+	add := func(r rune, c layerChar) {
+		layer.offsets = append(layer.offsets, int32(b.Len()))
+		layer.chars = append(layer.chars, c)
+		b.WriteRune(r)
+	}
+	last := rune(0)
+	for i, ch := range chars {
+		if i > 0 && ch.line != chars[i-1].line {
+			switch {
+			case ch.block != chars[i-1].block:
+				add('\n', layerChar{line: -1})
+			case !unicode.IsSpace(last):
+				add(' ', layerChar{line: -1})
+			}
+		}
+		q := quad32{
+			ulX: float32(ch.quad.UL.X), ulY: float32(ch.quad.UL.Y),
+			urX: float32(ch.quad.UR.X), urY: float32(ch.quad.UR.Y),
+			llX: float32(ch.quad.LL.X), llY: float32(ch.quad.LL.Y),
+			lrX: float32(ch.quad.LR.X), lrY: float32(ch.quad.LR.Y),
+		}
+		add(ch.r, layerChar{quad: q, line: int32(ch.line)})
+		last = ch.r
+	}
+	layer.Text = b.String()
+	return layer
 }
 
 func TestTextLayerQuadsMergePerLine(t *testing.T) {
@@ -86,21 +116,25 @@ func TestTextLayerQuadsMergePerLine(t *testing.T) {
 	}
 }
 
-func TestTextLayerFromDocument(t *testing.T) {
+func TestMatchTextFromDocument(t *testing.T) {
 	doc, err := Open(testpdf.Write(t, "hello", "world"), OpenOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer doc.Close()
-	layer, err := doc.TextLayer(0)
+	var gotText string
+	hits, err := doc.MatchText(0, func(text string) [][2]int {
+		gotText = text
+		return [][2]int{{0, len(text)}}
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if layer.Text != "hello world" {
-		t.Fatalf("Text = %q", layer.Text)
+	if gotText != "hello world" {
+		t.Fatalf("Text = %q", gotText)
 	}
-	if quads := layer.Quads(0, len(layer.Text)); len(quads) != 2 {
-		t.Fatalf("got %d quads for two lines", len(quads))
+	if len(hits) != 1 || len(hits[0].Quads) != 2 {
+		t.Fatalf("got hits %+v, want 1 hit with 2 quads for two lines", hits)
 	}
 }
 
@@ -178,7 +212,9 @@ func TestRenderersRunConcurrentlyWithDocumentCalls(t *testing.T) {
 		if _, err := doc.ExtractSelection(i%len(pages), Point{}, Point{X: 612, Y: 792}, SelectChars); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := doc.TextLayer(i % len(pages)); err != nil {
+		if _, err := doc.MatchText(i%len(pages), func(text string) [][2]int {
+			return [][2]int{{0, len(text)}}
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}

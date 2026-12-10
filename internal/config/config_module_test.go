@@ -64,9 +64,7 @@ onon.config.timer:after(1, function() fired = true end)
 }
 
 func TestConfigModuleRegistersOnlyWhileConfigLoads(t *testing.T) {
-	rt := openConfigRuntime(t, `
-onon.bind("Y", function() onon.config:on("app_ready", function() end) end)
-`)
+	rt := openConfigRuntime(t, ``)
 	if _, err := rt.Eval(`onon.config:register_action("late", function() end)`); err == nil || !strings.Contains(err.Error(), "only be called while the plugin is loading") {
 		t.Fatalf("register after load: err=%v", err)
 	}

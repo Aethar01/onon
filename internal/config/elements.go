@@ -1291,15 +1291,6 @@ func newLuaElementsTable(L *lua.LState, rt *Runtime, cfg *Config, prefix string)
 	return tbl
 }
 
-// ElementNames lists the elements in the order they are documented.
-func ElementNames() []string {
-	names := make([]string, ElementCount)
-	for e := range ElementCount {
-		names[e] = e.String()
-	}
-	return names
-}
-
 // ElementReference documents an element.
 type ElementReference struct {
 	Name        string

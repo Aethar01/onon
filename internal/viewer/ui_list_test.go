@@ -6,23 +6,20 @@ import (
 	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
-func TestBuiltinModalSelection(t *testing.T) {
-	selected := ""
-	app := &App{tab: &tab{}}
-	app.showCoreList("test", "Files", []string{"one.pdf", "two.pdf"}, func(value string) { selected = value })
-	app.activeUIView().selected = 1
-	app.activateUIView(app.activeUIView())
-	if selected != "two.pdf" {
-		t.Fatalf("expected built-in selection callback, got %q", selected)
+func uiRowsFromStrings(rows []string) []uiRow {
+	result := make([]uiRow, len(rows))
+	for i, text := range rows {
+		result[i] = uiRow{index: i, text: text, value: text}
 	}
+	return result
 }
 
-func TestKeybindViewHasItsHooks(t *testing.T) {
-	app := &App{tab: &tab{}}
-	view := app.newKeybindView()
-	if view.onSelect == nil || view.onAction == nil {
-		t.Fatalf("expected keybind hooks, view=%+v", view)
-	}
+func (a *App) showCoreList(id, title string, rows []string, onSelect func(string)) {
+	a.showRowList(id, title, uiRowsFromStrings(rows), 70, 70, func(view *uiView) {
+		if onSelect != nil {
+			view.onSelect = func(_ *App, row uiRow) { onSelect(row.value) }
+		}
+	})
 }
 
 func TestUIViewSkipsDisabledRows(t *testing.T) {

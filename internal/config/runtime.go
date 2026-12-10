@@ -14,15 +14,6 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
-func Load(explicitPath string) (Config, error) {
-	rt, err := Open(explicitPath, "")
-	if err != nil {
-		return Config{}, err
-	}
-	defer rt.Close()
-	return rt.Config(), nil
-}
-
 func Open(explicitPath, docPath string, verbose ...bool) (*Runtime, error) {
 	options := OpenOptions{}
 	if len(verbose) > 0 {

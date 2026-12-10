@@ -123,7 +123,6 @@ func TestCompositionShowsAtTheCursor(t *testing.T) {
 	if shown, _, _ := app.compose(&other, other.Value); shown != "zz" {
 		t.Fatalf("another input shows the composition: %q", shown)
 	}
-	app.handleSDLTextInput(&sdl.TextInputEvent{})
 	if maskText("abc") != "•••" {
 		t.Fatalf("mask = %q", maskText("abc"))
 	}

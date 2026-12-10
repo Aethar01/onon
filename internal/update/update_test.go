@@ -139,9 +139,3 @@ func TestSummary(t *testing.T) {
 		}
 	}
 }
-
-func TestMethodPrefersBuiltValue(t *testing.T) {
-	if got := Method("aur"); got != "aur" {
-		t.Fatalf("got %q", got)
-	}
-}

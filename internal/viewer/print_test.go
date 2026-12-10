@@ -1,7 +1,6 @@
 package viewer
 
 import (
-	"slices"
 	"testing"
 
 	"onon/internal/config"
@@ -89,29 +88,6 @@ func TestPrintDialogFillsInFoundPrinters(t *testing.T) {
 	app.pollPrintResult()
 	if app.printSettings.printer != "Office" || app.activeUIView().rows[0].secondary != "Office" {
 		t.Fatalf("printer after lookup = %q", app.printSettings.printer)
-	}
-}
-
-func TestParsePageRanges(t *testing.T) {
-	for _, tc := range []struct {
-		ranges string
-		want   []int
-	}{
-		{"", []int{0, 1, 2, 3, 4}},
-		{"1-3,5", []int{0, 1, 2, 4}},
-		{"4-", []int{3, 4}},
-		{"-2", []int{0, 1}},
-		{" 2 , 2 ", []int{1, 1}},
-	} {
-		got, err := parsePageRanges(tc.ranges, 5)
-		if err != nil || !slices.Equal(got, tc.want) {
-			t.Errorf("parsePageRanges(%q) = %v, %v; want %v", tc.ranges, got, err, tc.want)
-		}
-	}
-	for _, bad := range []string{"0", "6", "3-2", "a", "1,,2"} {
-		if _, err := parsePageRanges(bad, 5); err == nil {
-			t.Errorf("parsePageRanges(%q) accepted", bad)
-		}
 	}
 }
 

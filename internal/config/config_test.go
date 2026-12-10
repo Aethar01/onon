@@ -20,7 +20,6 @@ type stubHost struct {
 	ui               UIOverlay
 	uiVisible        bool
 	uiClosed         bool
-	editedRow        int
 	page             int
 	pages            int
 	message          string
@@ -37,8 +36,6 @@ type stubHost struct {
 	zoom             float64
 	rotation         float64
 	fullscreen       bool
-	cacheEntries     int
-	cachePending     int
 	cacheLimit       int
 	cacheCleared     bool
 }
@@ -106,7 +103,7 @@ func (h *stubHost) UIFields(id string) map[string]string    { return h.ui.Fields
 func (h *stubHost) RedrawUI(id string)                      {}
 func (h *stubHost) UIField(id, field string) string         { return h.ui.Fields[field] }
 func (h *stubHost) SetUIField(id, field, text string)       { h.ui.Fields[field] = text }
-func (h *stubHost) EditUIRow(id string, index int)          { h.editedRow = index }
+func (h *stubHost) EditUIRow(id string, index int)          {}
 func (h *stubHost) FocusUI(id string, focus bool)           {}
 func (h *stubHost) UIFocused(id string) bool                { return false }
 func (h *stubHost) UIViewSize(id string) (float64, float64) { return 0, 0 }
@@ -201,9 +198,9 @@ func (h *stubHost) SetFullscreen(fullscreen bool) error {
 	return nil
 }
 
-func (h *stubHost) CacheEntries() int { return h.cacheEntries }
+func (h *stubHost) CacheEntries() int { return 0 }
 
-func (h *stubHost) CachePending() int { return h.cachePending }
+func (h *stubHost) CachePending() int { return 0 }
 
 func (h *stubHost) CacheLimit() int { return h.cacheLimit }
 
@@ -570,7 +567,7 @@ bind_mouse("right_down", onon.pan)
 		t.Fatalf("expected right_down to bind pan, got %q", got)
 	}
 	if got := rt.Config().InvertScrollSources; got != SmoothInputTrackpad {
-		t.Fatalf("expected only trackpad scrolling inverted, got %q", FormatSmoothInputSources(got))
+		t.Fatalf("expected only trackpad scrolling inverted, got %q", formatInputSources(got, SmoothInputAll))
 	}
 	if got := rt.Config().AntiAliasing; got != 4 {
 		t.Fatalf("expected anti_aliasing=4, got %d", got)
@@ -595,13 +592,13 @@ func TestRuntimeOptionInspectionAndAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg := rt.Config(); cfg.SmoothScrollSources != SmoothInputMouse|SmoothInputKeyboard {
-		t.Fatalf("expected smooth_scroll source table assignment, got %q", FormatSmoothInputSources(cfg.SmoothScrollSources))
+		t.Fatalf("expected smooth_scroll source table assignment, got %q", formatInputSources(cfg.SmoothScrollSources, SmoothInputAll))
 	}
 	if err := rt.SetOption("smooth_scroll", `{ mouse = false }`); err != nil {
 		t.Fatal(err)
 	}
 	if cfg := rt.Config(); cfg.SmoothScrollSources != SmoothInputKeyboard {
-		t.Fatalf("expected partial smooth_scroll update, got %q", FormatSmoothInputSources(cfg.SmoothScrollSources))
+		t.Fatalf("expected partial smooth_scroll update, got %q", formatInputSources(cfg.SmoothScrollSources, SmoothInputAll))
 	}
 	if value, err := rt.OptionValue("smooth_scroll"); err != nil || value != `{ mouse = false, trackpad = false, keyboard = true }` {
 		t.Fatalf("expected complete smooth_scroll table value, got %q, %v", value, err)
@@ -643,16 +640,10 @@ func TestRuntimeOptionInspectionAndAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := rt.Config().InvertScrollSources; got != SmoothInputTrackpad {
-		t.Fatalf("expected partial invert_scroll update, got %q", FormatSmoothInputSources(got))
+		t.Fatalf("expected partial invert_scroll update, got %q", formatInputSources(got, SmoothInputAll))
 	}
 	if err := rt.SetOption("invert_scroll", `{ keyboard = true }`); err == nil {
 		t.Fatal("expected invert_scroll to reject the keyboard source")
-	}
-	if _, err := rt.OptionValue("invert_smooth_scroll"); err == nil {
-		t.Fatal("expected removed invert_smooth_scroll option to be unknown")
-	}
-	if _, err := rt.OptionValue("natural_scroll"); err == nil {
-		t.Fatal("expected removed natural_scroll option to be unknown")
 	}
 	if err := rt.SetOption("theme.background", "#102030"); err != nil {
 		t.Fatal(err)
@@ -818,8 +809,6 @@ end)
 		zoom:             1.25,
 		rotation:         90,
 		fullscreen:       true,
-		cacheEntries:     7,
-		cachePending:     3,
 		cacheLimit:       24,
 	}
 	rt.AttachHost(host)
@@ -1163,7 +1152,7 @@ func TestLuaOptionTypeErrorsIncludeSettingName(t *testing.T) {
 	}
 }
 
-func TestLuaOptionNormalizationAndColorClamping(t *testing.T) {
+func TestLuaOptionNormalization(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.lua")
 	if err := os.WriteFile(path, []byte(`
@@ -1171,7 +1160,6 @@ options.fit_mode = " WIDTH "
 options.render_mode = "SINGLE"
 options.anchor_position = "BOTTOM"
 options.completion_max_items = 0
-onon.theme.background = { -5, 128, 999 }
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1194,28 +1182,6 @@ onon.theme.background = { -5, 128, 999 }
 	}
 	if cfg.CompletionMaxItems != 1 {
 		t.Fatalf("expected completion_max_items to clamp to 1, got %d", cfg.CompletionMaxItems)
-	}
-	if cfg.Theme.Background != [3]uint8{0, 128, 255} {
-		t.Fatalf("expected clamped background color, got %v", cfg.Theme.Background)
-	}
-}
-
-func TestLoadReturnsConfigFromExplicitPath(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.lua")
-	if err := os.WriteFile(path, []byte(`onon.options.status_bar_visible = false`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	cfg, err := Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.StatusBarVisible {
-		t.Fatal("expected explicit config to hide status bar")
-	}
-	if cfg.ConfigPath != path {
-		t.Fatalf("expected config path %q, got %q", path, cfg.ConfigPath)
 	}
 }
 

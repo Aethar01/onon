@@ -55,42 +55,10 @@ type layerChar struct {
 	line int32 // -1 for separators inserted between lines and blocks
 }
 
-type pageChar struct {
-	r     rune
-	line  int
-	block int
-	quad  Quad
-}
-
-// TextLayer returns page's text with the position of every character. Only
-// fetching the page's display list takes the document lock; see readText.
-func (d *Document) TextLayer(page int) (*TextLayer, error) {
-	var layer *TextLayer
-	err := d.readText(page, func(r *C.onon_renderer, list *C.fz_display_list) error {
-		var err error
-		layer, err = textLayerFromDisplayList(r, list)
-		return err
-	})
-	return layer, err
-}
-
-// TextLayer extracts page's TextLayer using this renderer's private MuPDF
-// context, enabling concurrent multi-page regex search.
-func (r *Renderer) TextLayer(page int) (*TextLayer, error) {
-	if r == nil || r.handle == nil {
-		return nil, fmt.Errorf("extract page chars: renderer is closed")
-	}
-	list, err := r.doc.textListForRenderer(page)
-	if err != nil {
-		return nil, err
-	}
-	return textLayerFromDisplayList(r.handle, list)
-}
-
-// MatchText extracts page's text (the same string TextLayer produces), passes
-// it to findRanges to locate [start, end) byte ranges, and only builds quads
-// when at least one range matched — avoiding per-character quad allocations on
-// pages with zero matches.
+// MatchText extracts page's text (joining lines within a block by a space and
+// blocks by a newline), passes it to findRanges to locate [start, end) byte
+// ranges, and only builds quads when at least one range matched — avoiding
+// per-character quad allocations on pages with zero matches.
 func (d *Document) MatchText(page int, findRanges func(text string) [][2]int) ([]SearchHit, error) {
 	var hits []SearchHit
 	err := d.readText(page, func(r *C.onon_renderer, list *C.fz_display_list) error {
@@ -156,26 +124,7 @@ func matchDisplayListText(r *C.onon_renderer, list *C.fz_display_list, findRange
 	return hits, nil
 }
 
-func textLayerFromDisplayList(r *C.onon_renderer, list *C.fz_display_list) (*TextLayer, error) {
-	var result C.onon_char_result
-	var cerr *C.char
-	if C.onon_display_list_chars(r, list, &result, &cerr) == 0 {
-		return nil, consumeError("extract page chars", cerr)
-	}
-	defer C.onon_free_char_result(&result)
-	if result.char_count <= 0 || result.chars == nil {
-		return &TextLayer{}, nil
-	}
-	raw := unsafe.Slice(result.chars, int(result.char_count))
-	return textLayerFromRaw(raw, ""), nil
-}
-
 func textLayerFromRaw(raw []C.onon_char, knownText string) *TextLayer {
-	var b strings.Builder
-	buildText := knownText == ""
-	if buildText {
-		b.Grow(len(raw) + len(raw)/16)
-	}
 	est := len(raw) + len(raw)/32
 	layer := &TextLayer{
 		Text:    knownText,
@@ -186,12 +135,7 @@ func textLayerFromRaw(raw []C.onon_char, knownText string) *TextLayer {
 	add := func(r rune, c layerChar) {
 		layer.offsets = append(layer.offsets, off)
 		layer.chars = append(layer.chars, c)
-		if buildText {
-			n, _ := b.WriteRune(r)
-			off += int32(n)
-		} else {
-			off += int32(runeUTF8Len(r))
-		}
+		off += int32(runeUTF8Len(r))
 	}
 	last := rune(0)
 	for i := range raw {
@@ -207,9 +151,6 @@ func textLayerFromRaw(raw []C.onon_char, knownText string) *TextLayer {
 		rn := rune(ch.c)
 		add(rn, layerChar{quad: quad32FromC(ch.quad), line: int32(ch.line)})
 		last = rn
-	}
-	if buildText {
-		layer.Text = b.String()
 	}
 	return layer
 }
@@ -231,41 +172,6 @@ func runeUTF8Len(r rune) int {
 	default:
 		return 3
 	}
-}
-
-func newTextLayer(chars []pageChar) *TextLayer {
-	var b strings.Builder
-	b.Grow(len(chars) + len(chars)/16)
-	layer := &TextLayer{
-		chars:   make([]layerChar, 0, len(chars)),
-		offsets: make([]int32, 0, len(chars)),
-	}
-	add := func(r rune, c layerChar) {
-		layer.offsets = append(layer.offsets, int32(b.Len()))
-		layer.chars = append(layer.chars, c)
-		b.WriteRune(r)
-	}
-	last := rune(0)
-	for i, ch := range chars {
-		if i > 0 && ch.line != chars[i-1].line {
-			switch {
-			case ch.block != chars[i-1].block:
-				add('\n', layerChar{line: -1})
-			case !unicode.IsSpace(last):
-				add(' ', layerChar{line: -1})
-			}
-		}
-		q := quad32{
-			ulX: float32(ch.quad.UL.X), ulY: float32(ch.quad.UL.Y),
-			urX: float32(ch.quad.UR.X), urY: float32(ch.quad.UR.Y),
-			llX: float32(ch.quad.LL.X), llY: float32(ch.quad.LL.Y),
-			lrX: float32(ch.quad.LR.X), lrY: float32(ch.quad.LR.Y),
-		}
-		add(ch.r, layerChar{quad: q, line: int32(ch.line)})
-		last = ch.r
-	}
-	layer.Text = b.String()
-	return layer
 }
 
 // Quads returns one quad per line covered by the byte range [start, end) of

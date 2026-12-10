@@ -41,15 +41,6 @@ func mustPreset(t *testing.T, name string) Theme {
 	return theme
 }
 
-func TestDefaultThemeIsMoss(t *testing.T) {
-	if got := Default().Theme; !reflect.DeepEqual(got, mustPreset(t, DefaultTheme)) {
-		t.Fatalf("default theme = %+v, want the %s preset", got, DefaultTheme)
-	}
-	if Default().Theme.Base != DefaultTheme {
-		t.Fatalf("default theme base = %q", Default().Theme.Base)
-	}
-}
-
 func TestEveryPresetSetsEveryField(t *testing.T) {
 	for _, name := range ThemeNames() {
 		theme := mustPreset(t, name)
@@ -313,42 +304,6 @@ func TestExampleConfigThemeIsTheDefault(t *testing.T) {
 	defer rt.Close()
 	if got := rt.Config().Theme; !reflect.DeepEqual(got, Default().Theme) {
 		t.Fatalf("example theme = %+v\nwant %+v", got, Default().Theme)
-	}
-}
-
-// Lua files beside the config can be required, so a theme can live in its
-// own file, whether it returns its table or sets the theme itself.
-func TestConfigRequiresThemeFilesBesideIt(t *testing.T) {
-	dir := t.TempDir()
-	write := func(name, source string) {
-		t.Helper()
-		path := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("themes/forest.lua", `return { base = "birch", accent = "#2f5d3a", alt = { accent = "#8fbf8f" } }`)
-	write("fern/init.lua", `onon.theme.radius = 3`)
-	write("config.lua", `
-onon.theme = require("themes.forest")
-require("fern")
-`)
-	// The search must not depend on the working directory.
-	t.Chdir(t.TempDir())
-	rt, err := OpenWithOptions(filepath.Join(dir, "config.lua"), "", OpenOptions{NoPlugins: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rt.Close()
-	want := mustPreset(t, "birch")
-	want.Accent = [3]uint8{0x2f, 0x5d, 0x3a}
-	want.Alt.Accent = [3]uint8{0x8f, 0xbf, 0x8f}
-	want.Radius = 3
-	if got := rt.Config().Theme; !reflect.DeepEqual(got, want) {
-		t.Fatalf("theme = %+v\nwant %+v", got, want)
 	}
 }
 

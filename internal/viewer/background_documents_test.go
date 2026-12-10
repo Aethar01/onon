@@ -30,7 +30,7 @@ func luaHolds(app *App, expression string) bool {
 
 // openBackgroundTestDocument opens a three-page PDF as doc, and waits for
 // it to open.
-func openBackgroundTestDocument(t *testing.T) (*App, string) {
+func openBackgroundTestDocument(t *testing.T) *App {
 	t.Helper()
 	path := testpdf.WritePages(t, []string{"one"}, []string{"two"}, []string{"three"})
 	app := luaUITestApp(t, "")
@@ -42,11 +42,11 @@ assert(doc.path == `+strconv.Quote(path)+`)`)
 	evalLua(t, app, `
 assert(result.success and result.error == "" and result.page_count == 3, "result")
 assert(doc:state() == "open" and doc:page_count() == 3 and doc:error() == "")`)
-	return app, path
+	return app
 }
 
 func TestBackgroundDocumentOpensWithoutATabAndAnswersAboutItself(t *testing.T) {
-	app, _ := openBackgroundTestDocument(t)
+	app := openBackgroundTestDocument(t)
 	if len(app.tabList()) != 1 || app.docPath != "" {
 		t.Fatalf("a background document opened a tab: %d tabs, document %q", len(app.tabList()), app.docPath)
 	}
@@ -72,7 +72,7 @@ assert(not pcall(doc.metadata, doc), "a closed document answers")`)
 }
 
 func TestBackgroundDocumentPagesDrawAsTheyRender(t *testing.T) {
-	app, _ := openBackgroundTestDocument(t)
+	app := openBackgroundTestDocument(t)
 	evalLua(t, app, `
 view = onon.ui.create({
   draw = function(canvas)
@@ -107,7 +107,7 @@ view:show()`)
 // has: at once for one already rendered, and that it failed for a document
 // closed meanwhile.
 func TestBackgroundDocumentPreparesAPageBeforeItIsDrawn(t *testing.T) {
-	app, _ := openBackgroundTestDocument(t)
+	app := openBackgroundTestDocument(t)
 	d := app.windowGroup().backgroundDocuments().open[1]
 	evalLua(t, app, `doc:prepare_page(2, 100, function(r) prepared = r end)`)
 	if len(d.pages.kept) != 0 {

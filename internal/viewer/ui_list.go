@@ -1263,23 +1263,6 @@ func uiRowsFromConfig(rows []config.UIListRow) []uiRow {
 	return result
 }
 
-func uiRowsFromStrings(rows []string) []uiRow {
-	result := make([]uiRow, len(rows))
-	for i, text := range rows {
-		result[i] = uiRow{index: i, text: text, value: text}
-	}
-	return result
-}
-
-// showCoreList shows a menu of strings, onSelect given the one chosen.
-func (a *App) showCoreList(id, title string, rows []string, onSelect func(string)) {
-	a.showRowList(id, title, uiRowsFromStrings(rows), 70, 70, func(view *uiView) {
-		if onSelect != nil {
-			view.onSelect = func(_ *App, row uiRow) { onSelect(row.value) }
-		}
-	})
-}
-
 // showRowList replaces any open menu with a searchable menu of rows,
 // at most widthPercent and heightPercent of the window. setup, which sets onSelect
 // and may set the selection and hooks, runs before the view is shown.

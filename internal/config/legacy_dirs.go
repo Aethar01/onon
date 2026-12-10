@@ -7,7 +7,3 @@ import "onon/internal/paths"
 func MigrateLegacyDirs() {
 	paths.MigrateLegacyDirs()
 }
-
-func migrateLegacyDir(old, dst string) (string, error) {
-	return paths.MigrateLegacyDir(old, dst)
-}

@@ -176,19 +176,17 @@ onon.theme.motion.selection = { change = { easing = function(t) return t * t end
 
 func TestReducedMotion(t *testing.T) {
 	m := defaultMotion
-	moves, scale := m.Active(false)
-	if !moves[MotionSelection][MomentChange].Glide || scale != 1 {
+	if !m.Animation(MotionSelection, MomentChange, false).Glide || m.Scale != 1 {
 		t.Fatal("full motion should glide")
 	}
 	// By default reduced motion keeps only the fades.
-	moves, _ = m.Active(true)
-	if sel := moves[MotionSelection][MomentChange]; sel.Glide || len(sel.Tracks) != 0 {
+	if sel := m.Animation(MotionSelection, MomentChange, true); sel.Glide || len(sel.Tracks) != 0 {
 		t.Errorf("reduced selection = %+v", sel)
 	}
-	if panel := moves[MotionPanel][MomentEnter]; len(panel.Tracks) != 1 || panel.Tracks[0].Prop != "opacity" {
+	if panel := m.Animation(MotionPanel, MomentEnter, true); len(panel.Tracks) != 1 || panel.Tracks[0].Prop != "opacity" {
 		t.Errorf("reduced panel = %+v", panel)
 	}
-	if moves[MotionEdges][MomentEnter].Duration != 0 {
+	if m.Animation(MotionEdges, MomentEnter, true).Duration != 0 {
 		t.Error("reduced edges should not move the page")
 	}
 
@@ -206,19 +204,18 @@ assert(onon.theme.motion.reduced.selection == "fade 60ms ease", onon.theme.motio
 assert(onon.theme.motion.reduced.cursor == nil)
 `)
 	motion := rt.Config().Theme.Motion
-	moves, scale = motion.Active(true)
-	if enter := moves[MotionPanel][MomentEnter]; enter.Duration != 60 || len(enter.Tracks) != 1 {
+	if enter := motion.Animation(MotionPanel, MomentEnter, true); enter.Duration != 60 || len(enter.Tracks) != 1 {
 		t.Errorf("reduced panel enter = %+v", enter)
 	}
 	// What reduced does not set comes from the faded motion.
-	if exit := moves[MotionPanel][MomentExit]; exit.Duration != 140 || len(exit.Tracks) != 1 || exit.Tracks[0].Prop != "opacity" {
+	if exit := motion.Animation(MotionPanel, MomentExit, true); exit.Duration != 140 || len(exit.Tracks) != 1 || exit.Tracks[0].Prop != "opacity" {
 		t.Errorf("reduced panel exit = %+v", exit)
 	}
-	if sel := moves[MotionSelection][MomentChange]; sel.Glide || len(sel.Tracks) != 1 || scale != 0.5 {
-		t.Errorf("reduced selection = %+v at %v", sel, scale)
+	if sel := motion.Animation(MotionSelection, MomentChange, true); sel.Glide || len(sel.Tracks) != 1 || !motion.Reduced.Scale.Set || motion.Reduced.Scale.V != 0.5 {
+		t.Errorf("reduced selection = %+v at %+v", sel, motion.Reduced.Scale)
 	}
 	motion.ForceReduced = true
-	if moves, _ := motion.Active(false); moves[MotionPanel][MomentEnter].Duration != 60 {
+	if motion.Animation(MotionPanel, MomentEnter, false).Duration != 60 {
 		t.Error("force_reduced should reduce motion")
 	}
 
@@ -226,16 +223,19 @@ assert(onon.theme.motion.reduced.cursor == nil)
 onon.theme.motion.reduced = { base = "none", message = "fade 100ms" }
 `)
 	motion = rt.Config().Theme.Motion
-	moves, _ = motion.Active(true)
-	if moves[MotionPanel][MomentEnter].Moves() || !moves[MotionMessage][MomentEnter].Moves() {
-		t.Errorf("base none: panel %+v message %+v", moves[MotionPanel][MomentEnter], moves[MotionMessage][MomentEnter])
+	if motion.Animation(MotionPanel, MomentEnter, true).Moves() || !motion.Animation(MotionMessage, MomentEnter, true).Moves() {
+		t.Errorf("base none: panel %+v message %+v", motion.Animation(MotionPanel, MomentEnter, true), motion.Animation(MotionMessage, MomentEnter, true))
 	}
 	if err := rt.SetOption("theme.motion.reduced", "full"); err != nil {
 		t.Fatal(err)
 	}
 	motion = rt.Config().Theme.Motion
-	if moves, _ := motion.Active(true); !reflect.DeepEqual(moves, func() Moves { m, _ := motion.Active(false); return m }()) {
-		t.Error("reduced = full should leave motion as it is, and drop what was set over it")
+	for target := range MotionTargetCount {
+		for moment := range MomentCount {
+			if got, want := motion.Animation(target, moment, true), motion.Animation(target, moment, false); !reflect.DeepEqual(got, want) {
+				t.Errorf("reduced = full differed for target=%d moment=%d: got %+v want %+v", target, moment, got, want)
+			}
+		}
 	}
 }
 

@@ -169,13 +169,9 @@ type layerScale struct {
 // shown whole as it settles.
 const layerMargin = 128
 
-// beginScale draws what follows into a texture over rect and a margin
-// round it, which endScale draws scaled by s about rect's centre.
-func (a *App) beginScale(t *layerToken, s float64, rect sdl.FRect) {
-	a.beginScaleXY(t, s, s, rect)
-}
-
-// beginScaleXY is beginScale scaling by kx across and ky down.
+// beginScaleXY draws what follows into a texture over rect and a margin
+// round it, which endScale draws scaled by kx across and ky down about
+// rect's centre.
 func (a *App) beginScaleXY(t *layerToken, kx, ky float64, rect sdl.FRect) {
 	m := &a.motion
 	if a.renderer == nil {

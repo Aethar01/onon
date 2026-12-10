@@ -12,9 +12,6 @@ type Length struct {
 	Frac, Px float64
 }
 
-// Of is the length in a box size long.
-func (l Length) Of(size float64) float64 { return l.Frac*size + l.Px }
-
 func (l Length) plus(m Length) Length { return Length{l.Frac + m.Frac, l.Px + m.Px} }
 
 // PathPoint is a point of a shape's path.
@@ -253,37 +250,4 @@ func ellipsePath(cx, cy, rx, ry float64) []PathOp {
 		{Op: 'C', Pts: [3]PathPoint{pxPoint(cx+kx, cy-ry), pxPoint(cx+rx, cy-ky), pxPoint(cx+rx, cy)}},
 		{Op: 'Z'},
 	}
-}
-
-// FormatPath writes ops as path data that ParsePath reads back.
-func FormatPath(ops []PathOp) string {
-	var b strings.Builder
-	length := func(l Length) {
-		switch {
-		case l.Frac == 0:
-			b.WriteString(strconv.FormatFloat(l.Px, 'f', -1, 64))
-		default:
-			b.WriteString(strconv.FormatFloat(l.Frac*100, 'f', -1, 64) + "%")
-			if l.Px > 0 {
-				b.WriteByte('+')
-			}
-			if l.Px != 0 {
-				b.WriteString(strconv.FormatFloat(l.Px, 'f', -1, 64))
-			}
-		}
-	}
-	points := map[byte]int{'M': 1, 'L': 1, 'Q': 2, 'C': 3}
-	for i, op := range ops {
-		if i > 0 {
-			b.WriteByte(' ')
-		}
-		b.WriteByte(op.Op)
-		for _, p := range op.Pts[:points[op.Op]] {
-			b.WriteByte(' ')
-			length(p.X)
-			b.WriteByte(',')
-			length(p.Y)
-		}
-	}
-	return b.String()
 }

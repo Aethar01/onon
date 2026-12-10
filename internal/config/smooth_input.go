@@ -32,10 +32,6 @@ func (s SmoothInputSources) Has(source SmoothInputSources) bool {
 	return s&source != 0
 }
 
-func FormatSmoothInputSources(sources SmoothInputSources) string {
-	return formatInputSources(sources, SmoothInputAll)
-}
-
 // formatInputSources writes sources as the table an option takes, with a
 // field for each source in allowed.
 func formatInputSources(sources, allowed SmoothInputSources) string {

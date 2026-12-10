@@ -275,7 +275,6 @@ view:show()`)
 	// Space on a focused button clicks it, and types nothing anywhere.
 	view.focus = "go"
 	app.viewKey(view, keyDown(sdl.KeycodeSpace, 0))
-	app.handleSDLTextInput(&sdl.TextInputEvent{})
 	if app.typeUIText(" ") || view.promptInput.Value != "rq" || app.message != "clicked go" {
 		t.Fatalf("Space on a button: prompt %q, message %q", view.promptInput.Value, app.message)
 	}

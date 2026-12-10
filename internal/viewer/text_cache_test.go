@@ -24,11 +24,11 @@ func TestTextTextureCacheEvictsLeastRecentlyUsed(t *testing.T) {
 	if got, ok := c.get(key(0)); !ok || got.width != 0 {
 		t.Fatal("recently used entry was evicted")
 	}
-	if c.len() != maxTextTextureCacheEntries {
-		t.Fatalf("len=%d", c.len())
+	if c.lru.Len() != maxTextTextureCacheEntries {
+		t.Fatalf("len=%d", c.lru.Len())
 	}
 	c.clear()
-	if _, ok := c.get(key(0)); ok || c.len() != 0 {
+	if _, ok := c.get(key(0)); ok || c.lru.Len() != 0 {
 		t.Fatal("clear left entries")
 	}
 }

@@ -226,20 +226,6 @@ func (w *renderWorker) requestWanted(req renderRequest, gen int) bool {
 	return !ok || wanted[req.key]
 }
 
-func (w *renderWorker) requestPriority(req renderRequest) int {
-	visible, ok := w.visible.Load().(map[tileKey]bool)
-	if !ok {
-		return req.priority
-	}
-	if visible[req.key] {
-		return 0
-	}
-	if req.priority <= 0 {
-		return renderPrefetchPriority
-	}
-	return req.priority
-}
-
 func (w *renderWorker) run(slot *renderSlot) {
 	defer slot.renderer.Close()
 	for {
