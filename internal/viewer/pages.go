@@ -91,12 +91,14 @@ func (a *App) drawPage(renderer *sdl.Renderer, page int, x, y, width, height flo
 		_ = a.drawPageBackground(renderer, x, y, page)
 	}
 	viewportW, viewportH := a.viewportSize()
-	tiles := a.cache.pageTiles(page, a.tileVersion(page))
-	if a.overview != nil && len(tiles) > 0 {
-		tiles = tiles[:1] // the overview shows thumbnails only, which sort first
-		if !tiles[0].key.thumb {
-			tiles = nil
+	version := a.tileVersion(page)
+	var tiles []*renderedTile
+	if a.overview != nil {
+		if thumb, ok := a.cache.get(thumbnailKey(page)); ok {
+			tiles = []*renderedTile{thumb}
 		}
+	} else {
+		tiles = a.visiblePageTiles(page, version, x, y, viewportW, viewportH)
 	}
 	for _, tile := range tiles {
 		a.drawTile(renderer, tile, x, y, viewportW, viewportH)
@@ -106,6 +108,35 @@ func (a *App) drawPage(renderer *sdl.Renderer, page int, x, y, width, height flo
 		a.loaderVisible = true
 	}
 	a.drawSearchHighlightsForPage(renderer, page, x, y)
+}
+
+// visiblePageTiles returns the tiles to draw for page. When the target scale's
+// current-version tiles cover the entire visible portion of the page, only
+// those tiles are returned — skipping thumbnail and lower-resolution overdraw.
+func (a *App) visiblePageTiles(page int, version tileVersion, x, y float64, viewportW, viewportH int) []*renderedTile {
+	if page >= 0 && page < len(a.pageMetrics) {
+		scale := a.renderScaleFor(a.scale)
+		pageRect := mupdf.DeviceRect(a.pageMetrics[page].bounds, scale)
+		viewport := sdl.FRect{W: float32(viewportW), H: float32(viewportH)}
+		onScreen := a.pageDeviceArea(page, x, y, viewport, scale)
+		needed := tilesCovering(pageRect, onScreen)
+		if len(needed) > 0 {
+			allPresent := true
+			covered := make([]*renderedTile, 0, len(needed))
+			for _, pt := range needed {
+				tile, ok := a.cache.get(tileKey{page: page, scale: scale, x: pt.X, y: pt.Y, version: version})
+				if !ok {
+					allPresent = false
+					break
+				}
+				covered = append(covered, tile)
+			}
+			if allPresent {
+				return covered
+			}
+		}
+	}
+	return a.cache.pageTiles(page, version)
 }
 
 // finishPageBox draws what goes over a page: the canvas over the corners
@@ -266,18 +297,45 @@ func (a *App) prefetchVisiblePages() {
 	if len(a.rows) == 0 {
 		return
 	}
-	if a.overview != nil {
-		a.prefetchOverviewThumbnails()
+	viewportW, viewportH := a.viewportSize()
+	scale := a.renderScaleFor(a.scale)
+	key := prefetchKey{
+		generation:       a.generation,
+		renderGeneration: a.renderGeneration,
+		tileStyle:        a.tileStyle,
+		pageRevSeq:       a.pageRevSeq,
+		renderMode:       a.renderMode,
+		page:             a.page,
+		scale:            a.scale,
+		renderScale:      scale,
+		scrollX:          a.scrollX,
+		scrollY:          a.scrollY,
+		viewportW:        viewportW,
+		viewportH:        viewportH,
+		overview:         a.overview != nil,
+		rowsLen:          len(a.rows),
+		pendingCount:     len(a.renderPending),
+		canvasThumbs:     len(a.canvas.thumbs),
+		canvasTiles:      len(a.canvas.tiles),
+		canvasAsked:      len(a.canvas.asked),
+		hasWorker:        a.renderWorker != nil,
+	}
+	if a.prefetchValid && a.lastPrefetch == key {
 		return
 	}
-	viewportW, viewportH := a.viewportSize()
+	if a.overview != nil {
+		a.prefetchOverviewThumbnails()
+		key.pendingCount = len(a.renderPending)
+		key.canvasAsked = len(a.canvas.asked)
+		a.lastPrefetch, a.prefetchValid = key, true
+		return
+	}
 	viewport := sdl.FRect{W: float32(viewportW), H: float32(viewportH)}
 	margin := 0.0
 	if a.renderMode != renderSingle {
 		margin = math.Max(a.renderMargin()*2, float64(viewportH))
 	}
 	area := sdl.FRect{Y: float32(-margin), W: viewport.W, H: viewport.H + float32(2*margin)}
-	scale := a.renderScaleFor(a.scale)
 
 	var visible, prefetch []tileCandidate
 	a.forEachDisplayedPage(margin, func(page int, x, y float64) {
@@ -328,6 +386,9 @@ func (a *App) prefetchVisiblePages() {
 	a.requestCanvasRenders()
 	if a.hasPendingVisibleRender() {
 		a.preemptNonVisibleRender(onScreen)
+		key.pendingCount = len(a.renderPending)
+		key.canvasAsked = len(a.canvas.asked)
+		a.lastPrefetch, a.prefetchValid = key, true
 		return
 	}
 	slices.SortStableFunc(prefetch, func(x, y tileCandidate) int { return x.distance - y.distance })
@@ -340,6 +401,9 @@ func (a *App) prefetchVisiblePages() {
 			remaining--
 		}
 	}
+	key.pendingCount = len(a.renderPending)
+	key.canvasAsked = len(a.canvas.asked)
+	a.lastPrefetch, a.prefetchValid = key, true
 }
 
 // forEachDisplayedPage visits the pages shown in the viewport extended

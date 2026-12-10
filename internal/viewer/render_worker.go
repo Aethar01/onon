@@ -49,6 +49,9 @@ type renderWorker struct {
 
 	mu    sync.Mutex
 	queue []renderRequest
+
+	imageMu     sync.Mutex
+	imageBounds map[int][]mupdf.Rect
 }
 
 type renderSlot struct {
@@ -290,9 +293,21 @@ func (w *renderWorker) keptImageRects(req renderRequest, rendered *mupdf.Rendere
 	if !req.keepImages || w.doc == nil {
 		return nil
 	}
-	images, err := w.doc.ImageBounds(req.key.page)
-	if err != nil {
-		return nil
+	w.imageMu.Lock()
+	images, cached := w.imageBounds[req.key.page]
+	w.imageMu.Unlock()
+	if !cached {
+		var err error
+		images, err = w.doc.ImageBounds(req.key.page)
+		if err != nil {
+			return nil
+		}
+		w.imageMu.Lock()
+		if w.imageBounds == nil {
+			w.imageBounds = map[int][]mupdf.Rect{}
+		}
+		w.imageBounds[req.key.page] = images
+		w.imageMu.Unlock()
 	}
 	origin := image.Pt(rendered.X, rendered.Y)
 	rects := make([]image.Rectangle, len(images))
@@ -304,13 +319,30 @@ func (w *renderWorker) keptImageRects(req renderRequest, rendered *mupdf.Rendere
 
 func (w *renderWorker) popNextRequest(queue []renderRequest) (renderRequest, []renderRequest, bool) {
 	gen := int(w.generation.Load())
+	wanted, hasWanted := w.wanted.Load().(map[tileKey]bool)
+	visible, hasVisible := w.visible.Load().(map[tileKey]bool)
+	priority := func(req renderRequest) int {
+		if !hasVisible {
+			return req.priority
+		}
+		if visible[req.key] {
+			return 0
+		}
+		if req.priority <= 0 {
+			return renderPrefetchPriority
+		}
+		return req.priority
+	}
 	best := -1
+	bestPrio := 0
 	for i, req := range queue {
-		if !w.requestWanted(req, gen) {
+		if req.generation != gen || (hasWanted && !wanted[req.key]) {
 			continue
 		}
-		if best < 0 || w.requestPriority(req) < w.requestPriority(queue[best]) {
+		p := priority(req)
+		if best < 0 || p < bestPrio {
 			best = i
+			bestPrio = p
 		}
 	}
 	if best < 0 {

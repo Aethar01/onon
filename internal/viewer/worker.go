@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const workerCloseTimeout = 100 * time.Millisecond
+const workerCloseTimeout = 2 * time.Second
 
 type workerLifecycle struct {
 	closing   chan struct{}

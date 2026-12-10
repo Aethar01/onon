@@ -29,13 +29,15 @@ type searchHitRef struct {
 }
 
 type searchState struct {
-	query      string
-	matches    map[int][]mupdf.SearchHit
-	order      []searchHitRef
-	current    int
-	running    bool
-	generation int
-	mode       searchMode
+	query        string
+	matches      map[int][]mupdf.SearchHit
+	order        []searchHitRef
+	current      int
+	running      bool
+	generation   int
+	mode         searchMode
+	matchLoader  *matchContextLoader
+	contextCache matchContextCache
 }
 
 // searchPattern is a search query with its vim-style modifiers resolved.
@@ -282,20 +284,26 @@ func searchDocumentPage(doc *mupdf.Document, page int, text string, re *regexp.R
 	if re == nil {
 		return doc.SearchPage(page, text)
 	}
-	layer, err := doc.TextLayer(page)
-	if err != nil {
-		return nil, err
+	return doc.MatchText(page, func(pageText string) [][2]int {
+		return matchTextRanges(pageText, re)
+	})
+}
+
+func matchTextRanges(text string, re *regexp.Regexp) [][2]int {
+	var ranges [][2]int
+	for _, loc := range re.FindAllStringSubmatchIndex(text, -1) {
+		if loc[0] == loc[1] || !wordBoundsHold(re, text, loc) {
+			continue
+		}
+		ranges = append(ranges, [2]int{loc[0], loc[1]})
 	}
-	return matchTextLayer(layer, re), nil
+	return ranges
 }
 
 func matchTextLayer(layer *mupdf.TextLayer, re *regexp.Regexp) []mupdf.SearchHit {
 	var hits []mupdf.SearchHit
-	for _, loc := range re.FindAllStringSubmatchIndex(layer.Text, -1) {
-		if loc[0] == loc[1] || !wordBoundsHold(re, layer.Text, loc) {
-			continue
-		}
-		if quads := layer.Quads(loc[0], loc[1]); len(quads) > 0 {
+	for _, rg := range matchTextRanges(layer.Text, re) {
+		if quads := layer.Quads(rg[0], rg[1]); len(quads) > 0 {
 			hits = append(hits, mupdf.SearchHit{Quads: quads})
 		}
 	}
@@ -349,6 +357,7 @@ func searchPageOrder(start, count int) []int {
 }
 
 func (a *App) initSearch() {
+	a.stopMatchContextLoader()
 	a.logf("init search state")
 	a.search = searchState{matches: map[int][]mupdf.SearchHit{}, current: -1, mode: searchModeForward}
 }
@@ -403,6 +412,7 @@ func (a *App) pollSearchUpdates() {
 }
 
 func (a *App) startSearch(query string, mode searchMode) {
+	a.stopMatchContextLoader()
 	query = strings.TrimSpace(query)
 	pattern := parseSearchQuery(query, a.page)
 	a.search.generation++
@@ -440,6 +450,7 @@ func (a *App) startSearch(query string, mode searchMode) {
 }
 
 func (a *App) clearSearch() {
+	a.stopMatchContextLoader()
 	a.search.generation++
 	a.search.query = ""
 	a.search.matches = map[int][]mupdf.SearchHit{}
@@ -541,10 +552,20 @@ func (a *App) drawSearchHighlightsForPage(renderer *sdl.Renderer, page int, x, y
 }
 
 func (a *App) drawHighlightQuads(renderer *sdl.Renderer, quads []mupdf.Quad, page int, x, y float64, bg color.RGBA) {
+	if len(quads) == 0 {
+		return
+	}
+	mode := sdl.BlendMode(sdl.BlendModeMod)
+	if !isLight(a.pageBackgroundColor()) {
+		mode = sdl.BlendModeAdd
+		bg.A = 0xa0
+	}
+	sdl.SetRenderDrawBlendMode(renderer, mode)
 	for _, quad := range quads {
 		minX, minY, maxX, maxY := a.quadScreenBounds(quad, page, x, y)
-		a.drawTextHighlight(renderer, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(maxX - minX), H: float32(maxY - minY)}, bg)
+		fillRect(renderer, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(maxX - minX), H: float32(maxY - minY)}, bg)
 	}
+	sdl.SetRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
 }
 
 func (a *App) searchStatusMessage() string {

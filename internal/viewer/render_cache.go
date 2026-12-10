@@ -49,6 +49,11 @@ type renderedTile struct {
 	lru     *list.Element
 	// version is, for a thumbnail, the content of its last whole-page render.
 	version tileVersion
+	// isTarget and complete track thumbnails: whole-page renders are kept as
+	// static textures (complete=true, isTarget=false) until upgraded, avoiding
+	// double-allocation and redundant tile blits.
+	isTarget bool
+	complete bool
 }
 
 func (t *renderedTile) bytes() int64 {
@@ -142,6 +147,16 @@ func (c *tileCache) keepProtected() {
 func (c *tileCache) dropStale(page int, version tileVersion) {
 	for key := range c.byPage[page] {
 		if !key.thumb && key.version != version {
+			c.remove(key)
+		}
+	}
+}
+
+// dropSupersededScales removes a page's non-thumbnail tiles whose scale differs
+// from keepScale once keepScale's tiles have finished rendering.
+func (c *tileCache) dropSupersededScales(page int, version tileVersion, keepScale float64) {
+	for key := range c.byPage[page] {
+		if !key.thumb && key.version == version && key.scale != keepScale {
 			c.remove(key)
 		}
 	}
@@ -256,7 +271,10 @@ func (a *App) updateThumbnail(tile *renderedTile) {
 	want := math.Min(thumbnailLongSide/longSide, tile.scale)
 	thumb, ok := a.cache.get(thumbnailKey(page))
 	current := ok && thumb.rect == mupdf.DeviceRect(bounds, thumb.scale)
-	if !current || thumb.scale < want {
+	if current && thumb.complete && thumb.version == tile.key.version && thumb.scale >= want {
+		return
+	}
+	if !current || thumb.scale < want || !thumb.isTarget {
 		next := a.newThumbnail(page, mupdf.DeviceRect(bounds, want), want)
 		if next == nil {
 			return
@@ -271,15 +289,18 @@ func (a *App) updateThumbnail(tile *renderedTile) {
 	a.drawIntoThumbnail(thumb, tile)
 }
 
-// replaceThumbnail makes a whole-page render the page's thumbnail.
+// replaceThumbnail makes a whole-page render the page's thumbnail without
+// allocating a second render-target texture.
 func (a *App) replaceThumbnail(render *renderedTile, version tileVersion) {
-	defer destroyTexture(render.texture)
-	thumb := a.newThumbnail(render.key.page, render.rect, render.scale)
-	if thumb == nil {
-		return
+	thumb := &renderedTile{
+		key:      thumbnailKey(render.key.page),
+		texture:  render.texture,
+		rect:     render.rect,
+		scale:    render.scale,
+		version:  version,
+		isTarget: false,
+		complete: true,
 	}
-	a.drawIntoThumbnail(thumb, render)
-	thumb.version = version
 	a.cache.add(thumb)
 	a.cache.evict()
 }
@@ -297,7 +318,7 @@ func (a *App) newThumbnail(page int, rect image.Rectangle, scale float64) *rende
 		destroyTexture(tex)
 		return nil
 	}
-	return &renderedTile{key: thumbnailKey(page), texture: tex, rect: rect, scale: scale}
+	return &renderedTile{key: thumbnailKey(page), texture: tex, rect: rect, scale: scale, isTarget: true}
 }
 
 func (a *App) drawIntoThumbnail(thumb, src *renderedTile) {

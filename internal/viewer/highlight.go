@@ -111,4 +111,5 @@ func (a *App) bumpPageRevision(page int) {
 		a.pageRevisions = map[int]int{}
 	}
 	a.pageRevisions[page]++
+	a.pageRevSeq++
 }

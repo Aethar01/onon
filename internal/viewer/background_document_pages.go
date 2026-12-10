@@ -110,6 +110,9 @@ func (a *App) dropBackgroundPages() {
 }
 
 // renderPages renders the pages asked for until d closes, on d's goroutine.
+// When multiple requests for the same (window, page) are queued (e.g. during
+// a panel resize), stale intermediate scales are skipped so only the latest
+// requested scale is rendered.
 func (d *backgroundDocument) renderPages(doc *mupdf.Document, notify func(backgroundPageResult) bool) {
 	var renderer *mupdf.Renderer
 	defer func() {
@@ -117,13 +120,40 @@ func (d *backgroundDocument) renderPages(doc *mupdf.Document, notify func(backgr
 			renderer.Close()
 		}
 	}()
-	for {
-		var req backgroundPageRequest
-		select {
-		case <-d.done:
-			return
-		case req = <-d.pages.requests:
+	var queue []backgroundPageRequest
+	enqueue := func(req backgroundPageRequest) {
+		for i := range queue {
+			if queue[i].window == req.window && queue[i].page == req.page {
+				queue[i] = req
+				return
+			}
 		}
+		queue = append(queue, req)
+	}
+	for {
+		if len(queue) == 0 {
+			select {
+			case <-d.done:
+				return
+			case req := <-d.pages.requests:
+				enqueue(req)
+			}
+		}
+		// Drain any additional queued requests to coalesce stale scales.
+	drain:
+		for {
+			select {
+			case <-d.done:
+				return
+			case req := <-d.pages.requests:
+				enqueue(req)
+			default:
+				break drain
+			}
+		}
+		req := queue[0]
+		copy(queue, queue[1:])
+		queue = queue[:len(queue)-1]
 		result := backgroundPageResult{document: d, request: req}
 		info, err := doc.PageInfo(req.page)
 		result.bounds, result.err = info.Bounds, err

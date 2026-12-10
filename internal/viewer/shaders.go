@@ -222,6 +222,42 @@ func (a *App) stepShaderAnimation() {
 	}
 }
 
+// expectsBackdropShader reports whether a compiled shader that samples its
+// backdrop is attached to an element likely to be drawn this frame, so the
+// frame starts in a target texture immediately instead of double-rendering.
+func (a *App) expectsBackdropShader() bool {
+	s := &a.shaders
+	if len(s.programs) == 0 {
+		return false
+	}
+	check := func(e config.Element) bool {
+		path := a.style(e).Shader.V
+		if path == "" {
+			return false
+		}
+		p := s.programs[path]
+		return p != nil && p.usage.Backdrop
+	}
+	if check(config.ElementPage) || check(config.ElementStatus) || check(config.ElementStatusLeft) || check(config.ElementStatusRight) ||
+		check(config.ElementTabBar) || check(config.ElementTab) || check(config.ElementTabSelected) || check(config.ElementTitleBar) {
+		return true
+	}
+	if a.mode != modeNormal && (check(config.ElementPrompt) || check(config.ElementPromptBox)) {
+		return true
+	}
+	if a.activeUIView() != nil || len(a.views.panels) > 0 || len(a.motion.closing) > 0 {
+		for _, e := range [...]config.Element{
+			config.ElementPanel, config.ElementCompletion, config.ElementHeader,
+			config.ElementRow, config.ElementRowSelected, config.ElementButton,
+		} {
+			if check(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // beginShaderFrame starts the theme's shaders compiling, and draws the
 // frame into a texture if a shader in view samples what is behind it.
 func (a *App) beginShaderFrame() {
@@ -250,6 +286,9 @@ func (a *App) beginShaderFrame() {
 	s.active = true
 	now := time.Now()
 	s.time = s.shaderTime(now, a.shaderFPS() == 0)
+	if !s.needed && a.expectsBackdropShader() {
+		s.needed = true
+	}
 	if !s.needed {
 		if s.frame != nil && now.Sub(s.lastNeeded) > frameKeep {
 			sdl.DestroyTexture(s.frame)
@@ -291,7 +330,7 @@ func (a *App) endShaderFrame() {
 		sdl.RenderTexture(a.renderer, s.frame, nil, nil)
 	}
 	for size, b := range s.backdrops {
-		if b.used != s.count {
+		if s.count-b.used > 60 {
 			sdl.DestroyTexture(b.texture)
 			delete(s.backdrops, size)
 		}
@@ -553,18 +592,24 @@ func (s *shaderService) backdrop(renderer *sdl.Renderer, w, h int32) *sdl.Textur
 // the renderer runs them starts compiling those not compiled, so they are
 // ready by the time they are first drawn.
 func (a *App) requestThemeShaders() bool {
-	var paths []string
+	found := false
+	available := false
+	checkedAvailable := false
 	for e := range config.ElementCount {
 		if path := a.style(e).Shader.V; path != "" {
-			paths = append(paths, path)
+			if !found {
+				found = true
+			}
+			if !checkedAvailable {
+				available = a.shadersAvailable()
+				checkedAvailable = true
+			}
+			if available {
+				a.requestShader(path)
+			}
 		}
 	}
-	if len(paths) > 0 && a.shadersAvailable() {
-		for _, path := range paths {
-			a.requestShader(path)
-		}
-	}
-	return len(paths) > 0
+	return found
 }
 
 // shaderProgram is the shader in the file path, or nil while it compiles

@@ -11,6 +11,28 @@ import (
 	"onon/internal/remote"
 )
 
+type prefetchKey struct {
+	generation       int
+	renderGeneration int
+	tileStyle        int
+	pageRevSeq       int
+	renderMode       renderMode
+	page             int
+	scale            float64
+	renderScale      float64
+	scrollX          float64
+	scrollY          float64
+	viewportW        int
+	viewportH        int
+	overview         bool
+	rowsLen          int
+	pendingCount     int
+	canvasThumbs     int
+	canvasTiles      int
+	canvasAsked      int
+	hasWorker        bool
+}
+
 type renderService struct {
 	cache              tileCache
 	renderPending      map[tileKey]renderRequest
@@ -20,8 +42,11 @@ type renderService struct {
 	minRenderBaseScale float64
 	renderGeneration   int
 	pageRevisions      map[int]int // edits per page, so edited pages re-render
-	tileStyle          int         // changes of settings rendered into tiles, so tiles re-render
-	loaderVisible      bool        // a loading indicator was drawn this frame
+	pageRevSeq         int
+	tileStyle          int  // changes of settings rendered into tiles, so tiles re-render
+	loaderVisible      bool // a loading indicator was drawn this frame
+	lastPrefetch       prefetchKey
+	prefetchValid      bool
 }
 
 func (a *App) initRenderWorker() {
@@ -38,10 +63,10 @@ func (a *App) pollRenderUpdates() {
 	for {
 		select {
 		case update := <-a.renderWorker.updates:
-			if update.rendered != nil {
-				defer update.rendered.Close()
-			}
 			a.acceptRenderUpdate(update)
+			if update.rendered != nil {
+				update.rendered.Close()
+			}
 		default:
 			return
 		}
@@ -86,6 +111,7 @@ func (a *App) acceptRenderUpdate(update renderUpdate) {
 	a.updateThumbnail(tile)
 	if !a.pagePending(req.key.page) {
 		a.cache.dropStale(req.key.page, req.key.version)
+		a.cache.dropSupersededScales(req.key.page, req.key.version, req.key.scale)
 	}
 	a.cache.evict()
 	a.startPendingMetricLoader()
@@ -213,7 +239,7 @@ const (
 	// renderDowngradeHeadroom is how far tiles may be scaled down before they
 	// are re-rendered; linear filtering has no mipmaps, so shrinking much
 	// past this aliases thin strokes such as text diagonals.
-	renderDowngradeHeadroom = 1.05
+	renderDowngradeHeadroom = 1.12
 	renderScaleSettleDelay  = 75 * time.Millisecond
 )
 

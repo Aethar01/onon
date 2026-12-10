@@ -101,7 +101,12 @@ func (a *App) OpenBackgroundDocument(path string) (int, <-chan struct{}, error) 
 	}
 	s.touch(d)
 	s.open[d.id] = d
-	go d.run(a.openOptions(""), s.results, g.waker)
+	const maxBackgroundStoreBytes = 32 << 20
+	opts := a.openOptions("")
+	if opts.StoreBytes == 0 || opts.StoreBytes > maxBackgroundStoreBytes {
+		opts.StoreBytes = maxBackgroundStoreBytes
+	}
+	go d.run(opts, s.results, g.waker)
 	return d.id, d.opened, nil
 }
 
