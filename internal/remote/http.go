@@ -123,6 +123,7 @@ func fetchHTTP(ctx context.Context, uri, address string, entry cacheEntry, progr
 		if err != nil {
 			return Info{}, fmt.Errorf("fetch %s: %w", Display(uri), err)
 		}
+		defer gz.Close()
 		body, total = gz, -1
 	}
 	return entry.store(info, httpName(uri, resp), func(w io.Writer) error {

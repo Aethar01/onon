@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"onon/internal/paths"
 )
 
 // Program is a theme's shader compiled for a GPU: its code in the form
@@ -44,13 +46,7 @@ const cacheMaxAge = 30 * 24 * time.Hour
 
 // CacheDir is where compiled programs are kept, so a shader compiles once
 // rather than on every start. Tests point it elsewhere; "" keeps none.
-var CacheDir = func() string {
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, "onon", "shaders")
-}
+var CacheDir = paths.ShaderCacheDir
 
 // compiling lets one shader compile at a time, however many windows ask.
 var compiling sync.Mutex

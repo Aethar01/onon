@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"onon/internal/paths"
 )
 
 // Info describes a fetched copy of a remote document.
@@ -44,13 +46,7 @@ func (i Info) SameVersion(other Info) bool {
 const cacheMaxAge = 30 * 24 * time.Hour
 
 // CacheDir is where fetched copies are kept. Tests point it elsewhere.
-var CacheDir = func() (string, error) {
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "onon", "remote"), nil
-}
+var CacheDir = paths.RemoteCacheDir
 
 // cacheEntry is one document's directory in the cache. The copy sits in a
 // subdirectory per version, so fetching a new version never writes over a

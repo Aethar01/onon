@@ -28,6 +28,14 @@ var sshSchemes = map[string]bool{"sftp": true, "ssh": true, "scp": true}
 // fetched over. webdav and webdavs become dav and davs.
 var davSchemes = map[string]string{"dav": "http", "davs": "https", "webdav": "http", "webdavs": "https"}
 
+// IsBuiltinScheme reports whether scheme is handled natively by onon
+// (local file://, HTTP(S), SSH/SFTP/SCP, or WebDAV) and therefore cannot be
+// overridden by a Lua scheme handler.
+func IsBuiltinScheme(scheme string) bool {
+	scheme = strings.ToLower(scheme)
+	return scheme == "file" || scheme == "http" || scheme == "https" || sshSchemes[scheme] || davSchemes[scheme] != ""
+}
+
 // IsURI reports whether s names a remote document by URI.
 func IsURI(s string) bool {
 	scheme, _, ok := strings.Cut(s, "://")
