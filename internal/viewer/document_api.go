@@ -1,8 +1,11 @@
 package viewer
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 
 	"onon/internal/config"
 	"onon/internal/mupdf"
@@ -138,6 +141,124 @@ func (a *App) Selection() (config.DocumentSelection, error) {
 		selection.Pages = append(selection.Pages, config.DocumentSelectionPage{Page: part.page + 1, Quads: quads})
 	}
 	return selection, nil
+}
+
+// annotationTypeNames are what plugins call the kinds of annotation onon adds.
+var annotationTypeNames = map[mupdf.AnnotationKind]string{
+	mupdf.AnnotationHighlight: "highlight", mupdf.AnnotationUnderline: "underline", mupdf.AnnotationStrikeOut: "strikeout", mupdf.AnnotationNote: "note",
+}
+
+// documentAnnotations is annotations as plugins are given them, in reading
+// order, with the text each marks.
+func documentAnnotations(all []annotationTarget, texts map[[2]int]string) []config.DocumentAnnotation {
+	sortAnnotations(all)
+	result := make([]config.DocumentAnnotation, len(all))
+	for i, t := range all {
+		r := config.DocumentAnnotation{
+			ID: t.ID, Page: t.page + 1, Type: cmp.Or(annotationTypeNames[t.Kind], strings.ToLower(t.Type)),
+			Text: texts[[2]int{t.page, t.ID}], Note: t.Note, Author: t.Author, Bounds: documentRect(t.Bounds),
+		}
+		for _, quad := range t.Quads {
+			r.Quads = append(r.Quads, quadRect(quad))
+		}
+		if t.HasColor {
+			r.Color = fmt.Sprintf("#%02x%02x%02x", t.Color[0], t.Color[1], t.Color[2])
+		}
+		if !t.Modified.IsZero() {
+			r.Modified = t.Modified.Unix()
+		}
+		result[i] = r
+	}
+	return result
+}
+
+// Annotations is a page's annotations, or with page 0 the document's. Like
+// Selection it is only for the main thread, which keeps what has been read.
+func (a *App) Annotations(page int) ([]config.DocumentAnnotation, error) {
+	index, err := a.documentPageIndex(max(page, 1))
+	if err != nil {
+		return nil, err
+	}
+	pages := []int{index}
+	if page == 0 {
+		pages = pages[:0]
+		for p := range a.pageCount {
+			pages = append(pages, p)
+		}
+	}
+	var all []annotationTarget
+	for _, p := range pages {
+		annots := a.annotationsOn(p)
+		if slices.ContainsFunc(annots, func(annot mupdf.Annotation) bool {
+			_, known := a.annots.marked[[2]int{p, annot.ID}]
+			return !known && len(annot.Quads) > 0
+		}) {
+			a.storeMarkedText(markedTexts(a.doc, p, annots), true)
+		}
+		for _, annot := range annots {
+			all = append(all, annotationTarget{p, annot})
+		}
+	}
+	return documentAnnotations(all, a.annots.marked), nil
+}
+
+// AddAnnotation, EditAnnotation and DeleteAnnotation edit the document for
+// plugins, each as one edit to undo.
+func (a *App) AddAnnotation(annotation config.DocumentAnnotation, color *[3]uint8) (int, error) {
+	index, err := a.annotatedPage(annotation.Page)
+	if err != nil {
+		return 0, err
+	}
+	kind := mupdf.AnnotationOther
+	for k, name := range annotationTypeNames {
+		if name == annotation.Type {
+			kind = k
+		}
+	}
+	if kind == mupdf.AnnotationOther {
+		return 0, fmt.Errorf("unknown type %q: expected highlight, underline, strikeout or note", annotation.Type)
+	}
+	if color == nil {
+		palette := a.annotationPalette()
+		if len(palette) == 0 {
+			return 0, fmt.Errorf("no annotation colours are set")
+		}
+		color = &palette[clampInt(a.highlightColor, 0, len(palette)-1)]
+	}
+	quads := make([]mupdf.Quad, len(annotation.Quads))
+	for i, r := range annotation.Quads {
+		quads[i] = boxQuad(mupdf.Rect{X0: float32(r.X0), Y0: float32(r.Y0), X1: float32(r.X1), Y1: float32(r.Y1)})
+	}
+	return a.addAnnotation(index, kind, quads, *color, annotation.Note)
+}
+
+func (a *App) EditAnnotation(page, id int, changes config.DocumentAnnotationChanges) error {
+	return a.editAnnotationByID(page, func(index int) error { return a.doc.EditAnnotation(index, id, changes.Color, changes.Note) })
+}
+
+func (a *App) DeleteAnnotation(page, id int) error {
+	return a.editAnnotationByID(page, func(index int) error { return a.doc.DeleteAnnotation(index, id) })
+}
+
+func (a *App) editAnnotationByID(page int, edit func(index int) error) error {
+	index, err := a.annotatedPage(page)
+	if err != nil {
+		return err
+	}
+	if err := edit(index); err != nil {
+		return err
+	}
+	a.pageEdited(index)
+	return nil
+}
+
+// annotatedPage is the index of a page whose annotations can be edited.
+func (a *App) annotatedPage(page int) (int, error) {
+	index, err := a.documentPageIndex(page)
+	if err == nil && !a.doc.IsPDF() {
+		err = fmt.Errorf("only PDF documents can be annotated")
+	}
+	return index, err
 }
 
 // PageText is a page's text, for plugins. The tab answers it rather than

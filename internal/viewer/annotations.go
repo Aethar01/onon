@@ -3,6 +3,7 @@ package viewer
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -116,6 +117,8 @@ func (a *App) annotationsChanged(page int) {
 	}
 	for _, p := range pages {
 		delete(a.annots.pages, p)
+		// Those named by their place on the page may have moved up it.
+		maps.DeleteFunc(a.annots.marked, func(key [2]int, _ string) bool { return key[0] == p && key[1] < 0 })
 		if a.doc == nil {
 			continue
 		}
@@ -211,11 +214,16 @@ func (a *App) allAnnotations() []annotationTarget {
 			all = append(all, annotationTarget{page, annot})
 		}
 	}
+	sortAnnotations(all)
+	return all
+}
+
+// sortAnnotations puts annotations in the order they come down each page.
+func sortAnnotations(all []annotationTarget) {
 	slices.SortFunc(all, func(s, t annotationTarget) int {
 		p, q := s.at(), t.at()
 		return cmp.Or(cmp.Compare(s.page, t.page), cmp.Compare(p.Y, q.Y), cmp.Compare(p.X, q.X), cmp.Compare(s.ID, t.ID))
 	})
-	return all
 }
 
 // annotationAtScreen returns the annotation under a screen point, if any.

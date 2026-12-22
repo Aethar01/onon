@@ -124,8 +124,8 @@ func luaLoadDocument(r *Runtime) lua.LGFunction {
 }
 
 // luaBackgroundDocumentMetatable gives a background document its fields and
-// methods: those of onon.document that read it, metadata, outline and
-// page_info, those of plugin.document, page_text and page_links, and
+// methods: those of onon.document that read it, metadata, outline,
+// page_info and annotations, those of plugin.document, page_text and page_links, and
 // prepare_page, which renders a page before it is drawn.
 func luaBackgroundDocumentMetatable(L *lua.LState, r *Runtime) *lua.LTable {
 	mt := L.NewTypeMetatable(luaBackgroundDocumentType)
@@ -211,6 +211,7 @@ func luaBackgroundDocumentMetatable(L *lua.LState, r *Runtime) *lua.LTable {
 			L.Push(luaPageInfo(L, value))
 			return 1
 		},
+		"annotations": luaAnnotationsQuery("document:annotations", 2, func(L *lua.LState) any { return answerer(L, "annotations") }),
 		"prepare_page": func(L *lua.LState) int {
 			d := checkLuaBackgroundDocument(L, 1)
 			answerer(L, "prepare_page") // it is open

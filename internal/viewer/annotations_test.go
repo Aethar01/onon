@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"onon/internal/config"
 	"onon/internal/mupdf"
+	"onon/internal/testpdf"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
 )
@@ -322,4 +324,84 @@ func TestOnlyPDFsAreAnnotated(t *testing.T) {
 			t.Fatalf("%s: %q", action, app.message)
 		}
 	}
+}
+
+func TestAnnotationsFromLua(t *testing.T) {
+	path := testpdf.WritePages(t, []string{"one two", "three"}, []string{"four five"})
+	configPath := filepath.Join(t.TempDir(), "config.lua")
+	if err := os.WriteFile(configPath, []byte(`
+changes = {}
+onon.config:on("annotations_changed", function(e) changes[#changes + 1] = e.page end)`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := config.Open(configPath, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(runtime.Close)
+	app, err := New(path, runtime, 0, nil, NewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+	app.winW, app.winH = 1000, 800
+	if err := app.openInitialDocument(); err != nil {
+		t.Fatal(err)
+	}
+	app.setKeyBindings(app.config.KeyBindings)
+	tokens(app, "v", "v", "e")
+	evalLua(t, app, `
+local part = onon.document.selection().pages[1]
+id = onon.document.add_annotation({page = part.page, type = "underline", quads = part.quads, color = "#ff8000", note = "a\nb"})
+local all = onon.document.annotations()
+assert(#all == 1)
+local a = all[1]
+assert(a.id == id and a.page == 1 and a.type == "underline" and a.text == "one" and a.note == "a\nb", a.text)
+assert(a.color == "#ff8000" and #a.quads == 1 and a.quads[1].x1 > a.quads[1].x0 and a.bounds.y1 > a.bounds.y0)
+assert(a.modified > 1700000000)
+
+onon.document.edit_annotation(1, id, {note = "changed"})
+a = onon.document.annotations(1)[1]
+assert(a.note == "changed" and a.color == "#ff8000" and a.text == "one")
+onon.document.edit_annotation(1, id, {color = "#0000ff"})
+a = onon.document.annotations(1)[1]
+assert(a.note == "changed" and a.color == "#0000ff")
+assert(#onon.document.annotations(2) == 0)
+-- One without a type or colour is a highlight in the last colour used.
+second = onon.document.add_annotation({page = 2, quads = {{x0 = 70, y0 = 80, x1 = 95, y1 = 96}}})
+all = onon.document.annotations()
+assert(#all == 2 and all[2].page == 2 and all[2].type == "highlight" and all[2].color ~= nil and all[2].text == "four", all[2].text)`)
+	if !app.unsaved {
+		t.Fatal("not marked unsaved")
+	}
+	// Text kept for an annotation undone is not given for one after it.
+	app.runAction("undo")
+	evalLua(t, app, `
+onon.document.add_annotation({page = 2, type = "strikeout", quads = {{x0 = 95, y0 = 80, x1 = 125, y1 = 96}}})
+local a = onon.document.annotations(2)[1]
+assert(a.type == "strikeout" and a.text == "five", a.text)
+onon.document.delete_annotation(1, id)
+assert(#onon.document.annotations(1) == 0)`)
+	evalLua(t, app, `assert(table.concat(changes, ",") == "1,1,1,2,2,2,1", table.concat(changes, ","))`)
+
+	for code, want := range map[string]string{
+		`onon.document.annotations(9)`:                                                            "out of range",
+		`onon.document.delete_annotation(1, 9999)`:                                                "",
+		`onon.document.add_annotation({page = 1})`:                                                "expected quads",
+		`onon.document.add_annotation({page = 1, quads = {{x0 = 1}}})`:                            "x0, y0, x1 and y1",
+		`onon.document.add_annotation({page = 1, type = "ink", quads = {{x0=1,y0=1,x1=2,y1=2}}})`: "unknown type",
+		`onon.document.edit_annotation(1, 1, {})`:                                                 "expected a note or color",
+		`onon.document.edit_annotation(1, 1, {color = "no"})`:                                     "RRGGBB",
+	} {
+		if _, err := app.runtime.Eval(code); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", code, err, want)
+		}
+	}
+
+	app.writeDocument("", false)
+	evalLua(t, app, `loaded = nil; doc = onon.load_document(`+strconv.Quote(path)+`, function(r) loaded = r end)`)
+	pollBackgroundUntil(t, app, func() bool { return luaHolds(app, "loaded ~= nil") })
+	evalLua(t, app, `
+local all = doc:annotations()
+assert(#all == 1 and all[1].page == 2 and all[1].text == "five" and #doc:annotations(1) == 0)`)
 }

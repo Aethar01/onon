@@ -60,6 +60,27 @@ type DocumentPageLink struct {
 	Y        *float64
 }
 
+// DocumentAnnotation is an annotation in the document. Type is "highlight",
+// "underline", "strikeout" or "note", or another PDF type in lower case.
+type DocumentAnnotation struct {
+	ID       int
+	Page     int
+	Type     string
+	Text     string // what it marks
+	Note     string
+	Author   string
+	Color    string // as #rrggbb, or empty when it has none
+	Bounds   DocumentRect
+	Quads    []DocumentRect
+	Modified int64 // in Unix seconds, or 0 when it does not say
+}
+
+// DocumentAnnotationChanges are what to change of an annotation.
+type DocumentAnnotationChanges struct {
+	Note  *string
+	Color *[3]uint8
+}
+
 // These interfaces are optional extensions to Host so non-viewer hosts do not
 // need to implement PDF inspection.
 type DocumentMetadataHost interface {
@@ -76,6 +97,21 @@ type DocumentPageInfoHost interface {
 
 type DocumentSelectionHost interface {
 	Selection() (DocumentSelection, error)
+}
+
+// DocumentAnnotationsHost gives a page's annotations, or with page 0 those of
+// every page.
+type DocumentAnnotationsHost interface {
+	Annotations(page int) ([]DocumentAnnotation, error)
+}
+
+// DocumentAnnotationEditor changes the annotations of the document shown.
+// AddAnnotation uses the page, type, quads and note given, and the colour
+// last used unless one is given, and returns the new annotation's ID.
+type DocumentAnnotationEditor interface {
+	AddAnnotation(annotation DocumentAnnotation, color *[3]uint8) (int, error)
+	EditAnnotation(page, id int, changes DocumentAnnotationChanges) error
+	DeleteAnnotation(page, id int) error
 }
 
 // DocumentBinder is an optional extension to Host for a viewer showing

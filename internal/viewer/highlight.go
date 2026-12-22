@@ -125,19 +125,29 @@ func (a *App) markSelection(kind mupdf.AnnotationKind) {
 func (a *App) markParts(kind mupdf.AnnotationKind, parts []selectionPart, palette [][3]uint8, note string) error {
 	color := palette[clampInt(a.highlightColor, 0, len(palette)-1)]
 	for _, part := range parts {
-		if _, err := a.doc.AddAnnotation(part.page, kind, part.quads, color, note); err != nil {
+		if _, err := a.addAnnotation(part.page, kind, part.quads, color, note); err != nil {
 			return err
 		}
 		note = ""
-		if kind == mupdf.AnnotationHighlight {
-			if a.annots.fresh == nil {
-				a.annots.fresh = map[int][]freshHighlight{}
-			}
-			a.annots.fresh[part.page] = append(a.annots.fresh[part.page], freshHighlight{part.quads, color})
-		}
-		a.pageEdited(part.page)
 	}
 	return nil
+}
+
+// addAnnotation adds an annotation, returning its ID, and shows a highlight
+// at once, before its page is drawn again.
+func (a *App) addAnnotation(page int, kind mupdf.AnnotationKind, quads []mupdf.Quad, color [3]uint8, note string) (int, error) {
+	id, err := a.doc.AddAnnotation(page, kind, quads, color, note)
+	if err != nil {
+		return 0, err
+	}
+	if kind == mupdf.AnnotationHighlight {
+		if a.annots.fresh == nil {
+			a.annots.fresh = map[int][]freshHighlight{}
+		}
+		a.annots.fresh[page] = append(a.annots.fresh[page], freshHighlight{quads, color})
+	}
+	a.pageEdited(page)
+	return id, nil
 }
 
 // selectionMarked puts away a selection made into annotations, going back to
