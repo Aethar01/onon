@@ -21,24 +21,43 @@ func (d *Document) IsPDF() bool {
 }
 
 // Save writes the document to path. Saving over the open file appends the
-// changes incrementally when the PDF allows it, and otherwise writes a copy
-// beside it and renames it into place.
+// changes incrementally when the PDF allows it, and otherwise replaces it
+// with a whole new copy.
 func (d *Document) Save(path, openPath string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.ensureOpenLocked(); err != nil {
 		return err
 	}
-	if !sameFile(path, openPath) {
-		return d.saveLocked(path, false)
-	}
-	if C.onon_can_save_incrementally(d.handle) != 0 {
+	if sameFile(path, openPath) && C.onon_can_save_incrementally(d.handle) != 0 {
 		return d.saveLocked(path, true)
 	}
-	tmp := path + ".onon-tmp"
-	if err := d.saveLocked(tmp, false); err != nil {
-		os.Remove(tmp)
+	return d.replaceLocked(path)
+}
+
+// replaceLocked writes a whole copy of the document beside path and renames
+// it into place, so a save that fails leaves the file there as it was. A
+// symlink stays one, the file it leads to being replaced, and a file keeps
+// its permissions.
+func (d *Document) replaceLocked(path string) error {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+	// In a directory only the user can read, as the copy has the default
+	// permissions until it is given the file's.
+	dir, err := os.MkdirTemp(filepath.Dir(path), ".onon-save-")
+	if err != nil {
 		return err
+	}
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, filepath.Base(path))
+	if err := d.saveLocked(tmp, false); err != nil {
+		return err
+	}
+	if info, err := os.Stat(path); err == nil {
+		if err := os.Chmod(tmp, info.Mode().Perm()); err != nil {
+			return err
+		}
 	}
 	return os.Rename(tmp, path)
 }
