@@ -173,7 +173,7 @@ onon_doc *onon_open_document(const char *path, const char *password, size_t stor
 	int authenticated = 1;
 	*err = NULL;
 	onon_init_locks();
-	ctx = fz_new_context(NULL, &onon_locks, store_size);
+	ctx = fz_new_context(onon_allocator(), &onon_locks, store_size);
 	if (ctx == NULL) {
 		*err = onon_dup_string("fz_new_context failed");
 		return NULL;
@@ -242,6 +242,7 @@ void onon_close_document(onon_doc *handle) {
 		fz_drop_context(handle->ctx);
 	}
 	free(handle);
+	onon_release_memory();
 }
 
 void onon_shrink_caches(onon_doc *handle) {
@@ -252,6 +253,7 @@ void onon_shrink_caches(onon_doc *handle) {
 		onon_clear_page_entry(handle->ctx, &handle->pages[i]);
 	}
 	fz_empty_store(handle->ctx);
+	onon_release_memory();
 }
 
 int onon_count_pages(onon_doc *handle, int *count, char **err) {

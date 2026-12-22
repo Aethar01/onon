@@ -194,9 +194,9 @@ func (d *Document) Close() {
 	if d.handle == nil {
 		return
 	}
+	DrainTileBufferPool()
 	C.onon_close_document(d.handle)
 	d.handle = nil
-	DrainTileBufferPool()
 }
 
 // ShrinkCaches releases cached pages, display lists, stext pages, and MuPDF's
@@ -206,12 +206,12 @@ func (d *Document) ShrinkCaches() {
 	if d == nil {
 		return
 	}
+	DrainTileBufferPool()
 	d.mu.Lock()
+	defer d.mu.Unlock()
 	if d.handle != nil {
 		C.onon_shrink_caches(d.handle)
 	}
-	d.mu.Unlock()
-	DrainTileBufferPool()
 }
 
 func (d *Document) PageCount() (int, error) {

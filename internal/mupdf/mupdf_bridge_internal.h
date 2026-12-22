@@ -11,6 +11,10 @@
 #include <mupdf/fitz/util.h>
 #include <mupdf/pdf.h>
 
+void *onon_alloc(size_t size);
+void onon_free(void *ptr);
+const fz_alloc_context *onon_allocator(void);
+void onon_release_memory(void);
 char *onon_dup_string(const char *src);
 char *onon_dup_string_or_throw(fz_context *ctx, const char *src);
 void onon_copy_quad(onon_quad *dst, const fz_quad *src);
