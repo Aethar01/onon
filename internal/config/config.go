@@ -76,6 +76,7 @@ type Config struct {
 	RecentFilesMax        int
 	JumpListMax           int
 	RestoreTabs           bool
+	CheckUpdates          bool
 	NativeTabs            bool
 	TabBarPosition        string // title, top, bottom, left or right
 	TabBarVisible         string // auto, always or never

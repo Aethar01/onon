@@ -144,3 +144,24 @@ func TestResumeIsForgottenWhenOldOrUnreadable(t *testing.T) {
 		t.Fatalf("got %+v, %v, want a tab that exists shown", got, ok)
 	}
 }
+
+func TestCheckIsDueOnceADay(t *testing.T) {
+	isolateCache(t)
+	if !CheckDue() {
+		t.Fatal("not due the first time")
+	}
+	if CheckDue() {
+		t.Fatal("due again at once")
+	}
+	stamps, _ := filepath.Glob(filepath.Join(filepath.Dir(resumePath()), "update-checked"))
+	if len(stamps) != 1 {
+		t.Fatalf("got stamps %v", stamps)
+	}
+	old := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(stamps[0], old, old); err != nil {
+		t.Fatal(err)
+	}
+	if !CheckDue() {
+		t.Fatal("not due a day later")
+	}
+}

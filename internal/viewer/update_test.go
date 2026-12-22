@@ -172,3 +172,37 @@ func TestCheckUpdatesOffersToUpdate(t *testing.T) {
 	app.setMode(modeNormal)
 	pollUntil(t, app, func() bool { return app.mode == modePrompt })
 }
+
+func TestCheckOnStartOnlySpeaksOfUpdates(t *testing.T) {
+	setUpdate(t, nil, nil)
+	previous := updateCheckDue
+	t.Cleanup(func() { updateCheckDue = previous })
+	due := true
+	updateCheckDue = func() bool { return due }
+	start := func(on bool) string {
+		app := testLayoutApp(1)
+		app.config.CheckUpdates = on
+		app.message = ""
+		app.checkUpdatesOnStart()
+		pollUntil(t, app, func() bool { app.pollUpdateCheck(); return app.updateResult == nil })
+		if app.mode != modeNormal {
+			t.Error("asked something as onon started")
+		}
+		return app.message
+	}
+	if got := start(false); got != "" {
+		t.Errorf("checked though it is off: %q", got)
+	}
+	if got, want := start(true), "onon 1.1.0 is available: :update installs it"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	due = false
+	if got := start(true); got != "" {
+		t.Errorf("checked again within a day: %q", got)
+	}
+	due = true
+	setUpdateGlobals(t, update.Info{Current: "1.0.0"}, errors.New("offline"))
+	if got := start(true); got != "" {
+		t.Errorf("complained of being offline: %q", got)
+	}
+}

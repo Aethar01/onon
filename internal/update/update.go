@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"onon/internal/paths"
 )
 
 // ReleasesURL is where a downloaded onon is upgraded from.
@@ -92,6 +94,19 @@ func Check(ctx context.Context, current, built string) (Info, error) {
 	}
 	info.Latest, info.Available = tag, newer(want, have)
 	return info, nil
+}
+
+// CheckDue reports whether a day has passed since it last said so, for the
+// check onon makes by itself as it starts.
+func CheckDue() bool {
+	stamp := filepath.Join(paths.CacheDir(), "update-checked")
+	if info, err := os.Stat(stamp); err == nil && time.Since(info.ModTime()) < 24*time.Hour {
+		return false
+	}
+	if err := os.MkdirAll(filepath.Dir(stamp), 0o755); err != nil {
+		return false
+	}
+	return os.WriteFile(stamp, nil, 0o600) == nil
 }
 
 // Summary says what update info found is available, such as "onon 1.2.3

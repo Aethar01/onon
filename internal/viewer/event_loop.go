@@ -53,6 +53,7 @@ func (a *App) Run() error {
 		a.emitPluginEvent("app_ready", a.documentEventPayload())
 		a.flushPendingInstanceCommand()
 	}
+	a.checkUpdatesOnStart()
 	return g.run()
 }
 
