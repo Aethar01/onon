@@ -18,7 +18,7 @@ func (a *App) pushToken(token string) {
 		prefix := a.hasPrefix(joined)
 		if exact && !prefix {
 			a.sequence = nil
-			a.runAction(cmd)
+			a.runKeyAction(cmd)
 			return
 		}
 		if exact && prefix {
@@ -45,7 +45,7 @@ func (a *App) expireSequence() {
 	joined := strings.Join(a.sequence, "")
 	if cmd, ok := a.sequenceLookup[joined]; ok {
 		a.sequence = nil
-		a.runAction(cmd)
+		a.runKeyAction(cmd)
 		return
 	}
 	a.sequence = nil

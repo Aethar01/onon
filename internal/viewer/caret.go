@@ -2,7 +2,6 @@ package viewer
 
 import (
 	"math"
-	"strconv"
 	"unicode"
 
 	"onon/internal/mupdf"
@@ -13,7 +12,7 @@ import (
 // The caret is a cursor in a page's text, for selecting from the keyboard as
 // in Vim's visual mode: it moves alone until selecting starts, then takes the
 // selection with it. The actions that scroll move it instead while it is
-// there, and it has actions and keys of its own for the rest.
+// there, and it has actions of its own for the rest.
 
 type caretMode int
 
@@ -269,9 +268,6 @@ func (a *App) runCaretAction(action string) bool {
 			c.anchor = c.at
 			a.placeCaret(at)
 		}
-	case "paste":
-		// There is nothing to paste into, so its key, <C-v>, is Vim's.
-		a.selectText(caretSelectingBlock)
 	case "copy":
 		if a.caret.mode == caretMoving {
 			a.message = "nothing is selected yet"
@@ -307,40 +303,28 @@ func (a *App) runCaretAction(action string) bool {
 	return true
 }
 
-// caretKeys are the caret's own keys, which mean these while it is there
-// whatever else they are bound to. The actions can be bound to more.
-var caretKeys = map[string]string{
-	"w": "next_word", "b": "prev_word", "e": "word_end",
-	"0": "line_start", "^": "line_start", "$": "line_end",
-	"}": "next_paragraph", "{": "prev_paragraph",
-	"o": "swap_ends",
+// caretKeyActions are what keys bound to actions with no use in text do while
+// the caret is there. Only keys: a menu's or a command's action is itself.
+var caretKeyActions = map[string]string{
+	"reset_zoom": "line_start",
+	"outline":    "swap_ends",
+	"paste":      "select_block",
 }
 
-// handleCaretToken takes the caret's own keys, with any count.
-func (a *App) handleCaretToken(token string) bool {
-	if a.caret == nil || len(a.sequence) > 0 || token == "0" && a.pendingCount != "" {
-		return false
+// runKeyAction runs the action a key sequence is bound to.
+func (a *App) runKeyAction(action string) {
+	if own, ok := caretKeyActions[action]; ok && a.caret != nil {
+		action = own
 	}
-	if token == "g" && a.pendingCount != "" { // alone, it starts gg
-		if page, ok := a.resolvePageInput(a.pendingCount); ok {
-			a.recordJump()
-			a.caretToPage(page, 1)
-		}
-		a.pendingCount = ""
-		return true
+	a.runAction(action)
+}
+
+// caretToPageInput is gotoPageInput with the caret.
+func (a *App) caretToPageInput(input string) {
+	if page, ok := a.resolvePageInput(input); ok {
+		a.recordJump()
+		a.caretToPage(page, 1)
 	}
-	action, ok := caretKeys[token]
-	if !ok {
-		return false
-	}
-	count, _ := strconv.Atoi(a.pendingCount)
-	a.pendingCount = ""
-	if move := a.caretMotion(action); move != nil {
-		a.moveCaret(move, clampInt(count, 1, 10000))
-	} else {
-		a.runCaretAction(action)
-	}
-	return true
 }
 
 // caretMotion is the motion of an action that only moves the caret.

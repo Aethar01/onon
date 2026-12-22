@@ -55,7 +55,7 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 			if a.handleHintToken(token) {
 				return
 			}
-			if a.handleMarkToken(token) || a.handleCaretToken(token) || a.handleRepeatableToken(token) {
+			if a.handleMarkToken(token) || a.handleRepeatableToken(token) {
 				return
 			}
 			if a.handleCountToken(token) {
@@ -367,7 +367,11 @@ func (a *App) handleCountToken(token string) bool {
 		return true
 	}
 	if token == "g" && a.pendingCount != "" {
-		a.gotoPageInput(a.pendingCount)
+		if a.caret != nil {
+			a.caretToPageInput(a.pendingCount)
+		} else {
+			a.gotoPageInput(a.pendingCount)
+		}
 		a.pendingCount = ""
 		return true
 	}

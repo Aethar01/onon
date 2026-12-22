@@ -20,7 +20,7 @@ func caretApp(t *testing.T, pages ...[]string) *App {
 // tokens sends keys as bindings name them.
 func tokens(app *App, names ...string) {
 	for _, name := range names {
-		if !app.handleCaretToken(name) && !app.handleRepeatableToken(name) && !app.handleCountToken(name) {
+		if !app.handleRepeatableToken(name) && !app.handleCountToken(name) {
 			app.pushToken(name)
 		}
 	}
@@ -61,29 +61,53 @@ func TestSelectFromTheKeyboard(t *testing.T) {
 	}
 }
 
-func TestCaretActionsBindToOtherKeys(t *testing.T) {
+func TestCaretKeysAreBindings(t *testing.T) {
 	app := caretApp(t, []string{"one two three four"})
 	bindings := maps.Clone(app.config.KeyBindings)
-	bindings["<C-Right>"], bindings["zo"], bindings["w"] = "next_word", "swap_ends", "quit"
+	bindings["<C-Right>"], bindings["zo"] = "next_word", "swap_ends"
+	bindings["W"], bindings["w"] = "next_word", "word_end"
+	bindings["bf"] = "help"
 	app.setKeyBindings(bindings)
 	tokens(app, "<C-Right>")
 	if app.caret != nil || app.message == "" {
 		t.Fatalf("without the caret: caret %v, message %q", app.caret, app.message)
 	}
-	tokens(app, "v", "v", "2", "<C-Right>", "e")
+	tokens(app, "v", "v", "2", "<C-Right>", "w")
 	if got := app.selection.text; got != "one two three" {
-		t.Fatalf("bound to another key, next_word selected %q", got)
+		t.Fatalf("on other keys, next_word and word_end selected %q", got)
 	}
-	tokens(app, "z", "o", "w")
-	if got := app.selection.text; got != "two three" {
-		t.Fatalf("after swap_ends, the caret's own w selected %q", got)
+	// b runs at once, though it also starts bf.
+	tokens(app, "z", "o", "W", "o", "b")
+	if got := app.selection.text; got != "two t" || len(app.sequence) != 0 {
+		t.Fatalf("after swap_ends selected %q, with %v pending", got, app.sequence)
 	}
 	if err := app.ExecuteAction("line_start"); err != nil {
 		t.Fatal(err)
 	}
 	tokens(app)
-	if got := app.selection.text; got != "one two three" {
+	if got := app.selection.text; got != "one t" {
 		t.Fatalf("run from Lua, line_start selected %q", got)
+	}
+}
+
+func TestSharedKeysAreOnlyTheCaretsFromAKey(t *testing.T) {
+	app := caretApp(t, []string{"one two three four"})
+	tokens(app, "v", "v", "e")
+	app.runAction("reset_zoom") // as :zoom reset does
+	app.runAction("paste")      // as the menu bar does
+	if app.caret.mode != caretSelecting || app.caret.at.char != len("one")-1 {
+		t.Fatalf("a command's action was taken for the caret's: %+v", app.caret)
+	}
+	tokens(app, "o")
+	if app.caret.at.char != 0 {
+		t.Fatalf("outline's key left the caret at %+v, not the other end", app.caret.at)
+	}
+	bindings := maps.Clone(app.config.KeyBindings)
+	bindings["o"] = "next_word"
+	app.setKeyBindings(bindings)
+	tokens(app, "o")
+	if app.caret.at.char != len("one ") {
+		t.Fatalf("o bound to next_word went to %+v", app.caret.at)
 	}
 }
 

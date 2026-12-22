@@ -50,16 +50,17 @@ var registry = []Action{
 	{Name: "clear_search"},
 	{Name: "select_text", Keys: []string{"v"}},
 	{Name: "select_lines", Keys: []string{"V"}},
-	{Name: "select_block"}, // paste's <C-v> once the cursor is there
-	// These move the cursor select_text puts on the page, which has keys of
-	// its own for them; see caretKeys in the viewer.
-	{Name: "next_word", Countable: true},
-	{Name: "prev_word", Countable: true},
-	{Name: "word_end", Countable: true},
-	{Name: "line_start"},
-	{Name: "line_end"},
-	{Name: "next_paragraph", Countable: true},
-	{Name: "prev_paragraph", Countable: true},
+	// While select_text's cursor is on the page, the keys of paste, reset_zoom
+	// and outline do select_block, line_start and swap_ends; see
+	// caretKeyActions in the viewer.
+	{Name: "select_block"},
+	{Name: "next_word", Countable: true, Keys: []string{"w"}},
+	{Name: "prev_word", Countable: true, Keys: []string{"b"}},
+	{Name: "word_end", Countable: true, Keys: []string{"e"}},
+	{Name: "line_start", Keys: []string{"^"}},
+	{Name: "line_end", Keys: []string{"$"}},
+	{Name: "next_paragraph", Countable: true, Keys: []string{"}"}},
+	{Name: "prev_paragraph", Countable: true, Keys: []string{"{"}},
 	{Name: "swap_ends"},
 	{Name: "highlight_selection", Keys: []string{"H"}},
 	{Name: "undo", Countable: true, Keys: []string{"u"}},
