@@ -343,7 +343,7 @@ func (a *App) handleMarkToken(token string) bool {
 	mode := a.pendingMark
 	a.pendingMark = ""
 	switch {
-	case token == "<Esc>":
+	case a.sequenceLookup[token] == "close" && !isMarkName(token):
 		a.message = ""
 	case mode == "jump" && (token == "'" || a.sequenceLookup[token] == "jump_mark" && !isMarkName(token)):
 		a.jumpPrevious() // the key pressed twice, as '' in Vim

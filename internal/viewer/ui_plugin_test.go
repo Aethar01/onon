@@ -354,12 +354,13 @@ onon.ui.create({
 	if app.message != "key x" {
 		t.Fatalf("on_key message = %q", app.message)
 	}
-	// Keys on_key leaves go to the list.
-	app.viewKey(view, &sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeDown})
+	// Keys on_key leaves are their actions', which the list does.
+	app.runUIViewAction(view, "next_page")
+	app.runUIViewAction(view, "scroll_up")
 	if view.selected != 1 {
-		t.Fatalf("selected after Down = %d, want 1", view.selected)
+		t.Fatalf("selected after next_page and scroll_up = %d, want 1", view.selected)
 	}
-	app.runUIViewAction(view, "scroll_down")
+	app.viewKey(view, &sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeDown})
 	if app.message != "action scroll_down" || view.selected != 1 {
 		t.Fatalf("on_action: message %q selected %d", app.message, view.selected)
 	}
@@ -842,7 +843,7 @@ onon.ui.create({
 		t.Fatalf("backspace in the prompt: query %q", view.query)
 	}
 	// A key that types is the prompt's, not a binding's.
-	app.sequenceLookup = map[string]string{"j": "scroll_down", "<CR>": "confirm"}
+	app.sequenceLookup = map[string]string{"j": "scroll_down", "<Down>": "scroll_down", "<CR>": "confirm"}
 	app.viewKey(view, keyDown(sdl.KeycodeJ, 0))
 	if view.selected != 1 {
 		t.Fatalf("a typing key moved the selection to %d", view.selected)
