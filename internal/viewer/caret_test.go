@@ -7,6 +7,8 @@ import (
 
 	"onon/internal/mupdf"
 	"onon/internal/testpdf"
+
+	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
 // caretApp is an app showing pages, given each as its lines.
@@ -140,6 +142,47 @@ func TestCaretKeepsItsColumn(t *testing.T) {
 	tokens(app, "k", "k")
 	if got := app.caret.at.char; got != len("a long ") {
 		t.Fatalf("back up the caret is at character %d, want %d", got, len("a long "))
+	}
+}
+
+func TestCaretStartsWhereTheOptionSays(t *testing.T) {
+	lines := make([]string, 60)
+	for i := range lines {
+		lines[i] = "line " + strings.Repeat("x", i)
+	}
+	app := caretApp(t, lines)
+	lineOf := func(start string) int {
+		app.config.SelectTextStart = start
+		app.endCaret()
+		tokens(app, "v")
+		if !app.posOnScreen(app.caret.at) {
+			t.Fatalf("%s put the caret off screen, at %+v", start, app.caret.at)
+		}
+		return app.caretPage(0).lineOf[app.caret.at.char]
+	}
+	if got := lineOf("top"); got != 0 {
+		t.Fatalf("top started on line %d", got)
+	}
+	x, y, _ := app.pageScreenOrigin(0)
+	bounds := func(line int) (minY, maxY float64) {
+		_, minY, _, maxY = app.quadScreenBounds(app.charAt(caretPos{0, app.caretPage(0).lines[line].first}).Quad, 0, x, y)
+		return minY, maxY
+	}
+	middle := lineOf("middle")
+	_, h := app.viewportSize()
+	if minY, maxY := bounds(middle); middle == 0 || minY-(maxY-minY) > float64(h)/2 || maxY+(maxY-minY) < float64(h)/2 {
+		t.Fatalf("middle started on line %d, over %v to %v of a view %d high", middle, minY, maxY, h)
+	}
+
+	target := caretPos{0, app.caretPage(0).lines[3].first + 2}
+	minX, minY, maxX, maxY := app.quadScreenBounds(app.charAt(target).Quad, 0, x, y)
+	app.pointer = sdl.FPoint{X: float32(minX+maxX) / 2, Y: float32(minY+maxY) / 2}
+	if lineOf("pointer"); app.caret.at != target {
+		t.Fatalf("pointer started at %+v, want %+v", app.caret.at, target)
+	}
+	app.pointer = sdl.FPoint{X: -50, Y: -50}
+	if got := lineOf("pointer"); got != 0 {
+		t.Fatalf("with the pointer off the page it started on line %d, want the top", got)
 	}
 }
 

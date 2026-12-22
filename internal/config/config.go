@@ -56,6 +56,7 @@ type Config struct {
 	NormalMessage         string
 	KeyBindings           map[string]string
 	MouseBindings         map[string]string
+	SelectTextStart       string // top, middle or pointer
 	MouseTextSelect       bool
 	CopyOnSelect          bool
 	SmoothScrollSources   SmoothInputSources

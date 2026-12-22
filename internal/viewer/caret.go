@@ -143,13 +143,13 @@ func (a *App) selectText(mode caretMode) {
 }
 
 // startCaret puts the caret at the current search match if it is on screen,
-// or else at the start of the first line that is.
+// or else where select_text_start says.
 func (a *App) startCaret() bool {
 	if a.doc == nil || a.overview != nil {
 		return false
 	}
 	a.caret = &caret{pages: map[int]*caretPage{}}
-	at, found := a.firstPosOnScreen()
+	at, found := a.caretStart()
 	if !found {
 		a.caret = nil
 		a.message = "no text on screen"
@@ -164,15 +164,31 @@ func (a *App) startCaret() bool {
 	return true
 }
 
-func (a *App) firstPosOnScreen() (at caretPos, found bool) {
-	a.forEachDisplayedPage(0, func(page int, _, _ float64) {
-		if found {
-			return
+// caretStart is the text select_text_start has the caret start at, if there is
+// any on screen.
+func (a *App) caretStart() (at caretPos, found bool) {
+	start := a.config.SelectTextStart
+	if start == "pointer" {
+		if page, point, ok := a.pagePointAtScreen(float64(a.pointer.X), float64(a.pointer.Y)); ok {
+			if at, ok = a.posNear(page, point); ok && a.posOnScreen(at) {
+				return at, true
+			}
 		}
+	}
+	_, viewportH := a.viewportSize()
+	nearest := math.Inf(1)
+	a.forEachDisplayedPage(0, func(page int, x, y float64) {
 		for _, line := range a.caretPage(page).lines {
-			if at = (caretPos{page, line.first}); a.posOnScreen(at) {
-				found = true
-				return
+			if found && start != "middle" {
+				return // the first will do
+			}
+			pos := caretPos{page, line.first}
+			if !a.posOnScreen(pos) {
+				continue
+			}
+			_, minY, _, maxY := a.quadScreenBounds(a.charAt(pos).Quad, page, x, y)
+			if d := math.Abs(minY + maxY - float64(viewportH)); d < nearest {
+				at, found, nearest = pos, true, d
 			}
 		}
 	})

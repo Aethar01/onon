@@ -52,6 +52,7 @@ onon.options.renderer = "auto" -- Renderer SDL draws with, read when onon starts
 onon.options.restore_tabs = true -- Open the tabs the window had when onon last closed with several, when it starts with no document named, each loaded when first shown.
 onon.options.scroll_off = 1 -- Minimum number of rows kept visible above and below the selected item in UI menus, like Vim's scrolloff.
 onon.options.scroll_step = 64 -- Keyboard and mouse scroll distance in pixels.
+onon.options.select_text_start = "top" -- Where select_text and the like put the cursor on the page: top, at the first line on screen; middle, at the line nearest the middle of the view; or pointer, at the text nearest the mouse pointer, or as top with the pointer off the page. The current search match, if it is on screen, comes before any of them.
 onon.options.sequence_timeout_ms = 700 -- Maximum delay between keys in a binding sequence.
 onon.options.session_database = true -- Persist per-document view state, marks, and recent files.
 onon.options.shader_fps = 30 -- Most frames a second a theme's shader that reads iTime animates at while the window has focus; each frame draws the whole window again, so fewer cost less. 0 holds shaders still. A hidden, minimised or covered window animates none.
