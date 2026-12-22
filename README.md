@@ -38,7 +38,7 @@ Under the hood, onon pairs **MuPDF** for fast, sharp rendering (PDF, EPUB, XPS, 
     <td width="50%" align="center">
       <img src="https://ononreader.com/screenshots/hints.png" alt="Link hints and PDF highlights on the LIGO GW150914 paper in moss theme" width="100%" />
       <br />
-      <sub><strong>Link hints &amp; highlights</strong> — follow any link from the keyboard (<code>F</code>) and save highlights (<code>H</code>) straight into the PDF.</sub>
+      <sub><strong>Link hints &amp; highlights</strong> — follow any link from the keyboard (<code>f</code>) and save highlights (<code>H</code>) straight into the PDF.</sub>
     </td>
   </tr>
   <tr>
@@ -66,7 +66,7 @@ Under the hood, onon pairs **MuPDF** for fast, sharp rendering (PDF, EPUB, XPS, 
 
 ## Features
 
-- **Keyboard-first reading** — Vim motions (`j`/`k` scroll, `J`/`K` pages, `gg`/`G`, numeric counts), a persistent jump list (`Ctrl-O`/`Ctrl-I`), per-document marks (`"` and `'`), continuous or single-page layouts, dual-page spreads (`d`), margin trimming, hover link previews, home-row link hints (`F`), and presentation mode (`F5`).
+- **Keyboard-first reading** — Vim motions (`j`/`k` scroll, `J`/`K` pages, `gg`/`G`, numeric counts), a persistent jump list (`Ctrl-O`/`Ctrl-I`), per-document marks (`"` and `'`), continuous or single-page layouts, dual-page spreads (`d`), margin trimming, hover link previews, home-row link hints (`f`), and presentation mode (`F5`).
 - **Vim-style search & outlines** — Search forward (`/`) and backward (`?`) with inline modifiers for case (`\C`), whole words (`\<word\>`), Go regular expressions (`\v`), and current-page scope (`\%.p`). Browse all matches (`gm`) or filter the folding document outline (`o`) while previewing destinations live.
 - **Annotations, forms & sessions** — Select text, highlight in customisable colours (`H`), edit or delete annotations (`x` or right-click), undo/redo (`u`/`U`), fill PDF forms, and write changes directly back into the PDF (`:w`). Every document's place, zoom, marks, recent history and open tabs persist in SQLite.
 - **Tabs & editor workflows** — Open multiple documents in tabs along the title row, top, bottom or a resizable sidebar (or use native macOS window tabs with `native_tabs = true`). Documents reload automatically when LaTeX, Typst or another tool rebuilds them, and `--unique --goto PAGE:X:Y` lets editors such as Neovim and VS Code drive an open window directly.
@@ -162,7 +162,8 @@ Counts work as in Vim (`10j`, `3J`). System shortcuts (`Cmd`/`Ctrl` + `F`, `Z`, 
 | `d` / `m` | Toggle dual-page spreads / single-page mode |
 | `/` / `?` | Search forward / backward (`n` / `N` for next / previous match) |
 | `o` / `O` | Document outline / page overview grid |
-| `F` | Follow a link by typing its hint |
+| `f` | Follow a link by typing its hint |
+| `F` | Toggle fullscreen |
 | `Ctrl-O` / `Ctrl-I` | Jump back / forward in jump history |
 | `Ctrl-R` | Toggle alternate (dark) colours |
 | `H` / `x` / `u` / `U` | Highlight selection / delete annotation / undo / redo |
