@@ -296,10 +296,19 @@ int onon_save(onon_doc *handle, const char *path, int incremental, char **err) {
 		*err = onon_dup_string("only PDF documents can be saved");
 		return 0;
 	}
+	/* MuPDF takes any save, even of a copy, to settle the changes, yet writes
+	 * the next incremental one after the file as it was opened, over what the
+	 * last added. So the changes are kept as unsaved ones, for each save to
+	 * write all of them, and for undo to find them where it left them. */
+	int sections = pdf->num_incremental_sections;
+	int64_t startxref = pdf->startxref;
 	fz_try(handle->ctx) {
 		pdf_write_options opts = pdf_default_write_options;
 		opts.do_incremental = incremental;
 		pdf_save_document(handle->ctx, pdf, path, &opts);
+	} fz_always(handle->ctx) {
+		pdf->num_incremental_sections = sections;
+		pdf->startxref = startxref;
 	} fz_catch(handle->ctx) {
 		*err = onon_dup_string(fz_caught_message(handle->ctx));
 		return 0;
