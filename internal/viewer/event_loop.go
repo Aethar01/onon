@@ -167,6 +167,14 @@ func (a *App) tick() error {
 		a.pendingNativeTabs = config.WindowTabs{}
 		a.restoreNativeTabs(tabs)
 	}
+	if len(a.initialAlongside) > 0 {
+		// Likewise once the first document's frame is visible, as each may
+		// be a window.
+		documents := a.initialAlongside
+		a.initialAlongside = nil
+		a.openAlongside(documents)
+		a.wakeLoop() // to draw the tab bar
+	}
 	return nil
 }
 

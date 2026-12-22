@@ -111,9 +111,9 @@ type documentState struct {
 	docPassword         string
 	doc                 *mupdf.Document
 
-	pageCount  int
-	page       int
-	generation int
+	pageCount      int
+	page           int
+	generation     int
 	pageLinks      map[int][]mupdf.Link
 	outline        []mupdf.OutlineItem
 	outlineLoading bool
@@ -162,30 +162,30 @@ type layoutState struct {
 }
 
 type sdlState struct {
-	waker       *loopWaker
-	window      *sdl.Window
-	renderer    *sdl.Renderer
-	cursors     map[cursorKind]*sdl.Cursor
-	cursor      cursorKind // the cursor currently shown
-	iconBytes   []byte
-	fontFace    font.Face
-	headingFace font.Face        // heavier, for titles; may be fontFace
-	uiScale     float64          // output pixels per logical pixel the UI font was loaded at
+	waker         *loopWaker
+	window        *sdl.Window
+	renderer      *sdl.Renderer
+	cursors       map[cursorKind]*sdl.Cursor
+	cursor        cursorKind // the cursor currently shown
+	iconBytes     []byte
+	fontFace      font.Face
+	headingFace   font.Face        // heavier, for titles; may be fontFace
+	uiScale       float64          // output pixels per logical pixel the UI font was loaded at
 	uiFont        config.ThemeFont // the font setting the UI font was loaded from
 	deferFontLoad bool             // defer initial font load until openWindow knows display scale
 	fontWarning   string           // the last font warning logged, so a reload does not repeat it
-	clips       []sdl.Rect // the clip rects withClip has in place, innermost last
-	textCache   textTextureCache
-	glyphAtlas  glyphAtlas
-	shaders     shaderService                      // the theme's shaders
-	masks       maskCache                          // the theme's shapes, rasterised
-	styles      *[config.ElementCount]config.Style // the theme's styles, resolved; nil until drawn
-	pathKeys    pathKeys                           // draw functions' paths, packed
-	canvas      canvasCache                        // what canvases draw beyond the UI font
-	drawRects   [2]sdl.FRect                       // rects handed to SDL while drawing, kept to save allocating them
-	clipRects   [2]sdl.Rect                        // integer rects handed to SDL for clip/viewport without heap escapes
-	pageBoxes   []sdl.Rect                         // where the pages drawn this frame are, while they are drawn
-	frameStart  time.Time                          // when the current animation frame began
+	clips         []sdl.Rect       // the clip rects withClip has in place, innermost last
+	textCache     textTextureCache
+	glyphAtlas    glyphAtlas
+	shaders       shaderService                      // the theme's shaders
+	masks         maskCache                          // the theme's shapes, rasterised
+	styles        *[config.ElementCount]config.Style // the theme's styles, resolved; nil until drawn
+	pathKeys      pathKeys                           // draw functions' paths, packed
+	canvas        canvasCache                        // what canvases draw beyond the UI font
+	drawRects     [2]sdl.FRect                       // rects handed to SDL while drawing, kept to save allocating them
+	clipRects     [2]sdl.Rect                        // integer rects handed to SDL for clip/viewport without heap escapes
+	pageBoxes     []sdl.Rect                         // where the pages drawn this frame are, while they are drawn
+	frameStart    time.Time                          // when the current animation frame began
 	// displayFrame is the window's display's refresh interval, or 0 when
 	// unknown; see animationFrameDuration.
 	displayFrame time.Duration
@@ -324,11 +324,14 @@ type windowState struct {
 	// pendingInstanceCommand runs once plugins are ready at startup.
 	pendingInstanceCommand string
 	// The document the window opens with.
-	initialDocPath   string
-	initialStartPage int
-	initialPageSet   bool
+	initialDocPath    string
+	initialStartPage  int
+	initialPageSet    bool
 	initialTabs       config.WindowTabs
 	pendingNativeTabs config.WindowTabs
+	// initialAlongside are the documents named with the first, which
+	// open once it is on screen.
+	initialAlongside []instance.Document
 	// remotePrompts brings questions from ssh and web servers to the event
 	// loop; remotePrompt is the one being asked.
 	remotePrompts chan *remotePrompt

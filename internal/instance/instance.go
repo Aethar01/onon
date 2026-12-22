@@ -27,6 +27,13 @@ const dialTimeout = 2 * time.Second
 // wedged one must not hold the client forever.
 const replyTimeout = 10 * time.Second
 
+// Document is a document to open.
+type Document struct {
+	Path string `json:"path"` // absolute
+	// Page is a 1-based page to open it at, or 0 for none.
+	Page int `json:"page,omitempty"`
+}
+
 // Request is one command for a running instance.
 type Request struct {
 	// Command is "open", "open-tab", "open-document", "run", or "ping".
@@ -42,6 +49,9 @@ type Request struct {
 	X        float64 `json:"x,omitempty"`
 	Y        float64 `json:"y,omitempty"`
 	HasPoint bool    `json:"has_point,omitempty"`
+	// More are documents to open along with Path, named with it on the
+	// command line.
+	More []Document `json:"more,omitempty"`
 	// Text is the viewer command line for the "run" command, without its
 	// leading colon.
 	Text string `json:"text,omitempty"`

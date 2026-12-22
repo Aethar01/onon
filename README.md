@@ -141,6 +141,7 @@ Open a document from your file manager, drop it onto the window, or launch from 
 
 ```bash
 onon paper.pdf                              # open a document (no args reopens the last session)
+onon paper.pdf notes.pdf                    # open several, each in a tab
 onon --goto 20 paper.pdf                    # start on page 20
 onon --unique --goto 42:100:250 paper.pdf   # reuse the window showing paper.pdf (SyncTeX / editors)
 onon --tab notes.pdf                        # open in a new tab of the last focused window

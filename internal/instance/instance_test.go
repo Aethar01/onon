@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -53,7 +54,7 @@ func TestSendDeliversAndReplies(t *testing.T) {
 	if _, err := Send(address, want); err != nil {
 		t.Fatalf("send: %v", err)
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("delivered %+v, want %+v", got, want)
 	}
 }
