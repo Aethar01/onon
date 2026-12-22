@@ -1,6 +1,7 @@
 package viewer
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -57,6 +58,32 @@ func TestSelectFromTheKeyboard(t *testing.T) {
 				t.Fatalf("%s selected %q, want %q", tt.keys, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCaretActionsBindToOtherKeys(t *testing.T) {
+	app := caretApp(t, []string{"one two three four"})
+	bindings := maps.Clone(app.config.KeyBindings)
+	bindings["<C-Right>"], bindings["zo"], bindings["w"] = "next_word", "swap_ends", "quit"
+	app.setKeyBindings(bindings)
+	tokens(app, "<C-Right>")
+	if app.caret != nil || app.message == "" {
+		t.Fatalf("without the caret: caret %v, message %q", app.caret, app.message)
+	}
+	tokens(app, "v", "v", "2", "<C-Right>", "e")
+	if got := app.selection.text; got != "one two three" {
+		t.Fatalf("bound to another key, next_word selected %q", got)
+	}
+	tokens(app, "z", "o", "w")
+	if got := app.selection.text; got != "two three" {
+		t.Fatalf("after swap_ends, the caret's own w selected %q", got)
+	}
+	if err := app.ExecuteAction("line_start"); err != nil {
+		t.Fatal(err)
+	}
+	tokens(app)
+	if got := app.selection.text; got != "one two three" {
+		t.Fatalf("run from Lua, line_start selected %q", got)
 	}
 }
 

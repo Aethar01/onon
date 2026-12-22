@@ -50,6 +50,16 @@ var registry = []Action{
 	{Name: "clear_search"},
 	{Name: "select_text", Keys: []string{"v"}},
 	{Name: "select_lines", Keys: []string{"V"}},
+	// These move the cursor select_text puts on the page, which has keys of
+	// its own for them; see caretKeys in the viewer.
+	{Name: "next_word", Countable: true},
+	{Name: "prev_word", Countable: true},
+	{Name: "word_end", Countable: true},
+	{Name: "line_start"},
+	{Name: "line_end"},
+	{Name: "next_paragraph", Countable: true},
+	{Name: "prev_paragraph", Countable: true},
+	{Name: "swap_ends"},
 	{Name: "highlight_selection", Keys: []string{"H"}},
 	{Name: "undo", Countable: true, Keys: []string{"u"}},
 	{Name: "redo", Countable: true, Keys: []string{"U"}},

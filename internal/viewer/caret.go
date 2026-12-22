@@ -13,7 +13,7 @@ import (
 // The caret is a cursor in a page's text, for selecting from the keyboard as
 // in Vim's visual mode: it moves alone until selecting starts, then takes the
 // selection with it. The actions that scroll move it instead while it is
-// there, and it adds keys for the motions no action has.
+// there, and it has actions and keys of its own for the rest.
 
 type caretMode int
 
@@ -225,11 +225,15 @@ func (a *App) endCaret() {
 // runCaretAction runs an action as the caret has it, reporting false for one
 // it leaves to do as it always does.
 func (a *App) runCaretAction(action string) bool {
+	if move := a.caretMotion(action); move != nil {
+		a.moveCaret(move, 1)
+		return true
+	}
 	switch action {
 	case "scroll_left":
-		a.moveCaret(a.prevPos)
+		a.moveCaret(a.prevPos, 1)
 	case "scroll_right":
-		a.moveCaret(a.nextPos)
+		a.moveCaret(a.nextPos, 1)
 	case "scroll_down":
 		a.moveCaretLines(1, 1)
 	case "scroll_up":
@@ -249,6 +253,12 @@ func (a *App) runCaretAction(action string) bool {
 		a.recordJump()
 		if at, ok := a.textPageFrom(a.pageCount-1, -1); ok {
 			a.placeCaret(caretPos{at, len(a.caretPage(at).chars) - 1})
+		}
+	case "swap_ends":
+		if c := a.caret; c.mode != caretMoving {
+			at := c.anchor
+			c.anchor = c.at
+			a.placeCaret(at)
 		}
 	case "copy":
 		if a.caret.mode == caretMoving {
@@ -280,65 +290,90 @@ func (a *App) runCaretAction(action string) bool {
 	return true
 }
 
-// handleCaretToken takes the keys the caret adds, with any count.
+// caretKeys are the caret's own keys, which mean these while it is there
+// whatever else they are bound to. The actions can be bound to more.
+var caretKeys = map[string]string{
+	"w": "next_word", "b": "prev_word", "e": "word_end",
+	"0": "line_start", "^": "line_start", "$": "line_end",
+	"}": "next_paragraph", "{": "prev_paragraph",
+	"o": "swap_ends",
+}
+
+// handleCaretToken takes the caret's own keys, with any count.
 func (a *App) handleCaretToken(token string) bool {
 	if a.caret == nil || len(a.sequence) > 0 || token == "0" && a.pendingCount != "" {
 		return false
 	}
-	var move func(caretPos) (caretPos, bool)
-	switch token {
-	case "w":
-		move = a.nextWord
-	case "b":
-		move = a.prevWord
-	case "e":
-		move = a.wordEnd
-	case "0", "^":
-		move = func(p caretPos) (caretPos, bool) { return caretPos{p.page, a.lineAt(p).first}, true }
-	case "$":
-		move = func(p caretPos) (caretPos, bool) { return caretPos{p.page, a.lineAt(p).last}, true }
-	case "}":
-		move = a.nextParagraph
-	case "{":
-		move = a.prevParagraph
-	case "o":
-		a.pendingCount = ""
-		if c := a.caret; c.mode != caretMoving {
-			at := c.anchor
-			c.anchor = c.at
-			a.placeCaret(at)
-		}
-		return true
-	case "g":
-		if a.pendingCount == "" {
-			return false // the start of gg
-		}
+	if token == "g" && a.pendingCount != "" { // alone, it starts gg
 		if page, ok := a.resolvePageInput(a.pendingCount); ok {
 			a.recordJump()
 			a.caretToPage(page, 1)
 		}
 		a.pendingCount = ""
 		return true
-	default:
+	}
+	action, ok := caretKeys[token]
+	if !ok {
 		return false
 	}
 	count, _ := strconv.Atoi(a.pendingCount)
 	a.pendingCount = ""
-	at := a.caret.at
-	for range clampInt(count, 1, 10000) {
+	if move := a.caretMotion(action); move != nil {
+		a.moveCaret(move, clampInt(count, 1, 10000))
+	} else {
+		a.runCaretAction(action)
+	}
+	return true
+}
+
+// caretMotion is the motion of an action that only moves the caret.
+func (a *App) caretMotion(action string) func(caretPos) (caretPos, bool) {
+	switch action {
+	case "next_word":
+		return a.nextWord
+	case "prev_word":
+		return a.prevWord
+	case "word_end":
+		return a.wordEnd
+	case "line_start":
+		return func(p caretPos) (caretPos, bool) { return caretPos{p.page, a.lineAt(p).first}, true }
+	case "line_end":
+		return func(p caretPos) (caretPos, bool) { return caretPos{p.page, a.lineAt(p).last}, true }
+	case "next_paragraph":
+		return a.nextParagraph
+	case "prev_paragraph":
+		return a.prevParagraph
+	}
+	return nil
+}
+
+// caretOnly is the handler of an action that does nothing without the caret.
+func caretOnly(action string) func(*App) error {
+	return do(func(a *App) {
+		if a.caret == nil {
+			a.message = "there is no cursor on the page to move"
+			return
+		}
+		a.runCaretAction(action)
+	})
+}
+
+// moveCaret moves the caret where move says, count times or as often as it
+// can.
+func (a *App) moveCaret(move func(caretPos) (caretPos, bool), count int) {
+	at, moved := a.caret.at, false
+	for range count {
 		next, ok := move(at)
-		if !ok || next == at {
+		if !ok {
+			break
+		}
+		moved = true
+		if next == at {
 			break
 		}
 		at = next
 	}
-	a.placeCaret(at)
-	return true
-}
-
-// moveCaret moves the caret where move says, if it can.
-func (a *App) moveCaret(move func(caretPos) (caretPos, bool)) {
-	if at, ok := move(a.caret.at); ok {
+	if moved {
 		a.placeCaret(at)
 	}
 }
