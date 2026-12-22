@@ -27,13 +27,14 @@ func (a *App) drawContinuousPages(renderer *sdl.Renderer) {
 	margin := a.renderMargin()
 	minY := a.scrollY - margin
 	maxY := a.scrollY + float64(viewportH) + margin
-	var shown []shownPage
+	shown := a.shownPages[:0]
 	a.forEachContinuousPage(minY, maxY, func(page int, x, y, width, height float64) {
 		if x+width < 0 || x > float64(viewportW) || y+height < 0 || y > float64(viewportH) {
 			return
 		}
 		shown = append(shown, shownPage{page, x, y, width, height})
 	})
+	a.shownPages = shown
 	a.drawShownPages(renderer, shown)
 	a.drawSelection(renderer)
 	a.drawOverviewSelection(renderer)
@@ -64,7 +65,7 @@ func (a *App) drawSinglePage(renderer *sdl.Renderer) {
 	}
 	viewportW, viewportH := a.viewportSize()
 	row := a.rows[a.pageToRow[a.page]]
-	var shown []shownPage
+	shown := a.shownPages[:0]
 	for i, page := range row.pages {
 		x, y := a.rowPageScreenOrigin(row, i)
 		if x+row.pageW[i] < 0 || x > float64(viewportW) || y+row.pageH[i] < 0 || y > float64(viewportH) {
@@ -72,6 +73,7 @@ func (a *App) drawSinglePage(renderer *sdl.Renderer) {
 		}
 		shown = append(shown, shownPage{page, x, y, row.pageW[i], row.pageH[i]})
 	}
+	a.shownPages = shown
 	a.drawShownPages(renderer, shown)
 	a.drawSelection(renderer)
 }
@@ -79,14 +81,15 @@ func (a *App) drawSinglePage(renderer *sdl.Renderer) {
 func (a *App) drawPage(renderer *sdl.Renderer, page int, x, y, width, height float64) {
 	// A page turned by quarter turns is styled as the page element; the
 	// style's box would not fit one turned otherwise.
-	st := a.style(config.ElementPage)
+	st, fill := &a.pageStyles[0], &a.pageStyles[1]
+	*st = a.style(config.ElementPage)
 	styled := math.Mod(normalizeRotation(a.rotation), 90) == 0
 	box := sdl.FRect{X: float32(x), Y: float32(y), W: float32(width), H: float32(height)}
 	if styled {
-		fill := st
+		*fill = *st
 		fill.Shadow.V, fill.BorderWidth.V = config.Shadow{}, 0
-		a.drawBox(renderer, &fill, box)
-		defer a.finishPageBox(renderer, &st, box)
+		a.drawBox(renderer, fill, box)
+		defer a.finishPageBox(renderer, st, box)
 	} else {
 		_ = a.drawPageBackground(renderer, x, y, page)
 	}
@@ -95,7 +98,7 @@ func (a *App) drawPage(renderer *sdl.Renderer, page int, x, y, width, height flo
 	var tiles []*renderedTile
 	if a.overview != nil {
 		if thumb, ok := a.cache.get(thumbnailKey(page)); ok {
-			tiles = []*renderedTile{thumb}
+			tiles = append(a.pageTilesDrawn[:0], thumb)
 		}
 	} else {
 		tiles = a.visiblePageTiles(page, version, x, y, viewportW, viewportH)
@@ -119,10 +122,11 @@ func (a *App) visiblePageTiles(page int, version tileVersion, x, y float64, view
 		pageRect := mupdf.DeviceRect(a.pageMetrics[page].bounds, scale)
 		viewport := sdl.FRect{W: float32(viewportW), H: float32(viewportH)}
 		onScreen := a.pageDeviceArea(page, x, y, viewport, scale)
-		needed := tilesCovering(pageRect, onScreen)
+		needed := tilesCovering(a.coveringTiles[:0], pageRect, onScreen)
+		a.coveringTiles = needed
 		if len(needed) > 0 {
 			allPresent := true
-			covered := make([]*renderedTile, 0, len(needed))
+			covered := a.pageTilesDrawn[:0]
 			for _, pt := range needed {
 				tile, ok := a.cache.get(tileKey{page: page, scale: scale, x: pt.X, y: pt.Y, version: version})
 				if !ok {
@@ -131,6 +135,7 @@ func (a *App) visiblePageTiles(page int, version tileVersion, x, y float64, view
 				}
 				covered = append(covered, tile)
 			}
+			a.pageTilesDrawn = covered
 			if allPresent {
 				return covered
 			}
@@ -164,29 +169,46 @@ func (a *App) finishPageBox(renderer *sdl.Renderer, st *config.Style, rect sdl.F
 		// As far as the shadow reaches, and a little, for the clips.
 		reach := int32(math.Ceil(float64(a.px(math.Abs(layer.Spread))))) + blurMargin(spec.blur) + 2
 		extent := sdl.Rect{X: box.X + dx - reach, Y: box.Y + dy - reach, W: box.W + 2*reach, H: box.H + 2*reach}
-		beside, whole := rectsOutside(extent, a.pageBoxes, box)
+		beside, whole := a.shadowParts.split(extent, a.pageBoxes, box)
 		if whole {
 			a.drawMask(renderer, spec, box.X+dx, box.Y+dy, clr)
 			continue
 		}
+		viewportW, viewportH := a.viewportSize()
+		clipped := false
 		for _, part := range beside {
+			if part.X >= int32(viewportW) || part.Y >= int32(viewportH) || part.X+part.W <= 0 || part.Y+part.H <= 0 {
+				continue
+			}
+			if clipped {
+				a.clips = a.clips[:len(a.clips)-1] // replaced by the next, not taken away between
+			}
 			a.pushClip(renderer, sdl.FRect{X: float32(part.X), Y: float32(part.Y), W: float32(part.W), H: float32(part.H)})
+			clipped = true
 			a.drawMask(renderer, spec, box.X+dx, box.Y+dy, clr)
+		}
+		if clipped {
 			a.popClip(renderer)
 		}
 	}
 	a.drawDefaultBox(renderer, st, rect, boxBorder)
 }
 
-// rectsOutside is the parts of r outside every one of holes but own, and
-// whether that is the whole of r, none of them reaching into it.
-func rectsOutside(r sdl.Rect, holes []sdl.Rect, own sdl.Rect) (parts []sdl.Rect, whole bool) {
-	parts, whole = []sdl.Rect{r}, true
+// outsideRects is what is left of a rect once others are cut out of it. It
+// keeps the slices that takes, so that drawing need not allocate them.
+type outsideRects struct{ parts, next []sdl.Rect }
+
+// split is the parts of r outside every one of holes but own, and whether
+// that is the whole of r, none of them reaching into it. The parts are good
+// until it is called again.
+func (o *outsideRects) split(r sdl.Rect, holes []sdl.Rect, own sdl.Rect) (parts []sdl.Rect, whole bool) {
+	parts, whole = append(o.parts[:0], r), true
+	next := o.next
 	for _, hole := range holes {
 		if hole == own {
 			continue
 		}
-		var next []sdl.Rect
+		next = next[:0]
 		for _, p := range parts {
 			cut := intersectRects(p, hole)
 			if cut.W == 0 || cut.H == 0 {
@@ -208,8 +230,9 @@ func rectsOutside(r sdl.Rect, holes []sdl.Rect, own sdl.Rect) (parts []sdl.Rect,
 				next = append(next, sdl.Rect{X: cut.X + cut.W, Y: cut.Y, W: right - cut.X - cut.W, H: cut.H})
 			}
 		}
-		parts = next
+		parts, next = next, parts
 	}
+	o.parts, o.next = parts, next
 	return parts, whole
 }
 
@@ -221,11 +244,12 @@ func (a *App) drawTile(renderer *sdl.Renderer, tile *renderedTile, x, y float64,
 	if !ok {
 		return
 	}
+	a.drawRects[0] = dst
 	if normalizeRotation(a.rotation) == 0 {
-		sdl.RenderTexture(renderer, tile.texture, nil, &dst)
+		sdl.RenderTexture(renderer, tile.texture, nil, &a.drawRects[0])
 		return
 	}
-	sdl.RenderTextureRotated(renderer, tile.texture, nil, &dst, a.rotation, nil, sdl.FlipNone)
+	sdl.RenderTextureRotated(renderer, tile.texture, nil, &a.drawRects[0], a.rotation, nil, sdl.FlipNone)
 }
 
 // tileRect is where a tile of the page whose screen origin is (x, y) is
@@ -337,11 +361,12 @@ func (a *App) prefetchVisiblePages() {
 	}
 	area := sdl.FRect{Y: float32(-margin), W: viewport.W, H: viewport.H + float32(2*margin)}
 
-	var visible, prefetch []tileCandidate
+	visible, prefetch := a.visibleTiles[:0], a.nearbyTiles[:0]
 	a.forEachDisplayedPage(margin, func(page int, x, y float64) {
 		pageRect := mupdf.DeviceRect(a.pageMetrics[page].bounds, scale)
 		onScreen := a.pageDeviceArea(page, x, y, viewport, scale)
-		for _, pt := range tilesCovering(pageRect, a.pageDeviceArea(page, x, y, area, scale)) {
+		a.coveringTiles = tilesCovering(a.coveringTiles[:0], pageRect, a.pageDeviceArea(page, x, y, area, scale))
+		for _, pt := range a.coveringTiles {
 			rect := tileRect(pageRect, pt.X, pt.Y)
 			c := tileCandidate{key: tileKey{page: page, scale: scale, x: pt.X, y: pt.Y, version: a.tileVersion(page)}, rect: rect, distance: rectDistance(rect, onScreen)}
 			if c.distance == 0 {
@@ -352,28 +377,8 @@ func (a *App) prefetchVisiblePages() {
 		}
 	})
 
-	wanted := make(map[tileKey]bool, len(visible)+len(prefetch))
-	onScreen := make(map[tileKey]bool, len(visible))
-	protected := make(map[tileKey]bool, 2*len(visible))
-	for _, c := range visible {
-		wanted[c.key], onScreen[c.key] = true, true
-		protected[c.key], protected[thumbnailKey(c.key.page)] = true, true
-	}
-	for _, c := range prefetch {
-		wanted[c.key] = true
-	}
-	a.addCanvasRenders(wanted, onScreen, protected)
-	a.cache.protected = protected
-	if a.renderWorker != nil {
-		a.renderWorker.SetWanted(wanted)
-		a.renderWorker.SetVisible(onScreen)
-		a.renderWorker.DrainUnwanted(a.renderGeneration)
-	}
-	for key := range a.renderPending {
-		if !wanted[key] {
-			delete(a.renderPending, key)
-		}
-	}
+	a.visibleTiles, a.nearbyTiles = visible, prefetch
+	a.setWantedTiles(visible, prefetch)
 
 	for _, c := range visible {
 		a.requestTile(c.key, c.rect, 0)
@@ -385,7 +390,7 @@ func (a *App) prefetchVisiblePages() {
 	}
 	a.requestCanvasRenders()
 	if a.hasPendingVisibleRender() {
-		a.preemptNonVisibleRender(onScreen)
+		a.preemptNonVisibleRender(a.onScreenTiles)
 		key.pendingCount = len(a.renderPending)
 		key.canvasAsked = len(a.canvas.asked)
 		a.lastPrefetch, a.prefetchValid = key, true
@@ -405,6 +410,66 @@ func (a *App) prefetchVisiblePages() {
 	key.canvasAsked = len(a.canvas.asked)
 	a.lastPrefetch, a.prefetchValid = key, true
 }
+
+// setWantedTiles tells the cache and the render worker which tiles the view
+// wants, unless they are those it wanted last, as from most frames of a
+// scroll to the next.
+func (a *App) setWantedTiles(visible, nearby []tileCandidate) {
+	canvas := len(a.canvas.thumbs)+len(a.canvas.tiles) > 0
+	if !canvas && a.wantedTilesUnchanged(visible, nearby) {
+		return
+	}
+	wanted := make(map[tileKey]bool, len(visible)+len(nearby))
+	onScreen := make(map[tileKey]bool, len(visible))
+	protected := make(map[tileKey]bool, 2*len(visible))
+	a.tileKeys = a.tileKeys[:0]
+	for _, c := range visible {
+		wanted[c.key], onScreen[c.key] = true, true
+		protected[c.key], protected[thumbnailKey(c.key.page)] = true, true
+		a.tileKeys = append(a.tileKeys, c.key)
+	}
+	for _, c := range nearby {
+		wanted[c.key] = true
+		a.tileKeys = append(a.tileKeys, c.key)
+	}
+	a.tileKeysVisible, a.tileKeysFor = len(visible), a.renderWorker
+	if canvas {
+		a.addCanvasRenders(wanted, onScreen, protected)
+		a.forgetWantedTiles()
+	}
+	a.cache.protected, a.onScreenTiles = protected, onScreen
+	if a.renderWorker != nil {
+		a.renderWorker.SetWanted(wanted)
+		a.renderWorker.SetVisible(onScreen)
+		a.renderWorker.DrainUnwanted(a.renderGeneration)
+	}
+	for key := range a.renderPending {
+		if !wanted[key] {
+			delete(a.renderPending, key)
+		}
+	}
+}
+
+func (a *App) wantedTilesUnchanged(visible, nearby []tileCandidate) bool {
+	if len(visible) != a.tileKeysVisible || len(visible)+len(nearby) != len(a.tileKeys) || a.tileKeysFor != a.renderWorker || a.onScreenTiles == nil {
+		return false
+	}
+	for i, c := range visible {
+		if c.key != a.tileKeys[i] {
+			return false
+		}
+	}
+	for i, c := range nearby {
+		if c.key != a.tileKeys[len(visible)+i] {
+			return false
+		}
+	}
+	return true
+}
+
+// forgetWantedTiles has the next setWantedTiles set them whatever they are,
+// after something else has set the tiles the cache and worker keep to.
+func (a *App) forgetWantedTiles() { a.tileKeysVisible = -1 }
 
 // forEachDisplayedPage visits the pages shown in the viewport extended
 // vertically by margin, with their screen origins.

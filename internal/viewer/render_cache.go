@@ -212,18 +212,18 @@ func tileRect(page image.Rectangle, x, y int) image.Rectangle {
 	return image.Rectangle{Min: min, Max: min.Add(image.Pt(renderTileSize, renderTileSize))}.Intersect(page)
 }
 
-// tilesCovering returns the tile coordinates whose rects intersect area,
-// both in device pixels relative to the same page rect.
-func tilesCovering(page, area image.Rectangle) []image.Point {
+// tilesCovering appends to tiles the tile coordinates whose rects intersect
+// area, both in device pixels relative to the same page rect.
+func tilesCovering(tiles []image.Point, page, area image.Rectangle) []image.Point {
 	area = area.Intersect(page)
 	if area.Empty() {
-		return nil
+		return tiles
 	}
 	x0 := (area.Min.X - page.Min.X) / renderTileSize
 	y0 := (area.Min.Y - page.Min.Y) / renderTileSize
 	x1 := (area.Max.X - page.Min.X + renderTileSize - 1) / renderTileSize
 	y1 := (area.Max.Y - page.Min.Y + renderTileSize - 1) / renderTileSize
-	tiles := make([]image.Point, 0, (x1-x0)*(y1-y0))
+	tiles = slices.Grow(tiles, (x1-x0)*(y1-y0))
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
 			tiles = append(tiles, image.Pt(x, y))

@@ -462,6 +462,7 @@ func (a *App) leaveTab() {
 	}
 	clear(a.renderPending)
 	a.prefetchValid = false
+	a.forgetWantedTiles()
 }
 
 // enterTab shows the tab that has just become a.tab, previous being the

@@ -104,6 +104,7 @@ func (a *App) prefetchOverviewThumbnails() {
 	a.addCanvasRenders(wanted, onScreen, protected)
 	defer a.requestCanvasRenders()
 	a.cache.protected = protected
+	a.forgetWantedTiles()
 	if a.renderWorker != nil {
 		a.renderWorker.SetWanted(wanted)
 		a.renderWorker.SetVisible(onScreen)

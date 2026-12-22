@@ -185,6 +185,9 @@ type sdlState struct {
 	drawRects     [2]sdl.FRect                       // rects handed to SDL while drawing, kept to save allocating them
 	clipRects     [2]sdl.Rect                        // integer rects handed to SDL for clip/viewport without heap escapes
 	pageBoxes     []sdl.Rect                         // where the pages drawn this frame are, while they are drawn
+	shownPages    []shownPage                        // the pages drawn this frame, kept to save allocating them
+	pageStyles    [2]config.Style                    // the page element's style, likewise
+	shadowParts   outsideRects                       // where a page's shadow falls, likewise
 	frameStart    time.Time                          // when the current animation frame began
 	// displayFrame is the window's display's refresh interval, or 0 when
 	// unknown; see animationFrameDuration.

@@ -107,17 +107,17 @@ func TestReloadPlaceholderCleanup(t *testing.T) {
 
 func TestTilesCoveringClipsToPage(t *testing.T) {
 	page := image.Rect(10, 20, 2510, 1120) // 2500x1100: 3x2 tiles
-	if got := tilesCovering(page, image.Rect(-100, -100, 5000, 5000)); len(got) != 6 {
+	if got := tilesCovering(nil, page, image.Rect(-100, -100, 5000, 5000)); len(got) != 6 {
 		t.Fatalf("whole page covered by %d tiles, want 6", len(got))
 	}
-	got := tilesCovering(page, image.Rect(1100, 30, 1200, 40))
+	got := tilesCovering(nil, page, image.Rect(1100, 30, 1200, 40))
 	if want := []image.Point{{1, 0}}; !slices.Equal(got, want) {
 		t.Fatalf("tiles = %v, want %v", got, want)
 	}
 	if r := tileRect(page, 2, 1); r != image.Rect(2058, 1044, 2510, 1120) {
 		t.Fatalf("edge tile rect = %v", r)
 	}
-	if got := tilesCovering(page, image.Rect(3000, 3000, 3100, 3100)); got != nil {
+	if got := tilesCovering(nil, page, image.Rect(3000, 3000, 3100, 3100)); got != nil {
 		t.Fatalf("area off the page covered by %v", got)
 	}
 }

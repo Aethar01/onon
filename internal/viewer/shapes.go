@@ -316,6 +316,12 @@ func (a *App) drawMask(renderer *sdl.Renderer, spec maskSpec, x, y int32, clr co
 	full := sdl.Rect{X: x - m.pad, Y: y - m.pad, W: spec.w + 2*m.pad, H: spec.h + 2*m.pad}
 	cols, nCols := maskSpans(m.w, full.W, m.sliceX)
 	rows, nRows := maskSpans(m.h, full.H, m.sliceY)
+	var clip sdl.FRect
+	clipped := len(a.clips) > 0
+	if clipped {
+		c := a.clips[len(a.clips)-1]
+		clip = sdl.FRect{X: float32(c.X), Y: float32(c.Y), W: float32(c.W), H: float32(c.H)}
+	}
 	for i := range nCols {
 		col := cols[i]
 		for j := range nRows {
@@ -328,6 +334,9 @@ func (a *App) drawMask(renderer *sdl.Renderer, spec maskSpec, x, y int32, clr co
 			src, dst := &a.drawRects[0], &a.drawRects[1]
 			*src = sdl.FRect{X: float32(col[0][0]), Y: float32(row[0][0]), W: float32(col[0][1]), H: float32(row[0][1])}
 			*dst = sdl.FRect{X: float32(full.X + col[1][0]), Y: float32(full.Y + row[1][0]), W: float32(col[1][1]), H: float32(row[1][1])}
+			if clipped && (dst.X >= clip.X+clip.W || dst.Y >= clip.Y+clip.H || dst.X+dst.W <= clip.X || dst.Y+dst.H <= clip.Y) {
+				continue
+			}
 			sdl.RenderTexture(renderer, m.texture, src, dst)
 		}
 	}
