@@ -164,6 +164,34 @@ func (a *App) startCaret() bool {
 	return true
 }
 
+// caretFromSelection puts the caret at the end the pointer left of what it has
+// just selected, so that the selection goes on from the keyboard as if it had
+// been made there.
+func (a *App) caretFromSelection() {
+	sel := &a.selection
+	if a.doc == nil || len(sel.parts) == 0 {
+		return
+	}
+	a.caret = &caret{mode: caretSelecting, pages: map[int]*caretPage{}}
+	if sel.mode == mupdf.SelectLines {
+		a.caret.mode = caretSelectingLines
+	}
+	start, end := sel.parts[0], sel.parts[len(sel.parts)-1]
+	first, ok := a.posNear(start.page, quadEdge(start.quads[0], 0.01))
+	last, ok2 := a.posNear(end.page, quadEdge(end.quads[len(end.quads)-1], 0.99))
+	if !ok || !ok2 {
+		a.caret = nil
+		return
+	}
+	a.caret.anchor, a.caret.at = first, last
+	pressed, _ := a.posNear(sel.anchorPage, sel.anchor)
+	released, _ := a.posNear(sel.focusPage, sel.focus)
+	if released.before(pressed) {
+		a.caret.anchor, a.caret.at = last, first
+	}
+	a.pendingRedraw = true
+}
+
 // caretStart is the text select_text_start has the caret start at, if there is
 // any on screen.
 func (a *App) caretStart() (at caretPos, found bool) {
