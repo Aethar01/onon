@@ -78,7 +78,7 @@ Under the hood, onon pairs **MuPDF** for fast, sharp rendering (PDF, EPUB, XPS, 
 Download a release for macOS, Linux or Windows from the [latest release](https://github.com/Aethar01/onon/releases/latest), or install via a package manager:
 
 <details open>
-<summary><strong>macOS</strong> (macOS 26+ on Apple silicon, macOS 15+ on Intel)</summary>
+<summary><strong>macOS</strong> (macOS 26+, Apple silicon)</summary>
 
 Install with [Homebrew](https://brew.sh/):
 
@@ -86,7 +86,7 @@ Install with [Homebrew](https://brew.sh/):
 brew install aethar01/tap/onon
 ```
 
-Or download the `.dmg` for Apple silicon or Intel from the [latest release](https://github.com/Aethar01/onon/releases/latest) and drag `onon.app` into Applications.
+Or download the `.dmg` from the [latest release](https://github.com/Aethar01/onon/releases/latest) and drag `onon.app` into Applications.
 
 </details>
 

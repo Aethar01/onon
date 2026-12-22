@@ -14,20 +14,11 @@ env:
 
 jobs:
   macos:
-    name: Build macOS ${{ matrix.goarch }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Homebrew's libraries need at least the macOS they were built for,
-          # which is the runner's, so that is the oldest the app opens on.
-          - runner: macos-15-intel
-            goarch: amd64
-            macos: "15.0"
-          - runner: macos-26
-            goarch: arm64
-            macos: "26.0"
+    # Apple silicon only, as Homebrew no longer builds its libraries for Intel.
+    name: Build macOS arm64
+    # Homebrew's libraries need at least the macOS they were built for, which
+    # is the runner's, so this is also the LSMinimumSystemVersion in Info.plist.
+    runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,14 +49,14 @@ jobs:
         env:
           CGO_ENABLED: 1
           GOOS: darwin
-          GOARCH: ${{ matrix.goarch }}
+          GOARCH: arm64
         run: |
           mkdir -p dist
           go build -trimpath -ldflags "-s -w -X onon/internal/config.Version=${VERSION}" -o dist/onon .
 
       - name: Package
         run: |
-          name="onon-${VERSION}-darwin-${{ matrix.goarch }}"
+          name="onon-${VERSION}-darwin-arm64"
           version="${VERSION#v}"
           app="onon.app"
 
@@ -73,13 +64,12 @@ jobs:
           cp dist/onon "$app/Contents/MacOS/onon"
 
           sed -e "s/@VERSION@/${version}/" -e "s/@BUILD@/${GITHUB_RUN_NUMBER}/" \
-            -e "s/@MACOS@/${{ matrix.macos }}/" \
             assets/macos/Info.plist > "$app/Contents/Info.plist"
           plutil -lint "$app/Contents/Info.plist"
 
           cp assets/macos/onon.icns "$app/Contents/Resources/onon.icns"
-          # macOS 26 and later take the adaptive icon from Assets.car, which
-          # assets/icon/build.sh compiles from onon.icon; macOS 15 uses onon.icns.
+          # The adaptive icon, which assets/icon/build.sh compiles from
+          # onon.icon and macOS takes over onon.icns.
           cp assets/macos/Assets.car "$app/Contents/Resources/Assets.car"
 
           dylibbundler -od -b -x "$app/Contents/MacOS/onon" -d "$app/Contents/Frameworks" -p "@executable_path/../Frameworks"
@@ -97,7 +87,7 @@ jobs:
           # Info.plist must not promise an older macOS than any of it needs.
           needs="$(otool -l "$app/Contents/MacOS/onon" "$app"/Contents/Frameworks/*.dylib | awk '$1 == "minos" { print int($2) }' | sort -nu | tail -n1)"
           echo "Requires macOS ${needs}"
-          test "$needs" -le "$(cut -d. -f1 <<< "${{ matrix.macos }}")"
+          test "$needs" -le "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist" | cut -d. -f1)"
           env -u DYLD_LIBRARY_PATH "$app/Contents/MacOS/onon" -v
           codesign --force --deep --sign - "$app"
 
@@ -109,8 +99,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: onon-${{ github.ref_name }}-darwin-${{ matrix.goarch }}
-          path: onon-${{ github.ref_name }}-darwin-${{ matrix.goarch }}.dmg
+          name: onon-${{ github.ref_name }}-darwin-arm64
+          path: onon-${{ github.ref_name }}-darwin-arm64.dmg
           if-no-files-found: error
 
   windows:
