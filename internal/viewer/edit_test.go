@@ -64,8 +64,8 @@ func TestUndoTracksSavedState(t *testing.T) {
 	app.docPath = t.TempDir() + "/doc.pdf"
 	highlight := func() {
 		app.handleSDLMouseButton(&sdl.MouseButtonEvent{Type: sdl.EventMouseButtonDown, Button: uint8(sdl.ButtonLeft), Clicks: 2, X: screenX(120), Y: lineY})
-		app.config.AnnotationColors = config.Default().AnnotationColors
-		app.highlightSelection(0)
+		app.config.Annotations = config.Default().Annotations
+		app.runAction("highlight_selection")
 	}
 
 	highlight()
@@ -99,7 +99,7 @@ func TestAutosave(t *testing.T) {
 	path := testpdf.Write(t, "one two three")
 	app := tabsApp(t, path)
 	app.setKeyBindings(app.config.KeyBindings)
-	app.config.AnnotationColors = config.Default().AnnotationColors
+	app.config.Annotations = config.Default().Annotations
 	saved := func() int { return annotationsIn(t, path) }
 	highlight := func() {
 		tokens(app, "v", "v", "e")
@@ -136,7 +136,7 @@ func TestAutosaveOnLeavingTabs(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.setKeyBindings(app.config.KeyBindings)
-	app.config.AnnotationColors = config.Default().AnnotationColors
+	app.config.Annotations = config.Default().Annotations
 	app.config.Autosave = true
 	mark := func() string {
 		tokens(app, "v", "v", "e")

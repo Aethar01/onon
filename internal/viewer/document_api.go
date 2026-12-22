@@ -209,21 +209,17 @@ func (a *App) AddAnnotation(annotation config.DocumentAnnotation, color *[3]uint
 	if err != nil {
 		return 0, err
 	}
-	kind := mupdf.AnnotationOther
-	for k, name := range annotationTypeNames {
-		if name == annotation.Type {
-			kind = k
-		}
+	kind, ok := annotationKinds[annotation.Type]
+	style := annotation.Type
+	if annotation.Type == "note" {
+		kind, style, ok = mupdf.AnnotationNote, "highlight", true
 	}
-	if kind == mupdf.AnnotationOther {
+	if !ok {
 		return 0, fmt.Errorf("unknown type %q: expected highlight, underline, strikeout or note", annotation.Type)
 	}
 	if color == nil {
-		palette := a.annotationPalette()
-		if len(palette) == 0 {
-			return 0, fmt.Errorf("no annotation colours are set")
-		}
-		color = &palette[clampInt(a.highlightColor, 0, len(palette)-1)]
+		last := a.styleMark(style).color
+		color = &last
 	}
 	quads := make([]mupdf.Quad, len(annotation.Quads))
 	for i, r := range annotation.Quads {
@@ -233,7 +229,14 @@ func (a *App) AddAnnotation(annotation config.DocumentAnnotation, color *[3]uint
 }
 
 func (a *App) EditAnnotation(page, id int, changes config.DocumentAnnotationChanges) error {
-	return a.editAnnotationByID(page, func(index int) error { return a.doc.EditAnnotation(index, id, changes.Color, changes.Note) })
+	edit := mupdf.AnnotationEdit{Color: changes.Color, Note: changes.Note}
+	if changes.Type != "" {
+		var ok bool
+		if edit.Kind, ok = annotationKinds[changes.Type]; !ok {
+			return fmt.Errorf("unknown type %q: expected highlight, underline or strikeout", changes.Type)
+		}
+	}
+	return a.editAnnotationByID(page, func(index int) error { return a.doc.EditAnnotation(index, id, edit) })
 }
 
 func (a *App) DeleteAnnotation(page, id int) error {

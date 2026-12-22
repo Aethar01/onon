@@ -68,7 +68,7 @@ Under the hood, onon pairs **MuPDF** for fast, sharp rendering (PDF, EPUB, XPS, 
 
 - **Keyboard-first reading** — Vim motions (`j`/`k` scroll, `J`/`K` pages, `gg`/`G`, numeric counts), a persistent jump list (`Ctrl-O`/`Ctrl-I`), per-document marks (`"` and `'`), continuous or single-page layouts, dual-page spreads (`d`), margin trimming, hover link previews, home-row link hints (`f`), and presentation mode (`F5`).
 - **Vim-style search & outlines** — Search forward (`/`) and backward (`?`) with inline modifiers for case (`\C`), whole words (`\<word\>`), Go regular expressions (`\v`), and current-page scope (`\%.p`). Browse all matches (`gm`) or filter the folding document outline (`o`) while previewing destinations live.
-- **Annotations, forms & sessions** — Select text with the mouse or from the keyboard (`v`), copy it (`y`), highlight, underline or strike it out in customisable colours (`H`), add notes (`i`), go through them (`]`/`[`) or list them all (`ga`), edit or delete them (`x` or right-click), undo/redo (`u`/`U`), fill PDF forms, and write changes directly back into the PDF (`:w`). Every document's place, zoom, marks, recent history and open tabs persist in SQLite.
+- **Annotations, forms & sessions** — Select text with the mouse or from the keyboard (`v`), copy it (`y`), annotate it (`i`) with highlights, underlines, strikeouts and notes of your own naming, highlight at once (`H`), go through them (`]`/`[`) or list them all (`ga`), edit or delete them (`x` or right-click), undo/redo (`u`/`U`), fill PDF forms, and write changes directly back into the PDF (`:w`). Every document's place, zoom, marks, recent history and open tabs persist in SQLite.
 - **Tabs & editor workflows** — Open multiple documents in tabs along the title row, top, bottom or a resizable sidebar (or use native macOS window tabs with `native_tabs = true`). Documents reload automatically when LaTeX, Typst or another tool rebuilds them, and `--unique --goto PAGE:X:Y` lets editors such as Neovim and VS Code drive an open window directly.
 - **Remote documents** — Open files over HTTP/HTTPS, SSH/SFTP (`me@host:paper.pdf`) and WebDAV (`davs://`), complete with in-app credential prompts, caching, auto-reload, `#page=N` fragments, and `:w` saving edits back over SSH or WebDAV. Register shorthand schemes of your own in Lua (`onon arxiv:2401.12345`).
 - **Lua configuration, themes & plugins** — Start with zero configuration, or open `config.lua` with `:config` and reload live with `:reload-config`. Choose built-in themes (`moss`, `birch`, `classic`) via `:theme`, restyle any UI element down to SVG paths and experimental GLSL shaders, or add plugins and custom interactive panels with `onon.ui.create`.
@@ -167,7 +167,8 @@ Counts work as in Vim (`10j`, `3J`). System shortcuts (`Cmd`/`Ctrl` + `F`, `Z`, 
 | `Ctrl-O` / `Ctrl-I` | Jump back / forward in jump history |
 | `Ctrl-R` | Toggle alternate (dark) colours |
 | `v` / `y` | Select text from the keyboard / copy it |
-| `H` / `i` | Highlight, underline or strike out the selection / write a note on it |
+| `i` | Annotate the selection, or change the annotation there: highlights, underline, strike out, note |
+| `H` | Highlight the selection in the last colour used |
 | `]` / `[` / `ga` | Next / previous annotation / list of annotations |
 | `x` / `u` / `U` | Delete annotation / undo / redo |
 | `gt` / `gT` | Next / previous tab (`Ctrl-T` / `Cmd-T` for new tab) |

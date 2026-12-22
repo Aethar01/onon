@@ -318,7 +318,7 @@ func (a *App) openAnnotationMenu(e *sdl.MouseButtonEvent) bool {
 	}
 	rows := []uiRow{
 		{index: 0, text: boolWord(target.Note == "", "Add a note…", "Edit note…"), value: "note"},
-		{index: 1, text: "Change colour…", value: "colour"},
+		{index: 1, text: "Change…", value: "change"},
 		{index: 2, text: "Delete", value: "delete"},
 	}
 	a.showRowList("annotation-menu", target.title(), rows, 25, 20, func(view *uiView) {
@@ -332,8 +332,9 @@ func (a *App) openAnnotationMenu(e *sdl.MouseButtonEvent) bool {
 			case "delete":
 				a.closeUIView(view, false)
 				a.deleteAnnotation(target)
-			case "colour":
-				a.recolourAnnotation(target, a.closeAllUI)
+			case "change":
+				a.closeUIView(view, false)
+				a.pickAnnotation(&target, false)
 			}
 		}
 	})
@@ -345,18 +346,6 @@ func (a *App) openAnnotationMenu(e *sdl.MouseButtonEvent) bool {
 func (t *annotationTarget) title() string {
 	kind := t.kindName()
 	return cmp.Or(t.Author, strings.ToUpper(kind[:min(1, len(kind))])+kind[min(1, len(kind)):], "Annotation")
-}
-
-// recolourAnnotation offers the colours for target over the menu open, done
-// closing what it should once one is chosen.
-func (a *App) recolourAnnotation(target annotationTarget, done func()) {
-	palette := a.annotationPalette()
-	a.pickColor("Annotation colour", palette, nil, true, func(i int) {
-		done()
-		if a.editPage(target.page, func() error { return a.doc.EditAnnotation(target.page, target.ID, &palette[i], nil) }) {
-			a.highlightColor = i
-		}
-	})
 }
 
 // visitAnnotation goes to the next annotation, or with step -1 the one

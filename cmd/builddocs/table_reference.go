@@ -121,7 +121,7 @@ var luaTableGroups = []luaTableGroup{
 				{"page", "integer", "The 1-based page to add it to."},
 				{"quads", "[Rectangle](#rectangle)[]", "The areas to mark. A `note` is put at the first."},
 				{"type", "string", "`highlight`, `underline`, `strikeout` or `note`, an icon that marks no text; `highlight` unless given."},
-				{"color", "string", "Its colour, as `#rrggbb`; the last one used unless given."},
+				{"color", "string", "Its colour, as `#rrggbb` or by name, as the `annotations` option has it; the last one used for its type unless given."},
 				{"note", "string", "Its note, which may have several lines."},
 			}},
 			{"Page link", "Each of a [Page links result](#page-links-result)'s `links`.", []luaField{

@@ -159,8 +159,18 @@ func (a *App) commandCompletions() ([]completionItem, int, int) {
 	argEnd := nextSpaceRune(a.input.Value, argStart)
 	arg := sliceRunes(a.input.Value, argStart, a.input.Cursor)
 	switch cmd {
+	case "annotate": // whose names have spaces
+		argEnd = len([]rune(a.input.Value))
+		arg = sliceRunes(a.input.Value, argStart, a.input.Cursor)
 	case "open", "tabnew", "tabe", "tabedit":
 		return a.openPathCompletions(arg), argStart, argEnd
+	}
+	if cmd == "annotate" {
+		items := []completionItem{}
+		for _, name := range a.annotateCompletions(arg) {
+			items = append(items, completionItem{value: name, display: name})
+		}
+		return items, argStart, argEnd
 	}
 	if cmd == "theme" && a.runtime != nil {
 		items := []completionItem{}

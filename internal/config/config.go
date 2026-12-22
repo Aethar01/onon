@@ -30,7 +30,7 @@ type Config struct {
 	HintChars             string
 	AltColorsKeepImages   bool
 	TrimMargins           bool
-	AnnotationColors      []string
+	Annotations           []Annotation
 	LinkPreview           bool
 	DualPage              bool
 	FirstPageOffset       bool

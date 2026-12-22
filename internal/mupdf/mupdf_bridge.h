@@ -160,7 +160,7 @@ int onon_undo(onon_doc *handle, int redo, int page_number, char **err);
 int onon_edit_position(onon_doc *handle);
 int onon_page_annots(onon_doc *handle, int page_number, onon_annot_result *out, char **err);
 void onon_free_annots(onon_annot_result *result);
-int onon_edit_annot(onon_doc *handle, int page_number, int id, const float *rgb, const char *contents, char **err);
+int onon_edit_annot(onon_doc *handle, int page_number, int id, int type, const float *rgb, const char *contents, char **err);
 int onon_widget_at(onon_doc *handle, int page_number, float x, float y, onon_widget_info *out, char **err);
 int onon_widget_options(onon_doc *handle, int page_number, int index, char ***out, int *count, char **err);
 int onon_widget_edit(onon_doc *handle, int page_number, int index, const char *value, char **err);

@@ -27,50 +27,6 @@ type noteEditor struct {
 	save func(a *App, text string) error
 }
 
-// annotate runs the annotate action: it opens a note on the selection, which
-// it highlights, or on the annotation at the cursor or pointer, or else a new
-// note there.
-func (a *App) annotate() {
-	if a.overview != nil || !a.canAnnotate() {
-		return
-	}
-	a.refreshStaleSelection()
-	if !a.selection.empty() {
-		if palette, ok := a.markReady(); ok {
-			parts := a.selection.parts
-			a.openNote(parts[0].page, parts[0].quads[0].Bounds(), "Note", "", false, func(a *App, text string) error {
-				if err := a.markParts(mupdf.AnnotationHighlight, parts, palette, text); err != nil {
-					return err
-				}
-				a.selectionMarked()
-				return nil
-			})
-		}
-		return
-	}
-	if target, ok := a.annotationHere(); ok {
-		a.editAnnotationNote(target, false)
-		return
-	}
-	palette := a.annotationPalette()
-	page, at, ok := a.newNotePlace()
-	switch {
-	case !ok:
-		a.message = "point at a page to put a note on it"
-	case len(palette) == 0:
-		a.message = "annotation_colors has no valid colours"
-	default:
-		color := palette[clampInt(a.highlightColor, 0, len(palette)-1)]
-		a.openNote(page, at, "Note", "", false, func(a *App, text string) error {
-			if _, err := a.doc.AddAnnotation(page, mupdf.AnnotationNote, []mupdf.Quad{boxQuad(at)}, color, text); err != nil {
-				return err
-			}
-			a.pageEdited(page)
-			return nil
-		})
-	}
-}
-
 // newNotePlace is where a new note's icon goes: in the margin beside the
 // cursor's line, or at the pointer, kept on the page.
 func (a *App) newNotePlace() (int, mupdf.Rect, bool) {
@@ -98,7 +54,7 @@ func (a *App) newNotePlace() (int, mupdf.Rect, bool) {
 // over.
 func (a *App) editAnnotationNote(t annotationTarget, over bool) {
 	a.openNote(t.page, t.box(), t.title(), t.Note, over, func(a *App, text string) error {
-		if err := a.doc.EditAnnotation(t.page, t.ID, nil, &text); err != nil {
+		if err := a.doc.EditAnnotation(t.page, t.ID, mupdf.AnnotationEdit{Note: &text}); err != nil {
 			return err
 		}
 		a.pageEdited(t.page)

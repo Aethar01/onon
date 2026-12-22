@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"context"
 
 	lua "github.com/yuin/gopher-lua"
@@ -80,14 +81,8 @@ func newLuaDocumentTable(L *lua.LState, rt *Runtime) *lua.LTable {
 		if !ok {
 			L.ArgError(1, "expected a page")
 		}
-		kind, ok := spec.RawGetString("type").(lua.LString)
-		if !ok && spec.RawGetString("type") != lua.LNil {
-			L.ArgError(1, "expected type to be a string")
-		} else if !ok {
-			kind = "highlight"
-		}
 		changes := luaAnnotationChanges(L, 1)
-		annotation := DocumentAnnotation{Page: int(page), Type: string(kind), Quads: luaRects(L, 1, spec.RawGetString("quads"))}
+		annotation := DocumentAnnotation{Page: int(page), Type: cmp.Or(changes.Type, "highlight"), Quads: luaRects(L, 1, spec.RawGetString("quads"))}
 		if changes.Note != nil {
 			annotation.Note = *changes.Note
 		}
@@ -101,7 +96,7 @@ func newLuaDocumentTable(L *lua.LState, rt *Runtime) *lua.LTable {
 	L.SetField(document, "edit_annotation", L.NewFunction(func(L *lua.LState) int {
 		page, id, changes := L.CheckInt(1), L.CheckInt(2), luaAnnotationChanges(L, 3)
 		if changes == (DocumentAnnotationChanges{}) {
-			L.ArgError(3, "expected a note or color")
+			L.ArgError(3, "expected a type, note or color")
 		}
 		if err := editor(L, "edit_annotation").EditAnnotation(page, id, changes); err != nil {
 			L.RaiseError("document.edit_annotation: %v", err)
@@ -151,10 +146,17 @@ func luaAnnotationsQuery(name string, arg int, host func(*lua.LState) any) lua.L
 	}
 }
 
-// luaAnnotationChanges reads the note and color of the table at arg.
+// luaAnnotationChanges reads the type, note and color of the table at arg.
 func luaAnnotationChanges(L *lua.LState, arg int) DocumentAnnotationChanges {
 	var changes DocumentAnnotationChanges
 	table := L.CheckTable(arg)
+	switch kind := table.RawGetString("type").(type) {
+	case *lua.LNilType:
+	case lua.LString:
+		changes.Type = string(kind)
+	default:
+		L.ArgError(arg, "expected type to be a string")
+	}
 	switch note := table.RawGetString("note").(type) {
 	case *lua.LNilType:
 	case lua.LString:
@@ -166,13 +168,13 @@ func luaAnnotationChanges(L *lua.LState, arg int) DocumentAnnotationChanges {
 	switch raw := table.RawGetString("color").(type) {
 	case *lua.LNilType:
 	case lua.LString:
-		color, err := parseColorOption(string(raw))
+		color, err := ParseAnnotationColor(string(raw), cmp.Or(changes.Type, "highlight"))
 		if err != nil {
 			L.ArgError(arg, err.Error())
 		}
 		changes.Color = &color
 	default:
-		L.ArgError(arg, "expected color to be a string, as #rrggbb")
+		L.ArgError(arg, "expected color to be a string")
 	}
 	return changes
 }

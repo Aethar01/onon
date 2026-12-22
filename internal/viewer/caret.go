@@ -323,12 +323,6 @@ func (a *App) runCaretAction(action string) bool {
 		}
 		a.clearSelection()
 		a.message = ""
-	case "highlight_selection", "underline_selection", "strikeout_selection":
-		if a.caret.mode == caretMoving {
-			a.message = "nothing is selected yet"
-			return true
-		}
-		return false
 	case "overview":
 		a.endCaret()
 		return false

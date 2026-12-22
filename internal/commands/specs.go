@@ -15,6 +15,7 @@ type CommandReferenceEntry struct {
 
 var specs = []Spec{
 	{Name: "jumps", Help: ":jumps - List the places of the jump list, to go to one"},
+	{Name: "annotate", Help: ":annotate [NAME|highlight|underline|strikeout|note] [COLOR] - Mark the selection, or change the annotation there, as one of the annotations option's or in a style and colour; alone, list them"},
 	{Name: "back", Help: ":back - Jump back to the previous position, in this document or the one before it"},
 	{Name: "check-updates", Help: ":check-updates - Check GitHub for a newer release and say how to upgrade"},
 	{Name: "colors", ArgCompletions: []string{"alt", "normal"}, Help: ":colors normal|alt - Set color mode"},
@@ -26,7 +27,7 @@ var specs = []Spec{
 	{Name: "forward", Help: ":forward - Jump forward again after :back"},
 	{Name: "fullscreen", ArgCompletions: []string{"on", "off"}, Help: ":fullscreen [on|off] - Toggle or set fullscreen"},
 	{Name: "help", Help: ":help - Show commands, key bindings, search modifiers and options"},
-	{Name: "highlight", Help: ":highlight - Highlight the selection in the last colour used"},
+	{Name: "highlight", Help: ":highlight [COLOR] - Highlight the selection, in the last colour used unless given; the same as :annotate highlight"},
 	{Name: "hints", Help: ":hints - Label links on screen to follow one by typing its hint"},
 	{Name: "keybinds", Help: ":keybinds - Toggle the keybinds menu"},
 	{Name: "options", Help: ":options - Toggle the options menu"},

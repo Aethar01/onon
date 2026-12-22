@@ -178,15 +178,17 @@ void onon_free_annots(onon_annot_result *result) {
 	memset(result, 0, sizeof(*result));
 }
 
-/* Gives a page's annotation a colour, a note, or both, or deletes it given
- * neither. */
-int onon_edit_annot(onon_doc *handle, int page_number, int id, const float *rgb, const char *contents, char **err) {
+/* Gives a page's annotation a type unless that is below zero, a colour and a
+ * note, or deletes it given none of them. Only one that marks text can be
+ * given a type, that of another way to mark it. */
+int onon_edit_annot(onon_doc *handle, int page_number, int id, int type, const float *rgb, const char *contents, char **err) {
 	pdf_document *pdf = NULL;
 	*err = NULL;
 	fz_var(pdf);
 	fz_try(handle->ctx) {
 		int index = 0;
-		pdf = onon_begin_edit(handle, rgb || contents ? "Edit annotation" : "Delete annotation");
+		int edit = type >= 0 || rgb || contents;
+		pdf = onon_begin_edit(handle, edit ? "Edit annotation" : "Delete annotation");
 		pdf_page *page = onon_pdf_page(handle, page_number);
 		pdf_annot *annot = pdf_first_annot(handle->ctx, page);
 		while (annot != NULL && onon_annot_id(handle->ctx, annot, index) != id) {
@@ -196,7 +198,14 @@ int onon_edit_annot(onon_doc *handle, int page_number, int id, const float *rgb,
 		if (annot == NULL) {
 			fz_throw(handle->ctx, FZ_ERROR_ARGUMENT, "no such annotation");
 		}
-		if (rgb || contents) {
+		if (edit) {
+			if (type >= 0) {
+				if (!pdf_annot_has_quad_points(handle->ctx, annot)) {
+					fz_throw(handle->ctx, FZ_ERROR_ARGUMENT, "it marks no text");
+				}
+				pdf_dict_put_name(handle->ctx, pdf_annot_obj(handle->ctx, annot), PDF_NAME(Subtype), pdf_string_from_annot_type(handle->ctx, type));
+				pdf_annot_request_resynthesis(handle->ctx, annot);
+			}
 			if (rgb) {
 				pdf_set_annot_color(handle->ctx, annot, 3, rgb);
 			}

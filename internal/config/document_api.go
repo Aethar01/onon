@@ -77,6 +77,7 @@ type DocumentAnnotation struct {
 
 // DocumentAnnotationChanges are what to change of an annotation.
 type DocumentAnnotationChanges struct {
+	Type  string // as of DocumentAnnotation, or empty to leave it
 	Note  *string
 	Color *[3]uint8
 }
@@ -107,7 +108,7 @@ type DocumentAnnotationsHost interface {
 
 // DocumentAnnotationEditor changes the annotations of the document shown.
 // AddAnnotation uses the page, type, quads and note given, and the colour
-// last used unless one is given, and returns the new annotation's ID.
+// last used for the type unless one is given, and returns the new annotation's ID.
 type DocumentAnnotationEditor interface {
 	AddAnnotation(annotation DocumentAnnotation, color *[3]uint8) (int, error)
 	EditAnnotation(page, id int, changes DocumentAnnotationChanges) error

@@ -96,7 +96,7 @@ func Menus() []Menu {
 			{Title: "Paste", Action: "paste"},
 			Separator,
 			{Title: "Highlight Selection", Action: "highlight_selection"},
-			{Title: "Add Note…", Action: "annotate"},
+			{Title: "Annotate…", Action: "annotate"},
 			{Title: "Annotations", Action: "annotations"},
 			Separator,
 			{Title: "Find…", Action: "search_prompt"},

@@ -12,8 +12,8 @@ import (
 const annotationListID = "annotations"
 
 // showAnnotations lists the document's annotations; choosing one goes to it.
-// In the list, annotate edits the note of the one selected, and
-// delete_annotation and highlight_selection delete and recolour it.
+// In the list, annotate and highlight_selection change the one selected, or
+// its note, and delete_annotation deletes it.
 func (a *App) showAnnotations() {
 	a.withAllAnnotations(func(a *App) {
 		all := a.allAnnotations()
@@ -67,11 +67,11 @@ func (a *App) runAnnotationListAction(view *uiView, action string) bool {
 	var run func(annotationTarget)
 	switch action {
 	case "annotate":
-		run = func(t annotationTarget) { a.editAnnotationNote(t, true) }
+		run = func(t annotationTarget) { a.pickAnnotation(&t, true) }
 	case "delete_annotation":
 		run = a.deleteAnnotation
 	case "highlight_selection":
-		run = func(t annotationTarget) { a.recolourAnnotation(t, func() {}) }
+		run = func(t annotationTarget) { a.annotateAs(a.styleMark("highlight"), &t, true) }
 	default:
 		return false
 	}

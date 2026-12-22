@@ -151,35 +151,52 @@ func cColor(color [3]uint8) [3]C.float {
 }
 
 // DeleteAnnotation removes the annotation id from page.
-func (d *Document) DeleteAnnotation(page, id int) error { return d.editAnnotation(page, id, nil, nil) }
-
-// EditAnnotation gives the annotation id on page a colour, a note, or both,
-// each left as it was if nil.
-func (d *Document) EditAnnotation(page, id int, color *[3]uint8, note *string) error {
-	if color == nil && note == nil {
-		return nil
-	}
-	var rgb *C.float
-	if color != nil {
-		c := cColor(*color)
-		rgb = &c[0]
-	}
-	var cnote *C.char
-	if note != nil {
-		cnote = C.CString(*note)
-		defer C.free(unsafe.Pointer(cnote))
-	}
-	return d.editAnnotation(page, id, rgb, cnote)
+func (d *Document) DeleteAnnotation(page, id int) error {
+	return d.editAnnotation(page, id, -1, nil, nil)
 }
 
-func (d *Document) editAnnotation(page, id int, rgb *C.float, note *C.char) error {
+// AnnotationEdit is what to change of an annotation, each left as it was if
+// nil or AnnotationOther. Only one that marks text can be of another kind,
+// and only of one that does too.
+type AnnotationEdit struct {
+	Kind  AnnotationKind
+	Color *[3]uint8
+	Note  *string
+}
+
+// EditAnnotation changes the annotation id on page.
+func (d *Document) EditAnnotation(page, id int, edit AnnotationEdit) error {
+	if edit == (AnnotationEdit{}) {
+		return nil
+	}
+	kind := C.int(-1)
+	if t, ok := annotationTypes[edit.Kind]; ok {
+		if edit.Kind == AnnotationNote {
+			return errNothingToAnnotate
+		}
+		kind = C.int(t)
+	}
+	var rgb *C.float
+	if edit.Color != nil {
+		c := cColor(*edit.Color)
+		rgb = &c[0]
+	}
+	var note *C.char
+	if edit.Note != nil {
+		note = C.CString(*edit.Note)
+		defer C.free(unsafe.Pointer(note))
+	}
+	return d.editAnnotation(page, id, kind, rgb, note)
+}
+
+func (d *Document) editAnnotation(page, id int, kind C.int, rgb *C.float, note *C.char) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.validatePageLocked(page); err != nil {
 		return err
 	}
 	var cerr *C.char
-	if C.onon_edit_annot(d.handle, C.int(page), C.int(id), rgb, note, &cerr) == 0 {
+	if C.onon_edit_annot(d.handle, C.int(page), C.int(id), kind, rgb, note, &cerr) == 0 {
 		return consumeError("edit annotation", cerr)
 	}
 	d.editedLocked(page)

@@ -18,7 +18,7 @@ func Default() Config {
 		HintChars:           "asdfghjkl",
 		AltColorsKeepImages: true,
 		LinkPreview:         true,
-		AnnotationColors:    []string{"#ffe066", "#8ce99a", "#74c0fc", "#ffa8a8"},
+		Annotations:         defaultAnnotations(),
 		DualPage:            false,
 		FirstPageOffset:     true,
 		FitMode:             "page",

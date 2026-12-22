@@ -64,8 +64,6 @@ var registry = []Action{
 	{Name: "prev_paragraph", Countable: true, Keys: []string{"{"}},
 	{Name: "swap_ends"},
 	{Name: "highlight_selection", Keys: []string{"H"}},
-	{Name: "underline_selection"},
-	{Name: "strikeout_selection"},
 	{Name: "annotate", Keys: []string{"i"}},
 	{Name: "annotations", Keys: []string{"ga"}},
 	{Name: "next_annotation", Countable: true, Keys: []string{"]"}},

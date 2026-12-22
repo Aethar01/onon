@@ -1,6 +1,7 @@
 package mupdf
 
 import (
+	"image"
 	"path/filepath"
 	"testing"
 
@@ -54,7 +55,7 @@ func TestAnnotationsKeepTheirNotesAndIDsThroughEditsAndSaving(t *testing.T) {
 		t.Fatal(err)
 	}
 	red, text := [3]uint8{255, 0, 0}, "changed"
-	if err := doc.EditAnnotation(0, ids[2], &red, &text); err != nil {
+	if err := doc.EditAnnotation(0, ids[2], AnnotationEdit{Color: &red, Note: &text}); err != nil {
 		t.Fatal(err)
 	}
 	annots := annotationsOf(t, doc, 0)
@@ -116,5 +117,62 @@ func TestUndoGivesTheEditsPage(t *testing.T) {
 func TestFormFieldsAreNotAnnotations(t *testing.T) {
 	if annots := annotationsOf(t, mustOpen(t, testpdf.WriteForm(t)), 0); len(annots) != 0 {
 		t.Fatalf("a form has %+v", annots)
+	}
+}
+
+func TestAnnotationsChangeKind(t *testing.T) {
+	path := testpdf.Write(t, "hello")
+	doc := mustOpen(t, path)
+	id, err := doc.AddAnnotation(0, AnnotationHighlight, []Quad{lineQuad(100)}, [3]uint8{255, 255, 0}, "kept")
+	if err != nil {
+		t.Fatal(err)
+	}
+	icon, err := doc.AddAnnotation(0, AnnotationNote, []Quad{lineQuad(200)}, [3]uint8{255, 255, 0}, "icon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// lit is whether the middle of what it marks is coloured, as a highlight's is.
+	lit := func() bool {
+		t.Helper()
+		renderer, err := doc.NewRenderer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer renderer.Close()
+		page, err := renderer.Render(0, 1, image.Rect(120, 104, 122, 106), 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer page.Close()
+		r, g, b, _ := page.Image.At(page.Image.Bounds().Min.X, page.Image.Bounds().Min.Y).RGBA()
+		return r != g || g != b
+	}
+	if !lit() {
+		t.Fatal("the highlight is not drawn")
+	}
+	red := [3]uint8{255, 0, 0}
+	if err := doc.EditAnnotation(0, id, AnnotationEdit{Kind: AnnotationUnderline, Color: &red}); err != nil {
+		t.Fatal(err)
+	}
+	if lit() {
+		t.Fatal("an underline is drawn as the highlight it was")
+	}
+	if err := doc.EditAnnotation(0, icon, AnnotationEdit{Kind: AnnotationUnderline}); err == nil {
+		t.Fatal("made an icon into an underline")
+	}
+	if err := doc.Save(path, path); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []*Document{doc, mustOpen(t, path)} {
+		annots := annotationsOf(t, d, 0)
+		if a := annots[0]; len(annots) != 2 || a.ID != id || a.Kind != AnnotationUnderline || a.Note != "kept" || a.Color != red || len(a.Quads) != 1 {
+			t.Fatalf("changed to %+v", annots)
+		}
+	}
+	if _, err := doc.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	if a := annotationsOf(t, doc, 0)[0]; a.Kind != AnnotationHighlight || a.Note != "kept" || !lit() {
+		t.Fatalf("undone to %+v", a)
 	}
 }

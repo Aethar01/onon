@@ -226,27 +226,28 @@ type linkInputState struct {
 }
 
 type inputState struct {
-	mode           mode
-	input          textInput
-	ignoreText     string
-	message        string
-	links          linkInputState
-	touch          touchState
-	hints          *hintState     // non-nil while link hints are shown
-	caret          *caret         // the cursor for selecting text from the keyboard; nil when not there
-	overview       *overviewState // non-nil while the page overview is shown
-	presentation   *presentationState
-	histories      map[string]*promptHistory
-	highlightColor int         // palette index last used for highlights
-	promptState    promptState // the question asked in modePrompt
-	printSettings  printSettings
-	printResult    chan string // delivers the outcome of a print in progress
-	printers       printerList
-	printersFound  chan printerList // delivers a printer lookup in progress
-	updateResult   chan updateCheck // delivers the outcome of :check-updates
-	preview        *linkPreview
-	notePreview    *notePreview
-	note           *noteEditor // the note being typed
+	mode             mode
+	input            textInput
+	ignoreText       string
+	message          string
+	links            linkInputState
+	touch            touchState
+	hints            *hintState     // non-nil while link hints are shown
+	caret            *caret         // the cursor for selecting text from the keyboard; nil when not there
+	overview         *overviewState // non-nil while the page overview is shown
+	presentation     *presentationState
+	histories        map[string]*promptHistory
+	annotatedAs      string              // the entry of the annotations option last picked for text
+	annotationColors map[string][3]uint8 // the colour last used for each style
+	promptState      promptState         // the question asked in modePrompt
+	printSettings    printSettings
+	printResult      chan string // delivers the outcome of a print in progress
+	printers         printerList
+	printersFound    chan printerList // delivers a printer lookup in progress
+	updateResult     chan updateCheck // delivers the outcome of :check-updates
+	preview          *linkPreview
+	notePreview      *notePreview
+	note             *noteEditor // the note being typed
 	// listedAnnotation is the one the list of them has selected.
 	listedAnnotation *annotationTarget
 	pointer          sdl.FPoint // last pointer position, for actions on what is under it

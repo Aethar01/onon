@@ -231,9 +231,9 @@ func TestCaretEnds(t *testing.T) {
 
 	app := caretApp(t, []string{"some text"})
 	tokens(app, "v", "v", "e")
-	app.runAction("highlight_selection")
+	app.runAction("annotate")
 	if app.caret == nil || app.selection.text != "some" || app.activeModalUIView() == nil {
-		t.Fatalf("highlighting: caret %v, selection %q; want the selection kept for the colour menu", app.caret, app.selection.text)
+		t.Fatalf("annotating: caret %v, selection %q; want the selection kept for the list", app.caret, app.selection.text)
 	}
 }
 
