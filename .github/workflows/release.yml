@@ -442,8 +442,12 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Write checksums
+        working-directory: dist
+        run: sha256sum onon-* | tee SHA256SUMS
+
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$VERSION" dist/onon-* --title "$VERSION" --generate-notes
+        run: gh release create "$VERSION" dist/onon-* dist/SHA256SUMS --title "$VERSION" --generate-notes
 
