@@ -11,6 +11,8 @@ var registry = []Action{
 	{Name: "prev_page", Countable: true, Keys: []string{"K", "<PgUp>"}},
 	{Name: "scroll_down", Countable: true, Keys: []string{"j", "<Down>"}},
 	{Name: "scroll_up", Countable: true, Keys: []string{"k", "<Up>"}},
+	{Name: "half_page_down", Countable: true, Keys: []string{"<C-d>"}},
+	{Name: "half_page_up", Countable: true, Keys: []string{"<C-u>"}},
 	{Name: "scroll_left", Countable: true, Keys: []string{"h", "<Left>"}},
 	{Name: "scroll_right", Countable: true, Keys: []string{"l", "<Right>"}},
 	{Name: "next_spread", Countable: true},

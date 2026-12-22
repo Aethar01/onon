@@ -14,18 +14,20 @@ var builtinActions map[string]func(*App) error
 
 func init() {
 	builtinActions = map[string]func(*App) error{
-		"next_page":    do((*App).nextPage),
-		"prev_page":    do((*App).prevPage),
-		"scroll_down":  do(func(a *App) { a.scrollByInput(0, a.pageStep) }),
-		"scroll_up":    do(func(a *App) { a.scrollByInput(0, -a.pageStep) }),
-		"scroll_left":  do(func(a *App) { a.scrollByInput(-a.pageStep, 0) }),
-		"scroll_right": do(func(a *App) { a.scrollByInput(a.pageStep, 0) }),
-		"pan":          do((*App).startPan),
-		"autoscroll":   do((*App).startAutoscroll),
-		"next_spread":  do((*App).nextSpread),
-		"prev_spread":  do((*App).prevSpread),
-		"first_page":   do(func(a *App) { a.alignPageToAnchor(0) }),
-		"last_page":    do(func(a *App) { a.alignPageToAnchor(a.pageCount - 1) }),
+		"next_page":      do((*App).nextPage),
+		"prev_page":      do((*App).prevPage),
+		"scroll_down":    do(func(a *App) { a.scrollByInput(0, a.pageStep) }),
+		"scroll_up":      do(func(a *App) { a.scrollByInput(0, -a.pageStep) }),
+		"half_page_down": do(func(a *App) { a.scrollByInput(0, a.halfPage()) }),
+		"half_page_up":   do(func(a *App) { a.scrollByInput(0, -a.halfPage()) }),
+		"scroll_left":    do(func(a *App) { a.scrollByInput(-a.pageStep, 0) }),
+		"scroll_right":   do(func(a *App) { a.scrollByInput(a.pageStep, 0) }),
+		"pan":            do((*App).startPan),
+		"autoscroll":     do((*App).startAutoscroll),
+		"next_spread":    do((*App).nextSpread),
+		"prev_spread":    do((*App).prevSpread),
+		"first_page":     do(func(a *App) { a.alignPageToAnchor(0) }),
+		"last_page":      do(func(a *App) { a.alignPageToAnchor(a.pageCount - 1) }),
 
 		"command_mode":           do(func(a *App) { a.openInputMode(modeCommand) }),
 		"goto_page_prompt":       do(func(a *App) { a.openInputMode(modeGotoPage) }),
@@ -126,6 +128,12 @@ func (a *App) runBuiltinAction(action string) error {
 		return fmt.Errorf("unknown action: %s", action)
 	}
 	return run(a)
+}
+
+// halfPage is half the height of the view, which half_page_down scrolls.
+func (a *App) halfPage() float64 {
+	_, viewportH := a.viewportSize()
+	return float64(viewportH) / 2
 }
 
 // startPan pans with the key or mouse button that ran the action until it

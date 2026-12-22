@@ -349,6 +349,7 @@ func (a *App) viewScrollAction(view *uiView, action string) bool {
 	line, page := float64(3*a.uiLineHeight()), float64(a.uiViewLaidOutBody(view).H)
 	delta := map[string]float64{
 		"scroll_down": line, "scroll_up": -line, "next_page": page, "prev_page": -page,
+		"half_page_down": page / 2, "half_page_up": -page / 2,
 		"last_page": view.extent, "first_page": -view.extent,
 	}
 	d, ok := delta[action]

@@ -156,6 +156,7 @@ Counts work as in Vim (`10j`, `3J`). System shortcuts (`Cmd`/`Ctrl` + `F`, `Z`, 
 | Key | Action |
 |---|---|
 | `j` / `k` | Scroll down / up |
+| `Ctrl-D` / `Ctrl-U` | Scroll half a page down / up |
 | `J` / `K` | Next / previous page |
 | `gg` / `G` | First / last page |
 | `d` / `m` | Toggle dual-page spreads / single-page mode |
@@ -187,7 +188,7 @@ onon.theme.font = { family = "Iosevka", size = 14 }
 onon.theme.status_bar_style = "pill"
 
 -- Bind keys to built-in actions or Lua functions
-onon.bind("<C-d>", onon.next_page)
+onon.bind("<C-j>", onon.next_tab)
 onon.bind("r", function()
   onon.rotation(onon.rotation() + 90)
 end)

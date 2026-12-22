@@ -688,6 +688,10 @@ func (a *App) moveUIViewSelection(view *uiView, delta int) {
 func (a *App) listPageDelta(view *uiView, action string) (delta int, ok bool) {
 	_, rows := view.frameGeometry(a)
 	switch action {
+	case "half_page_down":
+		return max(1, rows/2), true
+	case "half_page_up":
+		return -max(1, rows/2), true
 	case "next_page":
 		return max(1, rows), true
 	case "prev_page":

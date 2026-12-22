@@ -49,9 +49,9 @@ func (a *App) closePresentation() {
 // pan advances, keeping space the usual next slide key.
 func (a *App) runPresentationAction(action string) bool {
 	switch action {
-	case "scroll_down", "scroll_right", "next_page", "next_spread", "pan":
+	case "scroll_down", "scroll_right", "half_page_down", "next_page", "next_spread", "pan":
 		a.nextPage()
-	case "scroll_up", "scroll_left", "prev_page", "prev_spread":
+	case "scroll_up", "scroll_left", "half_page_up", "prev_page", "prev_spread":
 		a.prevPage()
 	case "close", "presentation":
 		a.closePresentation()
