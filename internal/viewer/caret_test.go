@@ -143,7 +143,7 @@ func TestCaretEnds(t *testing.T) {
 		name string
 		end  func(*App)
 	}{
-		{"closing", func(a *App) { a.runAction("close") }},
+		{"closing twice", func(a *App) { a.runAction("close"); a.runAction("close") }},
 		{"the overview", func(a *App) { a.runAction("overview") }},
 		{"another document", func(a *App) {
 			if err := a.openDocument(testpdf.Write(t, "other"), openDocumentOptions{}); err != nil {
@@ -167,6 +167,22 @@ func TestCaretEnds(t *testing.T) {
 	app.runAction("highlight_selection")
 	if app.caret != nil || app.selection.text != "some" || app.activeModalUIView() == nil {
 		t.Fatalf("highlighting: caret %v, selection %q; want the selection kept for the colour menu", app.caret, app.selection.text)
+	}
+}
+
+func TestClosingStopsSelectingFirst(t *testing.T) {
+	for _, key := range []string{"v", "V", "<C-v>"} {
+		app := caretApp(t, []string{"one two three"})
+		tokens(app, "v", key, "w")
+		at := app.caret.at
+		tokens(app, "<Esc>")
+		if app.caret == nil || app.caret.at != at || !app.selection.empty() {
+			t.Fatalf("%s: caret %+v, selection %q; want the caret left at %+v with nothing selected", key, app.caret, app.selection.text, at)
+		}
+		tokens(app, "v", "e")
+		if got := app.selection.text; got != "two" {
+			t.Fatalf("%s: selecting again from there took %q", key, got)
+		}
 	}
 }
 

@@ -282,7 +282,12 @@ func (a *App) runCaretAction(action string) bool {
 		a.endCaret()
 		a.clearSelection()
 	case "close":
-		a.endCaret()
+		// Out of selecting first, as in Vim, then away.
+		if a.caret.mode == caretMoving {
+			a.endCaret()
+		} else {
+			a.caret.mode = caretMoving
+		}
 		a.clearSelection()
 		a.message = ""
 	case "highlight_selection":
