@@ -166,6 +166,7 @@ Counts work as in Vim (`10j`, `3J`). System shortcuts (`Cmd`/`Ctrl` + `F`, `Z`, 
 | `F` | Toggle fullscreen |
 | `Ctrl-O` / `Ctrl-I` | Jump back / forward in jump history |
 | `Ctrl-R` | Toggle alternate (dark) colours |
+| `y` | Copy the selection |
 | `H` / `x` / `u` / `U` | Highlight selection / delete annotation / undo / redo |
 | `gt` / `gT` | Next / previous tab (`Ctrl-T` / `Cmd-T` for new tab) |
 | `gr` | Recent files |
