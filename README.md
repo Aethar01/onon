@@ -93,7 +93,7 @@ Or download the `.dmg` for Apple silicon or Intel from the [latest release](http
 <details>
 <summary><strong>Linux</strong></summary>
 
-Release packages run on Ubuntu 22.04, Fedora 36, Debian 12 and newer. They bundle MuPDF and SDL3, so only GTK 3 comes from the system.
+Release packages run on Ubuntu 22.04, Fedora 36, Debian 12 and newer. They bundle MuPDF and SDL3, so only GTK 3 comes from the system. On a 64-bit ARM machine, take the files ending in `aarch64` rather than `x86_64`.
 
 Debian and Ubuntu:
 
