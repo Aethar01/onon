@@ -50,6 +50,7 @@ var registry = []Action{
 	{Name: "clear_search"},
 	{Name: "select_text", Keys: []string{"v"}},
 	{Name: "select_lines", Keys: []string{"V"}},
+	{Name: "select_block"}, // paste's <C-v> once the cursor is there
 	// These move the cursor select_text puts on the page, which has keys of
 	// its own for them; see caretKeys in the viewer.
 	{Name: "next_word", Countable: true},

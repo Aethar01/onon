@@ -21,6 +21,7 @@ const (
 	caretMoving caretMode = iota
 	caretSelecting
 	caretSelectingLines
+	caretSelectingBlock
 )
 
 type caret struct {
@@ -30,6 +31,7 @@ type caret struct {
 	// goal is the x that moving up and down keeps to, on the page.
 	goal    float64
 	hasGoal bool
+	column  mupdf.Rect // the character goal is the middle of
 	pages   map[int]*caretPage
 }
 
@@ -63,8 +65,7 @@ func newCaretPage(chars []mupdf.Character) *caretPage {
 		if !blank {
 			line := caretLine{first: len(p.chars), block: chars[start].Block, box: quadBox(chars[start].Quad)}
 			for _, ch := range chars[start:end] {
-				box := quadBox(ch.Quad)
-				line.box = mupdf.Rect{X0: min(line.box.X0, box.X0), Y0: min(line.box.Y0, box.Y0), X1: max(line.box.X1, box.X1), Y1: max(line.box.Y1, box.Y1)}
+				line.box = unionRect(line.box, quadBox(ch.Quad))
 				p.chars = append(p.chars, ch)
 				p.lineOf = append(p.lineOf, len(p.lines))
 			}
@@ -104,8 +105,9 @@ func (a *App) caretPage(page int) *caretPage {
 	return p
 }
 
-// selectText runs select_text and select_lines: it puts the caret on the
-// page, or once there starts, changes or stops selecting as mode says.
+// selectText runs select_text, select_lines and select_block: it puts the
+// caret on the page, or once there starts, changes or stops selecting as mode
+// says.
 func (a *App) selectText(mode caretMode) {
 	if a.caret == nil {
 		if !a.startCaret() {
@@ -127,9 +129,16 @@ func (a *App) selectText(mode caretMode) {
 		c.anchor = c.at
 	}
 	c.mode = mode
-	a.message = "selecting"
-	if mode == caretSelectingLines {
+	switch mode {
+	case caretSelectingLines:
 		a.message = "selecting lines"
+	case caretSelectingBlock:
+		a.message = "selecting a block"
+		if c.anchor.page != c.at.page {
+			c.anchor = c.at // a block is on one page
+		}
+	default:
+		a.message = "selecting"
 	}
 	a.selectToCaret()
 }
@@ -231,9 +240,9 @@ func (a *App) runCaretAction(action string) bool {
 	}
 	switch action {
 	case "scroll_left":
-		a.moveCaret(a.prevPos, 1)
+		a.moveCaret(a.besideCaret(-1), 1)
 	case "scroll_right":
-		a.moveCaret(a.nextPos, 1)
+		a.moveCaret(a.besideCaret(1), 1)
 	case "scroll_down":
 		a.moveCaretLines(1, 1)
 	case "scroll_up":
@@ -260,6 +269,9 @@ func (a *App) runCaretAction(action string) bool {
 			c.anchor = c.at
 			a.placeCaret(at)
 		}
+	case "paste":
+		// There is nothing to paste into, so its key, <C-v>, is Vim's.
+		a.selectText(caretSelectingBlock)
 	case "copy":
 		if a.caret.mode == caretMoving {
 			a.message = "nothing is selected yet"
@@ -364,7 +376,7 @@ func (a *App) moveCaret(move func(caretPos) (caretPos, bool), count int) {
 	at, moved := a.caret.at, false
 	for range count {
 		next, ok := move(at)
-		if !ok {
+		if !ok || a.leavesBlock(next) {
 			break
 		}
 		moved = true
@@ -380,6 +392,10 @@ func (a *App) moveCaret(move func(caretPos) (caretPos, bool), count int) {
 
 // placeCaret puts the caret at a character, bringing it on screen.
 func (a *App) placeCaret(at caretPos) {
+	if a.leavesBlock(at) {
+		a.message = "a block is on one page"
+		return
+	}
 	a.caret.at, a.caret.hasGoal = at, false
 	a.revealCaret()
 	a.selectToCaret()
@@ -601,20 +617,23 @@ func (a *App) linesInHalfPage() int {
 // keeping to the column it started from.
 func (a *App) moveCaretLines(step, count int) {
 	c := a.caret
-	goal := c.goal
 	if !c.hasGoal {
-		goal = quadEdge(a.charAt(c.at).Quad, 0.5).X
+		c.goal, c.column = quadEdge(a.charAt(c.at).Quad, 0.5).X, quadBox(a.charAt(c.at).Quad)
+	}
+	beyond := a.lineBeyond
+	if c.mode == caretSelectingBlock {
+		beyond = a.lineBeyondInBlock
 	}
 	at := c.at
 	for range count {
-		next, ok := a.lineBeyond(at, step, goal)
+		next, ok := beyond(at, step, c.goal)
 		if !ok {
 			break
 		}
 		at = next
 	}
 	a.placeCaret(at)
-	c.goal, c.hasGoal = goal, true
+	c.hasGoal = true
 }
 
 // lineBeyond is the character nearest goal on the next row of text from at,
@@ -646,13 +665,18 @@ func (a *App) lineBeyond(at caretPos, step int, goal float64) (caretPos, bool) {
 			best = text.lines[j]
 		}
 	}
-	char, nearest := best.first, math.Inf(1)
-	for k := best.first; k <= best.last; k++ {
-		if d := math.Abs(quadEdge(text.chars[k].Quad, 0.5).X - goal); d < nearest {
-			char, nearest = k, d
+	return caretPos{page, text.charNear(best, goal)}, true
+}
+
+// charNear is the character of line nearest x.
+func (p *caretPage) charNear(line caretLine, x float64) int {
+	char, nearest := line.first, math.Inf(1)
+	for i := line.first; i <= line.last; i++ {
+		if d := math.Abs(quadEdge(p.chars[i].Quad, 0.5).X - x); d < nearest {
+			char, nearest = i, d
 		}
 	}
-	return caretPos{page, char}, true
+	return char
 }
 
 func (a *App) drawCaret(renderer *sdl.Renderer) {

@@ -287,6 +287,12 @@ func (a *App) refreshStaleSelection() {
 // so a sentence running across pages selects as it reads.
 func (a *App) refreshSelection() {
 	sel := &a.selection
+	if a.caret != nil && a.caret.mode == caretSelectingBlock {
+		sel.stale = false
+		sel.parts, sel.text = a.blockSelection()
+		a.emitSelectionChanged()
+		return
+	}
 	first, firstPoint := sel.anchorPage, sel.anchor
 	last, lastPoint := sel.focusPage, sel.focus
 	if last < first {

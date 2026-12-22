@@ -70,6 +70,7 @@ func init() {
 
 		"select_text":         do(func(a *App) { a.selectText(caretSelecting) }),
 		"select_lines":        do(func(a *App) { a.selectText(caretSelectingLines) }),
+		"select_block":        do(func(a *App) { a.selectText(caretSelectingBlock) }),
 		"next_word":           caretOnly("next_word"),
 		"prev_word":           caretOnly("prev_word"),
 		"word_end":            caretOnly("word_end"),
