@@ -309,7 +309,7 @@ func (a *App) resetForNewDocument(password string) {
 	a.jumpBack = nil
 	a.jumpAhead = nil
 	a.pendingOpen = ""
-	a.hints = nil
+	a.hints, a.caret = nil, nil
 	a.closeLinkPreview()
 	a.discardWarned, a.editPos, a.editEnd, a.savedPos = false, 0, 0, 0
 	a.setUnsaved(false)
@@ -395,7 +395,7 @@ func (a *App) installDocument(doc *mupdf.Document, path, file string, pages, sta
 	a.outlineLoading = false
 	a.outlineReady = nil
 	a.viewEvents = viewStateEvents{}
-	a.selection = textSelection{}
+	a.selection, a.caret = textSelection{}, nil
 }
 
 func (a *App) pollDocumentUpdate() {

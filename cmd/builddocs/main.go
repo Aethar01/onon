@@ -150,6 +150,7 @@ func renderKeyBindings(b *strings.Builder) {
 
 	b.WriteString("\n### Keys\n\n")
 	b.WriteString("A sequence is one or more keys written one after another, such as `gg`, `g?` or `<C-w>j`. Each key must follow the one before within `sequence_timeout_ms`. Digits 1 to 9 start a count, as in `5j` or `12g`, so binding a sequence that begins with one is an error. `set_mark` and `jump_mark` take the next key as the mark's letter; after `jump_mark`, `'` or its own key again goes to the place before the last jump.\n\n")
+	b.WriteString("`select_text` puts a cursor on the page, at the current search match or the first line on screen, and once it is there starts selecting from it, or stops; `select_lines` selects whole lines. While the cursor is there, the scrolling, page, search, `copy`, `highlight_selection` and `close` actions move it or act on what it selected, whatever keys they are bound to, and these keys are its own: `w`, `b` and `e` for words, `0` or `^` and `$` for the ends of a line, `{` and `}` for paragraphs, and `o` for the other end of the selection.\n\n")
 	b.WriteString("Printable keys are written as the character they type with the current keyboard layout, so on a US keyboard Shift+1 is `!`. Letters are case-sensitive: `J` is Shift+j, or j with Caps Lock on. On layouts without Latin letters, letter keys are read as their QWERTY letters. Write `<` as `<lt>`.\n\n")
 	b.WriteString("Other keys are written by name in angle brackets. Names are case-insensitive.\n\n")
 	b.WriteString("| Name | Key |\n|---|---|\n")

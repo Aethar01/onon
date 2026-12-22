@@ -68,6 +68,8 @@ func init() {
 		"overview":     do((*App).toggleOverview),
 		"presentation": do((*App).togglePresentation),
 
+		"select_text":         do(func(a *App) { a.selectText(caretSelecting) }),
+		"select_lines":        do(func(a *App) { a.selectText(caretSelectingLines) }),
 		"highlight_selection": do((*App).pickHighlightColor),
 		"undo":                do(func(a *App) { a.undoEdit(false) }),
 		"redo":                do(func(a *App) { a.undoEdit(true) }),

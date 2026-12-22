@@ -82,6 +82,9 @@ func (a *App) runAction(action string) {
 	if inFront && a.presentation != nil && a.runPresentationAction(action) {
 		return
 	}
+	if inFront && a.caret != nil && a.runCaretAction(action) {
+		return
+	}
 	if handled, dirty, err := a.runtime.RunAction(action); handled {
 		if err != nil {
 			a.message = err.Error()

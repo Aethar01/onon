@@ -497,6 +497,7 @@ func (a *App) drawSelection(renderer *sdl.Renderer) {
 			a.drawHighlightQuads(renderer, part.quads, part.page, x, y, a.selectionColor())
 		}
 	}
+	a.drawCaret(renderer)
 }
 
 // selectionColor highlights selected text.

@@ -48,6 +48,8 @@ var registry = []Action{
 	{Name: "rotate_ccw", Countable: true, Keys: []string{"R"}},
 	{Name: "goto_page_prompt", Keys: []string{"<C-g>"}},
 	{Name: "clear_search"},
+	{Name: "select_text", Keys: []string{"v"}},
+	{Name: "select_lines", Keys: []string{"V"}},
 	{Name: "highlight_selection", Keys: []string{"H"}},
 	{Name: "undo", Countable: true, Keys: []string{"u"}},
 	{Name: "redo", Countable: true, Keys: []string{"U"}},

@@ -270,3 +270,34 @@ func (t *TextLayer) Quads(start, end int) []Quad {
 	}
 	return quads
 }
+
+// Character is a character of a page's text and where it is drawn. Line and
+// Block number the lines and paragraphs it is in, in reading order.
+type Character struct {
+	Rune  rune
+	Line  int
+	Block int
+	Quad  Quad
+}
+
+// Characters returns the characters of page's text in reading order.
+func (d *Document) Characters(page int) ([]Character, error) {
+	r, err := d.NewRenderer()
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	p, _, err := r.readText(page)
+	if err != nil {
+		return nil, err
+	}
+	defer p.close()
+	if err := p.readChars(); err != nil {
+		return nil, err
+	}
+	chars := make([]Character, 0, len(p.chars()))
+	for _, ch := range p.chars() {
+		chars = append(chars, Character{Rune: rune(ch.c), Line: int(ch.line), Block: int(ch.block), Quad: copyQuad(ch.quad)})
+	}
+	return chars, nil
+}

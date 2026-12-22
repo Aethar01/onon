@@ -606,6 +606,11 @@ func (a *App) focusSearchCurrent() {
 	if a.renderMode == renderSingle {
 		a.page = ref.page
 	}
+	if a.caret != nil {
+		if at, ok := a.currentMatchPos(); ok {
+			a.placeCaret(at)
+		}
+	}
 }
 
 func (a *App) searchHitBounds(hit mupdf.SearchHit, page int, x, y float64) (float64, float64, float64, float64) {
