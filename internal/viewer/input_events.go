@@ -213,10 +213,8 @@ func (a *App) handleSDLMouseButton(e *sdl.MouseButtonEvent) {
 	}
 	if e.Type == sdl.EventMouseButtonUp && a.selection.active {
 		a.selection.active = false
-		a.refreshStaleSelection()
 		a.copySelectionToClipboard()
 		a.emitSelectionChanged()
-		a.caretFromSelection()
 	}
 }
 
