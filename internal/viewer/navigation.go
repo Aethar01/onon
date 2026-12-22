@@ -57,7 +57,7 @@ func (a *App) nextPage() {
 	}
 	page := clampInt(a.page, 0, a.pageCount-1)
 	if page < a.pageCount-1 {
-		a.alignPageToAnchor(page + 1)
+		a.turnToPage(page + 1)
 	} else {
 		a.alignPageToViewportEdge(page, true)
 	}
@@ -73,7 +73,7 @@ func (a *App) prevPage() {
 	}
 	page := clampInt(a.page, 0, a.pageCount-1)
 	if page > 0 {
-		a.alignPageToAnchor(page - 1)
+		a.turnToPage(page - 1)
 	} else {
 		a.alignPageToViewportEdge(page, false)
 	}
@@ -85,7 +85,7 @@ func (a *App) nextSpread() {
 	}
 	row := a.rowIndexForPage(a.anchorPage(a.page))
 	if row < len(a.rows)-1 {
-		a.alignPageToAnchor(a.rows[row+1].pages[0])
+		a.turnToPage(a.rows[row+1].pages[0])
 	} else {
 		a.alignPageToViewportEdge(a.pageCount-1, true)
 	}
@@ -97,7 +97,7 @@ func (a *App) prevSpread() {
 	}
 	row := a.rowIndexForPage(a.anchorPage(a.page))
 	if row > 0 {
-		a.alignPageToAnchor(a.rows[row-1].pages[0])
+		a.turnToPage(a.rows[row-1].pages[0])
 	} else {
 		a.alignPageToViewportEdge(0, false)
 	}
@@ -133,7 +133,18 @@ func (a *App) scrollByInput(dx, dy float64) {
 	a.queueSmoothScroll(dx, dy)
 }
 
+// alignPageToAnchor jumps to page, putting it where anchor_position says.
 func (a *App) alignPageToAnchor(page int) {
+	if page < 0 || page >= len(a.pageToRow) || a.positionMatchesPageAnchor(a.anchorPage(page)) {
+		return
+	}
+	a.recordJump()
+	a.turnToPage(page)
+}
+
+// turnToPage goes to page as alignPageToAnchor does, but as reading on to
+// it rather than a jump, which the jump list leaves out as Vim's does.
+func (a *App) turnToPage(page int) {
 	if page < 0 || page >= len(a.pageToRow) {
 		return
 	}
@@ -141,7 +152,6 @@ func (a *App) alignPageToAnchor(page int) {
 	if a.positionMatchesPageAnchor(page) {
 		return
 	}
-	a.recordJump()
 	if a.renderMode == renderSingle {
 		a.page = page
 		a.scrollX = 0

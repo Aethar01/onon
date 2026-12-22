@@ -140,3 +140,24 @@ func TestJumpsMenuGoesStraightToAPlace(t *testing.T) {
 		t.Fatalf("forward went to %s page %d, want the first document at page 3", filepath.Base(app.docPath), app.page+1)
 	}
 }
+
+func TestTurningPagesIsNoJump(t *testing.T) {
+	app := tabsApp(t, testPages(t, 9))
+	app.alignPageToAnchor(4)
+	jumps := len(app.jumpBack)
+	for _, turn := range []func(){app.nextPage, app.nextPage, app.prevPage, app.nextSpread, app.prevSpread} {
+		turn()
+	}
+	if app.page != 5 || len(app.jumpBack) != jumps {
+		t.Fatalf("on page %d with %d jumps, want page 6 and the %d from before", app.page+1, len(app.jumpBack), jumps)
+	}
+	app.jumpBackward()
+	if app.page != 0 {
+		t.Fatalf("back went to page %d, want where the last jump was from", app.page+1)
+	}
+	app.nextPage()
+	app.jumpForward()
+	if app.page != 5 {
+		t.Fatalf("forward went to page %d: turning a page dropped the places ahead", app.page+1)
+	}
+}
