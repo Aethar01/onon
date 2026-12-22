@@ -1,9 +1,15 @@
 name: Test Linux packages
 
 # Installs the Linux packages on distributions nobody here runs and opens a
-# PDF with each under X11 and Wayland. Run by hand, on a Release run's
+# PDF with each under X11 and Wayland. The Release workflow runs it on its own
+# packages before it releases them. Run by hand, it takes a Release run's
 # artifacts or, with no run given, the latest release.
 on:
+  workflow_call:
+    inputs:
+      run_id:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       run_id:
