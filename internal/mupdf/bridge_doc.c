@@ -256,6 +256,11 @@ void onon_shrink_caches(onon_doc *handle) {
 	onon_release_memory();
 }
 
+void onon_trim_store(onon_doc *handle, unsigned int percent) {
+	fz_shrink_store(handle->ctx, percent);
+	onon_release_memory();
+}
+
 int onon_count_pages(onon_doc *handle, int *count, char **err) {
 	*err = NULL;
 	*count = 0;

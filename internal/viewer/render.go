@@ -55,6 +55,7 @@ type renderService struct {
 	tileKeysVisible    int       // how many of tileKeys are of visible tiles
 	tileKeysFor        *renderWorker
 	onScreenTiles      map[tileKey]bool
+	trimCachesAt       time.Time // when to trim the caches unless the view changes; zero once done
 }
 
 func (a *App) initRenderWorker() {
@@ -249,6 +250,10 @@ const (
 	// past this aliases thin strokes such as text diagonals.
 	renderDowngradeHeadroom = 1.12
 	renderScaleSettleDelay  = 75 * time.Millisecond
+	// The caches are trimmed to cacheTrimPercent of their limits after the
+	// view has stayed put for cacheTrimDelay.
+	cacheTrimDelay   = 10 * time.Second
+	cacheTrimPercent = 25
 )
 
 func validRenderScale(v float64) bool {

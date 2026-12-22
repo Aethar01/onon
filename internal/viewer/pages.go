@@ -347,6 +347,7 @@ func (a *App) prefetchVisiblePages() {
 	if a.prefetchValid && a.lastPrefetch == key {
 		return
 	}
+	a.trimCachesAt = time.Now().Add(cacheTrimDelay)
 	if a.overview != nil {
 		a.prefetchOverviewThumbnails()
 		key.pendingCount = len(a.renderPending)
@@ -409,6 +410,18 @@ func (a *App) prefetchVisiblePages() {
 	key.pendingCount = len(a.renderPending)
 	key.canvasAsked = len(a.canvas.asked)
 	a.lastPrefetch, a.prefetchValid = key, true
+}
+
+// trimIdleCaches drops most of what is kept from pages looked at before, once
+// the view has rested on the same ones for a while. The tiles on and around
+// the screen were used last, so they stay.
+func (a *App) trimIdleCaches(now time.Time) {
+	if a.trimCachesAt.IsZero() || now.Before(a.trimCachesAt) {
+		return
+	}
+	a.trimCachesAt = time.Time{}
+	a.cache.evictTo(a.cache.byteLimit * cacheTrimPercent / 100)
+	a.doc.TrimStore(cacheTrimPercent)
 }
 
 // setWantedTiles tells the cache and the render worker which tiles the view

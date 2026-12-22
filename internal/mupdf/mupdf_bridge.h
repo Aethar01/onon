@@ -129,6 +129,7 @@ typedef struct {
 onon_doc *onon_open_document(const char *path, const char *password, size_t store_size, char **err);
 void onon_close_document(onon_doc *handle);
 void onon_shrink_caches(onon_doc *handle);
+void onon_trim_store(onon_doc *handle, unsigned int percent);
 int onon_count_pages(onon_doc *handle, int *count, char **err);
 int onon_page_content_bounds(onon_doc *handle, int page_number, onon_rect *out, char **err);
 int onon_page_info(onon_doc *handle, int page_number, onon_rect *bounds, char **label, char **err);

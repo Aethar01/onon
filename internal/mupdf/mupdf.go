@@ -206,6 +206,19 @@ func (d *Document) ShrinkCaches() {
 	}
 }
 
+// TrimStore drops the least recently used of MuPDF's fonts and decoded images,
+// down to percent of what they take now.
+func (d *Document) TrimStore(percent int) {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.handle != nil {
+		C.onon_trim_store(d.handle, C.uint(percent))
+	}
+}
+
 func (d *Document) PageCount() (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

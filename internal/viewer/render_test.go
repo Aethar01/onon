@@ -522,3 +522,32 @@ func TestRenderWorkerDeliversPageLinksWithTile(t *testing.T) {
 		t.Fatal("links asked for again once loaded")
 	}
 }
+
+func TestIdleViewTrimsTheTileCache(t *testing.T) {
+	app := testLayoutApp(20)
+	app.winW, app.winH = 800, 600
+	app.recomputeLayout(app.viewportSize())
+	app.renderWorker = &renderWorker{workerLifecycle: newWorkerLifecycle(nil), requests: make(chan renderRequest, 128)}
+	app.renderPending = map[tileKey]renderRequest{}
+	for page := range 20 {
+		app.cache.add(testTile(page, 7, 0, 0, 100))
+	}
+	app.cache.byteLimit = app.cache.bytes
+	app.prefetchVisiblePages()
+	app.trimIdleCaches(time.Now())
+	if got := len(app.cache.entries); got != 20 {
+		t.Fatalf("%d tiles are left as soon as the view changed, want all 20", got)
+	}
+	later := time.Now().Add(cacheTrimDelay)
+	app.trimIdleCaches(later)
+	if got := len(app.cache.entries); got != 5 {
+		t.Fatalf("%d tiles are left once idle, want a quarter of 20", got)
+	}
+	if _, ok := app.cache.entries[testTile(19, 7, 0, 0, 100).key]; !ok {
+		t.Fatal("the tile used last was dropped")
+	}
+	app.prefetchVisiblePages()
+	if !app.trimCachesAt.IsZero() {
+		t.Fatal("trimming is due again though the view has not changed")
+	}
+}

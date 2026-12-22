@@ -114,11 +114,14 @@ func (c *tileCache) remove(key tileKey) {
 
 // evict drops least recently used tiles until the cache fits its limit,
 // skipping protected ones.
-func (c *tileCache) evict() {
+func (c *tileCache) evict() { c.evictTo(c.byteLimit) }
+
+// evictTo is evict for another limit than the cache's own.
+func (c *tileCache) evictTo(limit int64) {
 	if c.byteLimit <= 0 {
 		return
 	}
-	for elem := c.lru.Front(); elem != nil && c.bytes > c.byteLimit; {
+	for elem := c.lru.Front(); elem != nil && c.bytes > limit; {
 		key := elem.Value.(tileKey)
 		elem = elem.Next()
 		if !c.protected[key] {
