@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -29,9 +30,15 @@ type searchHitRef struct {
 }
 
 type searchState struct {
-	query        string
-	matches      map[int][]mupdf.SearchHit
+	query   string
+	matches map[int][]mupdf.SearchHit
+	// order lists the hits in the document's order, from the page searched
+	// from round to it again, or for a backward search to that page's own.
+	// It grows at the end, or at the front for a backward search, which
+	// prepended counts the hits put there of.
 	order        []searchHitRef
+	prepended    int
+	startPage    int
 	current      int
 	running      bool
 	generation   int
@@ -61,6 +68,7 @@ type searchRequest struct {
 	pattern    searchPattern
 	startPage  int
 	pageCount  int
+	backward   bool // take the pages before startPage first, going back
 }
 
 type searchUpdate struct {
@@ -134,7 +142,7 @@ func (w *searchWorker) run(doc *mupdf.Document) {
 				break
 			}
 			restarted := false
-			for _, page := range searchPageOrder(req.startPage, req.pageCount) {
+			for _, page := range searchPageOrder(req.startPage, req.pageCount, req.backward) {
 				if page < req.pattern.firstPage || page > req.pattern.lastPage {
 					continue
 				}
@@ -331,17 +339,20 @@ func isWordRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r)
 }
 
-func searchPageOrder(start, count int) []int {
+// searchPageOrder is the order to search pages in: from start on, or back,
+// round to the page before it.
+func searchPageOrder(start, count int, backward bool) []int {
 	pages := make([]int, 0, count)
 	if count <= 0 {
 		return pages
 	}
 	start = clampInt(start, 0, count-1)
-	for page := start; page < count; page++ {
-		pages = append(pages, page)
+	step := 1
+	if backward {
+		step = count - 1
 	}
-	for page := 0; page < start; page++ {
-		pages = append(pages, page)
+	for i := range count {
+		pages = append(pages, (start+i*step)%count)
 	}
 	return pages
 }
@@ -377,6 +388,11 @@ func (a *App) pollSearchUpdates() {
 			}
 			if update.done {
 				a.search.running = false
+				if a.search.current < 0 && len(a.search.order) > 0 {
+					// A backward search found hits only from the view on.
+					a.search.current = len(a.search.order) - 1
+					a.focusSearchCurrent()
+				}
 				if len(a.search.order) == 0 && a.search.query != "" {
 					a.message = fmt.Sprintf("no matches for %s", a.search.query)
 				} else if len(a.search.order) > 0 {
@@ -385,20 +401,61 @@ func (a *App) pollSearchUpdates() {
 				continue
 			}
 			if len(update.hits) > 0 {
-				a.search.matches[update.page] = update.hits
-				for i := range update.hits {
-					a.search.order = append(a.search.order, searchHitRef{page: update.page, hit: i})
-				}
-				if a.search.current < 0 {
-					a.search.current = 0
-					a.focusSearchCurrent()
-				}
+				a.addSearchHits(update.page, update.hits)
 				a.message = a.searchStatusMessage()
 			}
 		default:
 			return
 		}
 	}
+}
+
+// addSearchHits adds the hits found on page, and goes to the first there
+// is of a search that has none yet: the first of all going forward, or
+// going back the last before the view.
+func (a *App) addSearchHits(page int, hits []mupdf.SearchHit) {
+	a.search.matches[page] = hits
+	refs := make([]searchHitRef, len(hits))
+	for i := range hits {
+		refs[i] = searchHitRef{page: page, hit: i}
+	}
+	if a.search.mode != searchModeBackward {
+		a.search.order = append(a.search.order, refs...)
+		if a.search.current < 0 {
+			a.search.current = 0
+			a.focusSearchCurrent()
+		}
+		return
+	}
+	a.search.order = slices.Insert(a.search.order, 0, refs...)
+	a.search.prepended += len(refs)
+	if a.search.current >= 0 {
+		a.search.current += len(refs)
+		return
+	}
+	last := len(hits) - 1
+	if page == a.search.startPage {
+		last = a.lastHitBeforeView(page, hits)
+	}
+	if last >= 0 {
+		a.search.current = last
+		a.focusSearchCurrent()
+	}
+}
+
+// lastHitBeforeView is the last of page's hits above the top of the view,
+// or -1.
+func (a *App) lastHitBeforeView(page int, hits []mupdf.SearchHit) int {
+	x, y, ok := a.pageScreenOrigin(page)
+	if !ok {
+		return -1
+	}
+	for i, hit := range slices.Backward(hits) {
+		if _, _, _, bottom := a.searchHitBounds(hit, page, x, y); bottom <= 0 {
+			return i
+		}
+	}
+	return -1
 }
 
 func (a *App) startSearch(query string, mode searchMode) {
@@ -408,7 +465,8 @@ func (a *App) startSearch(query string, mode searchMode) {
 	a.search.generation++
 	a.search.query = query
 	a.search.matches = map[int][]mupdf.SearchHit{}
-	a.search.order = nil
+	a.search.order, a.search.prepended = nil, 0
+	a.search.startPage = a.page
 	a.search.current = -1
 	a.search.running = false
 	a.search.mode = mode
@@ -433,6 +491,7 @@ func (a *App) startSearch(query string, mode searchMode) {
 		pattern:    pattern,
 		startPage:  a.page,
 		pageCount:  a.pageCount,
+		backward:   mode == searchModeBackward,
 	}) {
 		a.search.running = false
 		a.message = "search unavailable"
@@ -444,7 +503,7 @@ func (a *App) clearSearch() {
 	a.search.generation++
 	a.search.query = ""
 	a.search.matches = map[int][]mupdf.SearchHit{}
-	a.search.order = nil
+	a.search.order, a.search.prepended = nil, 0
 	a.search.current = -1
 	a.search.running = false
 	a.search.mode = searchModeForward

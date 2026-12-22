@@ -161,20 +161,24 @@ func (a *App) showSearchMatches() {
 	}
 
 	current := a.search.current
+	// A backward search still running puts the hits it finds before the
+	// ones listed.
+	listed := a.search.prepended
+	at := func(a *App, i int) int { return i + a.search.prepended - listed }
 	view := a.showRowList("matches", "Matches for", rows, 80, 40, func(view *uiView) {
 		view.detail = "/" + a.search.query
-		preview := a.previewDocument(view, func(a *App, row uiRow) { a.previewSearchMatch(view, row.index) })
+		preview := a.previewDocument(view, func(a *App, row uiRow) { a.previewSearchMatch(view, at(a, row.index)) })
 		view.onClose = func(a *App) {
 			a.stopMatchContextLoader()
 			preview.restore(a)
-			a.search.current = current
+			a.search.current = at(a, current)
 			a.message = a.searchStatusMessage()
 		}
 		view.onSelect = func(a *App, row uiRow) {
 			a.stopMatchContextLoader()
 			preview.restore(a)
 			a.closeUIView(view, false)
-			a.search.current, _ = strconv.Atoi(row.value)
+			a.search.current = at(a, row.index)
 			a.focusSearchCurrent()
 			a.message = a.searchStatusMessage()
 		}

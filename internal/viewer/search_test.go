@@ -146,10 +146,73 @@ func TestSearchPageOrderWrapsFromStartPage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := searchPageOrder(tt.start, tt.count); !reflect.DeepEqual(got, tt.want) {
+			if got := searchPageOrder(tt.start, tt.count, false); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("searchPageOrder(%d, %d) = %v, want %v", tt.start, tt.count, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestBackwardSearchGoesToTheNearestMatchBefore(t *testing.T) {
+	if got := searchPageOrder(1, 4, true); !reflect.DeepEqual(got, []int{1, 0, 3, 2}) {
+		t.Fatalf("searched pages %v backward from the second of 4", got)
+	}
+
+	path := testpdf.WritePages(t, []string{"needle"}, []string{"needle", "needle again"}, []string{"needle", "needle", "needle"}, []string{"needle"})
+	search := func(page int) *App {
+		t.Helper()
+		app := tabsApp(t, path)
+		app.alignPageToAnchor(page)
+		app.startSearch("needle", searchModeBackward)
+		for deadline := time.Now().Add(5 * time.Second); app.search.running; time.Sleep(time.Millisecond) {
+			app.pollSearchUpdates()
+			if time.Now().After(deadline) {
+				t.Fatal("search did not finish")
+			}
+		}
+		if len(app.search.order) != 7 {
+			t.Fatalf("found %d matches, want 7", len(app.search.order))
+		}
+		return app
+	}
+	current := func(app *App) searchHitRef { return app.search.order[app.search.current] }
+
+	app := search(2)
+	if got := current(app); got != (searchHitRef{page: 1, hit: 1}) {
+		t.Fatalf("from the top of the third page went to %+v, want the last match on the second", got)
+	}
+	app.repeatSearch(true)
+	if got := current(app); got != (searchHitRef{page: 1, hit: 0}) {
+		t.Fatalf("n went on to %+v, want the match before", got)
+	}
+	app.repeatSearch(false)
+	app.repeatSearch(false)
+	if got := current(app); got != (searchHitRef{page: 2, hit: 0}) {
+		t.Fatalf("N went to %+v, want the match after", got)
+	}
+
+	app = search(0)
+	if got := current(app); got != (searchHitRef{page: 3, hit: 0}) {
+		t.Fatalf("with none before went to %+v, want the last in the document", got)
+	}
+}
+
+func TestLastHitBeforeViewIsAboveIt(t *testing.T) {
+	app := tabsApp(t, testpdf.WritePages(t, []string{"needle", "needle", "needle"}))
+	app.SetZoom(4)
+	app.scrollY = 0
+	hits, err := app.doc.SearchPage(0, "needle")
+	if err != nil || len(hits) != 3 {
+		t.Fatalf("hits=%d err=%v", len(hits), err)
+	}
+	x, y, _ := app.pageScreenOrigin(0)
+	_, _, _, bottom := app.searchHitBounds(hits[1], 0, x, y)
+	if got := app.lastHitBeforeView(0, hits); got != -1 {
+		t.Fatalf("hit %d is before the top of the page", got)
+	}
+	app.scrollBy(0, bottom+1)
+	if got := app.lastHitBeforeView(0, hits); got != 1 {
+		t.Fatalf("scrolled past the second hit, the last before the view is %d, want 1", got)
 	}
 }
 
