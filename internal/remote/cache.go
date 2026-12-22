@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -147,9 +146,13 @@ func (e cacheEntry) writeMeta(meta cacheMeta) error {
 // store writes a new version of the document called name from write, and
 // records it. Older versions are removed unless a viewer holds them.
 func (e cacheEntry) store(info Info, name string, write func(io.Writer) error) (Info, error) {
-	version := strconv.FormatInt(time.Now().UnixNano(), 36)
-	dir := filepath.Join(e.dir, version)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(e.dir, 0o700); err != nil {
+		return Info{}, err
+	}
+	// Named at random: Windows' clock is coarse enough for two versions
+	// fetched together to share a time, and so a directory.
+	dir, err := os.MkdirTemp(e.dir, "")
+	if err != nil {
 		return Info{}, err
 	}
 	local := filepath.Join(dir, safeName(name))
@@ -180,7 +183,7 @@ func (e cacheEntry) store(info Info, name string, write func(io.Writer) error) (
 		os.RemoveAll(dir)
 		return Info{}, err
 	}
-	e.removeVersionsExcept(version)
+	e.removeVersionsExcept(filepath.Base(dir))
 	return info, nil
 }
 

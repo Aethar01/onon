@@ -137,7 +137,7 @@ jobs:
         run: |
           app="onon.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks"
-          sed -e "s/@VERSION@/0.0.0/" -e "s/@BUILD@/0/" assets/macos/Info.plist > "$app/Contents/Info.plist"
+          sed -e "s/@VERSION@/0.0.0/" -e "s/@BUILD@/0/" -e "s/@MACOS@/15.0/" assets/macos/Info.plist > "$app/Contents/Info.plist"
           plutil -lint "$app/Contents/Info.plist"
           # Without -trimpath, which would recompile every package Build did.
           go build -o "$app/Contents/MacOS/onon" .

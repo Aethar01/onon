@@ -20,10 +20,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Homebrew's libraries need at least the macOS they were built for,
+          # which is the runner's, so that is the oldest the app opens on.
           - runner: macos-15-intel
             goarch: amd64
-          - runner: macos-latest
+            macos: "15.0"
+          - runner: macos-26
             goarch: arm64
+            macos: "26.0"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -69,12 +73,13 @@ jobs:
           cp dist/onon "$app/Contents/MacOS/onon"
 
           sed -e "s/@VERSION@/${version}/" -e "s/@BUILD@/${GITHUB_RUN_NUMBER}/" \
+            -e "s/@MACOS@/${{ matrix.macos }}/" \
             assets/macos/Info.plist > "$app/Contents/Info.plist"
           plutil -lint "$app/Contents/Info.plist"
 
           cp assets/macos/onon.icns "$app/Contents/Resources/onon.icns"
           # macOS 26 and later take the adaptive icon from Assets.car, which
-          # assets/icon/build.sh compiles from onon.icon; older macOS uses onon.icns.
+          # assets/icon/build.sh compiles from onon.icon; macOS 15 uses onon.icns.
           cp assets/macos/Assets.car "$app/Contents/Resources/Assets.car"
 
           dylibbundler -od -b -x "$app/Contents/MacOS/onon" -d "$app/Contents/Frameworks" -p "@executable_path/../Frameworks"
@@ -89,6 +94,10 @@ jobs:
           if otool -L "$app/Contents/MacOS/onon" "$app"/Contents/Frameworks/*.dylib | grep -E '(/opt/homebrew|/usr/local)/'; then
             exit 1
           fi
+          # Info.plist must not promise an older macOS than any of it needs.
+          needs="$(otool -l "$app/Contents/MacOS/onon" "$app"/Contents/Frameworks/*.dylib | awk '$1 == "minos" { print int($2) }' | sort -nu | tail -n1)"
+          echo "Requires macOS ${needs}"
+          test "$needs" -le "$(cut -d. -f1 <<< "${{ matrix.macos }}")"
           env -u DYLD_LIBRARY_PATH "$app/Contents/MacOS/onon" -v
           codesign --force --deep --sign - "$app"
 
@@ -250,8 +259,20 @@ jobs:
           if-no-files-found: error
 
   linux:
-    name: Build Linux x86_64
-    runs-on: ubuntu-latest
+    name: Build Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+            goarch: amd64
+            nfpm: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+            goarch: arm64
+            nfpm: arm64
     # The oldest Ubuntu LTS still supported sets the glibc the packages need,
     # so they run there and on anything newer. Its MuPDF is too old and it has
     # no SDL3, so both are built from source, as is glslang, which compiles
@@ -366,9 +387,10 @@ jobs:
             [0-9]*.[0-9]*.[0-9]*) export ONON_PACKAGE_VERSION="$VERSION" ;;
             *) export ONON_PACKAGE_VERSION=0.0.0 ;;
           esac
-          name="onon-${VERSION}-linux-x86_64"
+          export ONON_PACKAGE_ARCH="${{ matrix.goarch }}"
+          name="onon-${VERSION}-linux-${{ matrix.arch }}"
           # The released binary, rather than compiling nfpm with go run.
-          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/${NFPM_VERSION}/nfpm_${NFPM_VERSION#v}_Linux_x86_64.tar.gz" | tar -xz nfpm
+          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/${NFPM_VERSION}/nfpm_${NFPM_VERSION#v}_Linux_${{ matrix.nfpm }}.tar.gz" | tar -xz nfpm
           for packager in deb rpm; do
             ./nfpm package \
               --config assets/linux/nfpm.yaml --packager "$packager" --target "${name}.${packager}"
@@ -379,9 +401,9 @@ jobs:
       - name: Package AppImage
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
-          ARCH: x86_64
+          ARCH: ${{ matrix.arch }}
           NO_STRIP: 1
-          LDAI_OUTPUT: onon-${{ github.ref_name }}-linux-x86_64.AppImage
+          LDAI_OUTPUT: onon-${{ github.ref_name }}-linux-${{ matrix.arch }}.AppImage
         run: |
           mkdir -p AppDir/usr
           cp -R dist/linux/bin dist/linux/share AppDir/usr/
@@ -389,10 +411,10 @@ jobs:
           # file's Icon= at the top of the AppDir; it does not take the SVG.
           cp dist/linux/share/icons/hicolor/256x256/apps/onon.png AppDir/onon.png
 
-          curl -fsSL -o linuxdeploy-x86_64.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          chmod +x linuxdeploy-x86_64.AppImage
+          curl -fsSL -o linuxdeploy.AppImage "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${ARCH}.AppImage"
+          chmod +x linuxdeploy.AppImage
           # linuxdeploy points the binary's rpath at usr/lib, so SDL goes there.
-          ./linuxdeploy-x86_64.AppImage \
+          ./linuxdeploy.AppImage \
             --appdir AppDir \
             --desktop-file AppDir/usr/share/applications/onon.desktop \
             --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/onon.svg \
@@ -404,12 +426,12 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: onon-${{ github.ref_name }}-linux-x86_64
+          name: onon-${{ github.ref_name }}-linux-${{ matrix.arch }}
           path: |
-            onon-${{ github.ref_name }}-linux-x86_64.AppImage
-            onon-${{ github.ref_name }}-linux-x86_64.deb
-            onon-${{ github.ref_name }}-linux-x86_64.rpm
-            onon-${{ github.ref_name }}-linux-x86_64.tar.gz
+            onon-${{ github.ref_name }}-linux-${{ matrix.arch }}.AppImage
+            onon-${{ github.ref_name }}-linux-${{ matrix.arch }}.deb
+            onon-${{ github.ref_name }}-linux-${{ matrix.arch }}.rpm
+            onon-${{ github.ref_name }}-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
   linux-test:

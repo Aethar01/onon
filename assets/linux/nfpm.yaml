@@ -2,7 +2,7 @@
 # lies under /usr: libSDL3.so.0 sits in lib/onon, where the binary's
 # $ORIGIN/../lib/onon rpath finds it.
 name: onon
-arch: amd64
+arch: ${ONON_PACKAGE_ARCH}
 platform: linux
 version: ${ONON_PACKAGE_VERSION}
 section: graphics

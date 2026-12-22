@@ -78,7 +78,7 @@ Under the hood, onon pairs **MuPDF** for fast, sharp rendering (PDF, EPUB, XPS, 
 Download a release for macOS, Linux or Windows from the [latest release](https://github.com/Aethar01/onon/releases/latest), or install via a package manager:
 
 <details open>
-<summary><strong>macOS</strong> (macOS 12+)</summary>
+<summary><strong>macOS</strong> (macOS 26+ on Apple silicon, macOS 15+ on Intel)</summary>
 
 Install with [Homebrew](https://brew.sh/):
 
@@ -93,7 +93,7 @@ Or download the `.dmg` for Apple silicon or Intel from the [latest release](http
 <details>
 <summary><strong>Linux</strong></summary>
 
-Release packages run on Ubuntu 22.04, Fedora 36, Debian 12 and newer. They bundle MuPDF and SDL3, so only GTK 3 comes from the system.
+Release packages run on Ubuntu 22.04, Fedora 36, Debian 12 and newer. They bundle MuPDF and SDL3, so only GTK 3 comes from the system. On a 64-bit ARM machine, take the files ending in `aarch64` rather than `x86_64`.
 
 Debian and Ubuntu:
 
