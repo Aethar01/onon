@@ -9,6 +9,7 @@ onon.options.annotation_colors = {"#ffe066", "#8ce99a", "#74c0fc", "#ffa8a8"} --
 onon.options.anti_aliasing = 8 -- MuPDF antialiasing level from 0 through 8.
 onon.options.auto_reload = true -- Reload the document when its file changes on disk.
 onon.options.auto_reload_delay_ms = 200 -- Milliseconds a changed file must stay unwritten before it reloads, so a file being written reloads once.
+onon.options.autosave = false -- Save annotations and form values into the PDF as they are made, rather than on :write. A remote document is still saved only by :write.
 onon.options.autoscroll_max_speed = 20000 -- Fastest autoscroll speed in pixels per second, however far the pointer is from the anchor; 0 or less removes the limit.
 onon.options.autoscroll_speed_factor = 1 -- Multiplier for autoscroll speed at every pointer distance from the anchor, up to autoscroll_max_speed; clamped to at least 0.01.
 onon.options.completion_max_items = 10 -- Maximum command-completion rows.

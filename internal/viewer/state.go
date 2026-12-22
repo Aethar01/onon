@@ -370,6 +370,7 @@ type windowState struct {
 // has changes not yet written.
 type editState struct {
 	unsaved       bool // the document has edits not yet written
+	autosaveDue   bool // an edit since autosave last looked
 	discardWarned bool // the user was told that unsaved edits would be lost
 	editPos       int  // see markEdited
 	editEnd       int

@@ -89,6 +89,7 @@ type Config struct {
 	AutoReloadDelayMS     int
 	LinkPreviewDelayMS    int
 	NotePreview           bool
+	Autosave              bool
 	PromptHistoryMax      int
 	TrimPadding           int
 }

@@ -312,7 +312,7 @@ func (a *App) resetForNewDocument(password string) {
 	a.hints, a.caret = nil, nil
 	a.closeLinkPreview()
 	a.closeNotePreview()
-	a.discardWarned, a.editPos, a.editEnd, a.savedPos = false, 0, 0, 0
+	a.discardWarned, a.autosaveDue, a.editPos, a.editEnd, a.savedPos = false, false, 0, 0, 0
 	a.setUnsaved(false)
 }
 

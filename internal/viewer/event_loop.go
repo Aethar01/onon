@@ -154,6 +154,7 @@ func (a *App) tick() error {
 	a.pollOutlineUpdates()
 	a.pollMatchContextUpdates()
 	a.pollAnnotations()
+	a.autosave()
 	a.prefetchVisiblePages()
 	a.trimIdleCaches(time.Now())
 	a.adjustRenderBaseScaleForExtremeZoom(a.scale)

@@ -7,7 +7,8 @@ import (
 	"onon/internal/remote"
 )
 
-// Edits such as highlights and form values stay in memory until :write.
+// Edits such as highlights and form values stay in memory until :write, or
+// with autosave until the events that made them are done with.
 
 // Edits are counted along the undo history: editPos is the number of edits
 // applied, editEnd the number redo can reach, and savedPos the count when
@@ -26,6 +27,7 @@ func (a *App) markEdited() {
 func (a *App) moveEditPos(delta int) {
 	a.editPos += delta
 	a.setUnsaved(a.editPos != a.savedPos)
+	a.autosaveDue = a.unsaved
 	a.discardWarned = false
 }
 
@@ -77,12 +79,28 @@ func (a *App) confirmDiscard(action string) bool {
 	if !a.keepNote() {
 		return false // it says why
 	}
+	a.autosave()
 	if !a.unsaved || a.discardWarned {
 		return true
 	}
 	a.discardWarned = true
 	a.message = fmt.Sprintf("unsaved changes: :w saves them, %s again discards them", action)
 	return false
+}
+
+// autosave saves edits made since the last save, if the autosave option asks
+// and the document is a local file. One that cannot be saved is left unsaved,
+// saying why, until the next edit.
+func (a *App) autosave() {
+	due := a.autosaveDue
+	a.autosaveDue = false
+	if !due || !a.config.Autosave || a.docPath == "" || remote.IsURI(a.docPath) {
+		return
+	}
+	message := a.message
+	if a.writeDocument("", false); !a.unsaved {
+		a.message = message // what the edit said
+	}
 }
 
 // writeDocument saves the document to path, or over itself when path is
