@@ -146,11 +146,16 @@ func BenchmarkPerfHeavyPDFSearchAllPages(b *testing.B) {
 	if pageCount == 0 {
 		b.Skip("PDF has no pages")
 	}
+	renderer, err := doc.NewRenderer()
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer renderer.Close()
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		for page := 0; page < pageCount; page++ {
-			if _, err := doc.SearchPage(page, query); err != nil {
+			if _, err := renderer.SearchPage(page, query); err != nil {
 				b.Fatal(err)
 			}
 		}

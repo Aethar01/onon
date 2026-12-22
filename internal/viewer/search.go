@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -79,10 +80,16 @@ type searchUpdate struct {
 	err        error
 }
 
+// searchThreads is how many threads a search reads pages on. MuPDF interprets
+// one page of a document at a time, which more threads would only wait for.
+const searchThreads = 2
+
+// searchWorker searches a document's pages in order, reporting those with hits.
 type searchWorker struct {
 	workerLifecycle
-	requests chan searchRequest
-	updates  chan searchUpdate
+	renderers []*mupdf.Renderer
+	requests  chan searchRequest
+	updates   chan searchUpdate
 }
 
 func newSearchWorker(doc *mupdf.Document, wake func()) *searchWorker {
@@ -124,56 +131,86 @@ func (w *searchWorker) run(doc *mupdf.Document) {
 		w.closeOnce.Do(func() { close(w.closing) })
 		return
 	}
+	defer func() {
+		for _, r := range w.renderers {
+			r.Close()
+		}
+	}()
+	var req searchRequest
 	for {
-		var req searchRequest
 		select {
 		case <-w.closing:
 			return
 		case req = <-w.requests:
 		}
-		for {
-			if req.pattern.empty() {
-				sendWorkerUpdate(&w.workerLifecycle, w.updates, searchUpdate{generation: req.generation, done: true})
-				break
-			}
-			re, err := compileSearchPattern(req.pattern)
-			if err != nil {
+		for next := &req; next != nil; {
+			req = *next
+			var err error
+			if next, err = w.search(doc, req); next == nil {
 				sendWorkerUpdate(&w.workerLifecycle, w.updates, searchUpdate{generation: req.generation, done: true, err: err})
-				break
 			}
-			restarted := false
-			for _, page := range searchPageOrder(req.startPage, req.pageCount, req.backward) {
-				if page < req.pattern.firstPage || page > req.pattern.lastPage {
-					continue
-				}
-				select {
-				case <-w.closing:
-					return
-				case next := <-w.requests:
-					req = next
-					restarted = true
-				default:
-				}
-				if restarted {
-					break
-				}
-				hits, err := searchDocumentPage(doc, page, req.pattern.text, re)
-				if err != nil {
-					sendWorkerUpdate(&w.workerLifecycle, w.updates, searchUpdate{generation: req.generation, done: true, err: err})
-					restarted = true
-					break
-				}
-				if len(hits) > 0 { // pages without hits change nothing on screen
-					sendWorkerUpdate(&w.workerLifecycle, w.updates, searchUpdate{generation: req.generation, page: page, hits: hits})
-				}
-			}
-			if restarted {
-				continue
-			}
-			sendWorkerUpdate(&w.workerLifecycle, w.updates, searchUpdate{generation: req.generation, done: true})
-			break
 		}
 	}
+}
+
+// search carries out req, and returns the request that replaced it before it
+// was done, if one did.
+func (w *searchWorker) search(doc *mupdf.Document, req searchRequest) (*searchRequest, error) {
+	if req.pattern.empty() {
+		return nil, nil
+	}
+	re, err := compileSearchPattern(req.pattern)
+	if err != nil {
+		return nil, err
+	}
+	for len(w.renderers) < searchThreads {
+		r, err := doc.NewRenderer()
+		if err != nil {
+			return nil, err
+		}
+		w.renderers = append(w.renderers, r)
+	}
+	pages := slices.DeleteFunc(searchPageOrder(req.startPage, req.pageCount, req.backward), func(page int) bool {
+		return page < req.pattern.firstPage || page > req.pattern.lastPage
+	})
+
+	// Each thread takes every searchThreads-th page, so that taking a result
+	// from each in turn gives them in order.
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer close(stop)
+	var results [searchThreads]chan searchUpdate
+	for thread, r := range w.renderers {
+		out := make(chan searchUpdate, 8)
+		results[thread] = out
+		wg.Go(func() {
+			for i := thread; i < len(pages); i += searchThreads {
+				hits, err := searchDocumentPage(r, pages[i], req.pattern.text, re)
+				select {
+				case <-stop:
+					return
+				case out <- searchUpdate{generation: req.generation, page: pages[i], hits: hits, err: err}:
+				}
+			}
+		})
+	}
+	for i := range pages {
+		select {
+		case <-w.closing:
+			return nil, nil
+		case next := <-w.requests:
+			return &next, nil
+		case found := <-results[i%searchThreads]:
+			if found.err != nil {
+				return nil, found.err
+			}
+			if len(found.hits) > 0 { // pages without hits change nothing on screen
+				sendWorkerUpdate(&w.workerLifecycle, w.updates, found)
+			}
+		}
+	}
+	return nil, nil
 }
 
 // parseSearchQuery resolves the vim-style modifiers in a query. The text is
@@ -288,11 +325,11 @@ func compileSearchPattern(p searchPattern) (*regexp.Regexp, error) {
 	return regexp.Compile(p.source)
 }
 
-func searchDocumentPage(doc *mupdf.Document, page int, text string, re *regexp.Regexp) ([]mupdf.SearchHit, error) {
+func searchDocumentPage(r *mupdf.Renderer, page int, text string, re *regexp.Regexp) ([]mupdf.SearchHit, error) {
 	if re == nil {
-		return doc.SearchPage(page, text)
+		return r.SearchPage(page, text)
 	}
-	return doc.MatchText(page, func(pageText string) [][2]int {
+	return r.MatchText(page, func(pageText string) [][2]int {
 		return matchTextRanges(pageText, re)
 	})
 }

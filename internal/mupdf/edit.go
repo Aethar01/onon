@@ -81,6 +81,7 @@ func (d *Document) AddHighlight(page int, quads []Quad, color [3]uint8) error {
 	if C.onon_add_highlight(d.handle, C.int(page), &cquads[0], C.int(len(cquads)), &rgb[0], &cerr) == 0 {
 		return consumeError("add highlight", cerr)
 	}
+	d.texts.clear()
 	return nil
 }
 
@@ -213,6 +214,7 @@ func (d *Document) editWidget(page, index int, value *C.char) error {
 	if C.onon_widget_edit(d.handle, C.int(page), C.int(index), value, &cerr) == 0 {
 		return consumeError("edit form field", cerr)
 	}
+	d.texts.clear()
 	return nil
 }
 
@@ -236,6 +238,7 @@ func (d *Document) undo(redo bool) error {
 	if C.onon_undo(d.handle, r, &cerr) == 0 {
 		return consumeError("", cerr)
 	}
+	d.texts.clear()
 	return nil
 }
 
@@ -288,5 +291,6 @@ func (d *Document) editAnnotation(page, index int, rgb *C.float) error {
 	if C.onon_edit_annot(d.handle, C.int(page), C.int(index), rgb, &cerr) == 0 {
 		return consumeError("edit annotation", cerr)
 	}
+	d.texts.clear()
 	return nil
 }
