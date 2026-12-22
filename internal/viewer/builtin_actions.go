@@ -14,20 +14,23 @@ var builtinActions map[string]func(*App) error
 
 func init() {
 	builtinActions = map[string]func(*App) error{
-		"next_page":    do((*App).nextPage),
-		"prev_page":    do((*App).prevPage),
-		"scroll_down":  do(func(a *App) { a.scrollByInput(0, a.pageStep) }),
-		"scroll_up":    do(func(a *App) { a.scrollByInput(0, -a.pageStep) }),
-		"scroll_left":  do(func(a *App) { a.scrollByInput(-a.pageStep, 0) }),
-		"scroll_right": do(func(a *App) { a.scrollByInput(a.pageStep, 0) }),
-		"pan":          do((*App).startPan),
-		"autoscroll":   do((*App).startAutoscroll),
-		"next_spread":  do((*App).nextSpread),
-		"prev_spread":  do((*App).prevSpread),
-		"first_page":   do(func(a *App) { a.alignPageToAnchor(0) }),
-		"last_page":    do(func(a *App) { a.alignPageToAnchor(a.pageCount - 1) }),
+		"next_page":      do((*App).nextPage),
+		"prev_page":      do((*App).prevPage),
+		"scroll_down":    do(func(a *App) { a.scrollByInput(0, a.pageStep) }),
+		"scroll_up":      do(func(a *App) { a.scrollByInput(0, -a.pageStep) }),
+		"half_page_down": do(func(a *App) { a.scrollByInput(0, a.halfPage()) }),
+		"half_page_up":   do(func(a *App) { a.scrollByInput(0, -a.halfPage()) }),
+		"scroll_left":    do(func(a *App) { a.scrollByInput(-a.pageStep, 0) }),
+		"scroll_right":   do(func(a *App) { a.scrollByInput(a.pageStep, 0) }),
+		"pan":            do((*App).startPan),
+		"autoscroll":     do((*App).startAutoscroll),
+		"next_spread":    do((*App).nextSpread),
+		"prev_spread":    do((*App).prevSpread),
+		"first_page":     do(func(a *App) { a.alignPageToAnchor(0) }),
+		"last_page":      do(func(a *App) { a.alignPageToAnchor(a.pageCount - 1) }),
 
 		"command_mode":           do(func(a *App) { a.openInputMode(modeCommand) }),
+		"goto_page":              do((*App).gotoCountedPage),
 		"goto_page_prompt":       do(func(a *App) { a.openInputMode(modeGotoPage) }),
 		"search_prompt":          do(func(a *App) { a.openSearchPrompt(searchModeForward) }),
 		"search_prompt_backward": do(func(a *App) { a.openSearchPrompt(searchModeBackward) }),
@@ -66,6 +69,17 @@ func init() {
 		"overview":     do((*App).toggleOverview),
 		"presentation": do((*App).togglePresentation),
 
+		"select_text":         do(func(a *App) { a.selectText(caretSelecting) }),
+		"select_lines":        do(func(a *App) { a.selectText(caretSelectingLines) }),
+		"select_block":        do(func(a *App) { a.selectText(caretSelectingBlock) }),
+		"next_word":           caretOnly("next_word"),
+		"prev_word":           caretOnly("prev_word"),
+		"word_end":            caretOnly("word_end"),
+		"line_start":          caretOnly("line_start"),
+		"line_end":            caretOnly("line_end"),
+		"next_paragraph":      caretOnly("next_paragraph"),
+		"prev_paragraph":      caretOnly("prev_paragraph"),
+		"swap_ends":           caretOnly("swap_ends"),
 		"highlight_selection": do((*App).pickHighlightColor),
 		"undo":                do(func(a *App) { a.undoEdit(false) }),
 		"redo":                do(func(a *App) { a.undoEdit(true) }),
@@ -95,6 +109,8 @@ func init() {
 
 		"jump_forward":      do((*App).jumpForward),
 		"jump_backward":     do((*App).jumpBackward),
+		"set_mark":          do(func(a *App) { a.awaitMark("set") }),
+		"jump_mark":         do(func(a *App) { a.awaitMark("jump") }),
 		"open_file_picker":  (*App).openFilePicker,
 		"show_recent_files": do((*App).showRecentFiles),
 		"save":              do(func(a *App) { a.writeDocument("", false) }),
@@ -126,6 +142,12 @@ func (a *App) runBuiltinAction(action string) error {
 		return fmt.Errorf("unknown action: %s", action)
 	}
 	return run(a)
+}
+
+// halfPage is half the height of the view, which half_page_down scrolls.
+func (a *App) halfPage() float64 {
+	_, viewportH := a.viewportSize()
+	return float64(viewportH) / 2
 }
 
 // startPan pans with the key or mouse button that ran the action until it

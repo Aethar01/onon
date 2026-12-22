@@ -1,9 +1,15 @@
 name: Test Linux packages
 
 # Installs the Linux packages on distributions nobody here runs and opens a
-# PDF with each under X11 and Wayland. Run by hand, on a Release run's
+# PDF with each under X11 and Wayland. The Release workflow runs it on its own
+# packages before it releases them. Run by hand, it takes a Release run's
 # artifacts or, with no run given, the latest release.
 on:
+  workflow_call:
+    inputs:
+      run_id:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       run_id:
@@ -26,14 +32,16 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
         run: |
           if [ -n "$RUN_ID" ]; then
-            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'onon-*-linux-x86_64' --dir downloaded
+            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'onon-*-linux-*' --dir downloaded
           else
-            gh release download --repo "$GITHUB_REPOSITORY" --pattern 'onon-*-linux-x86_64.*' --dir downloaded
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern 'onon-*-linux-*' --dir downloaded
           fi
           # Named without the version, so the tests need not know it.
           mkdir packages
-          for ext in deb rpm AppImage; do
-            find downloaded -name "onon-*-linux-x86_64.${ext}" -exec cp {} "packages/onon.${ext}" \;
+          for arch in x86_64 aarch64; do
+            for ext in deb rpm AppImage; do
+              find downloaded -type f -name "onon-*-linux-${arch}.${ext}" -exec cp {} "packages/onon-${arch}.${ext}" \;
+            done
           done
           ls -l packages
 
@@ -45,14 +53,15 @@ jobs:
           if-no-files-found: error
 
   test:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.system.name }} ${{ matrix.arch }}
     needs: fetch
-    runs-on: ubuntu-latest
-    container: ${{ matrix.image }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    container: ${{ matrix.system.image }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        arch: [x86_64, aarch64]
+        system:
           - name: Ubuntu 22.04 deb
             slug: ubuntu-22.04-deb
             image: ubuntu:22.04
@@ -86,21 +95,21 @@ jobs:
       # compositor, Mesa and a font, as any desktop has.
       - name: Install
         run: |
-          case "${{ matrix.package }}" in
+          case "${{ matrix.system.package }}" in
             deb)
               apt-get update
               apt-get install -y --no-install-recommends \
-                fonts-dejavu-core imagemagick libgl1-mesa-dri weston xvfb ./onon.deb
+                fonts-dejavu-core imagemagick libgl1-mesa-dri weston xvfb ./onon-${{ matrix.arch }}.deb
               onon=onon
               ;;
             rpm)
-              dnf install -y dejavu-sans-fonts ImageMagick mesa-dri-drivers weston xorg-x11-server-Xvfb ./onon.rpm
+              dnf install -y dejavu-sans-fonts ImageMagick mesa-dri-drivers weston xorg-x11-server-Xvfb ./onon-${{ matrix.arch }}.rpm
               onon=onon
               ;;
             AppImage)
               dnf install -y dejavu-sans-fonts gtk3 ImageMagick mesa-dri-drivers weston xorg-x11-server-Xvfb
-              chmod +x onon.AppImage
-              onon="${PWD}/onon.AppImage"
+              chmod +x onon-${{ matrix.arch }}.AppImage
+              onon="${PWD}/onon-${{ matrix.arch }}.AppImage"
               ;;
           esac
           echo "ONON=${onon}" >> "$GITHUB_ENV"
@@ -135,7 +144,7 @@ jobs:
             cat x11.log
             exit 1
           fi
-          import -window root "${{ matrix.slug }}-x11.png"
+          import -window root "${{ matrix.system.slug }}-${{ matrix.arch }}-x11.png"
           kill "$pid"
 
       - name: Open a PDF under Wayland
@@ -165,7 +174,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.slug }}
+          name: ${{ matrix.system.slug }}-${{ matrix.arch }}
           path: |
             *.png
             *.log

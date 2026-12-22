@@ -28,16 +28,16 @@ onon.options.max_zoom = 8 -- Maximum manual zoom scale.
 onon.options.menus = {} -- Where onon's own menus sit, by name, such as { outline = { anchor = "left", width = "40%" } }: each takes width and height, the most of the window it takes, in logical pixels or a percentage, and anchor, as views do, or beside, for a menu opened over another, beside the row it was opened from, as keybind_keys and printers are unless set. Menus: annotation, choice, colors, help, jumps, keybind_keys, keybinds, matches, options, outline, print, printers, recent, tabs, themes.
 onon.options.min_zoom = 0.5 -- Minimum manual zoom scale.
 onon.options.mouse_text_select = true -- Enable text selection with the left mouse button.
-onon.options.mupdf_store_mb = 256 -- MuPDF cache for fonts and decoded images in MiB; applies to newly opened documents.
+onon.options.mupdf_store_mb = 256 -- MuPDF cache for fonts and decoded images in MiB, cut to a quarter once the view has been still for ten seconds; applies to newly opened documents.
 onon.options.native_tabs = false -- On macOS, use the system's window tabs, as other Mac apps do, with Merge All Windows and the tab bar's +, whatever the tab_bar options say; by default onon draws its own tab bar, as on other systems. Restart onon for a change to take effect.
-onon.options.open_documents = "tab" -- Where a document the system sends a running onon, such as from Finder or `open`, or one dropped on the window, opens: tab, in a new tab; window, in a new window; or replace, in place of the document shown. A window with no document takes it whichever is set.
+onon.options.open_documents = "tab" -- Where a document the system sends a running onon, such as from Finder or `open`, or one dropped on the window, opens: tab, in a new tab; window, in a new window; or replace, in place of the document shown. A window with no document takes it whichever is set. Of several documents named on the command line, the first is shown and the rest open in tabs beside it, or with window in windows of their own.
 onon.options.outline_height_percent = 80 -- Outline overlay height as a percentage of the window.
 onon.options.outline_initial_depth = 1 -- Outline levels expanded when the outline opens.
 onon.options.outline_width_percent = 70 -- Most of the window the outline overlay takes, as a percentage of its width; the outline is narrower when its entries are.
 onon.options.overview_gap = 16 -- Gap in pixels between the page overview's cells.
 onon.options.overview_max_columns = 12 -- Most columns the page overview shows, whether fitted to the window or set with zoom_out.
 onon.options.overview_thumb_width = 220 -- Width in pixels the page overview aims to show each page at, which sets how many columns fit.
-onon.options.page_cache_memory_mb = 512 -- Maximum memory in MiB for cached page renders; 0 disables the limit.
+onon.options.page_cache_memory_mb = 512 -- Maximum memory in MiB for cached page renders, cut to a quarter once the view has been still for ten seconds; 0 disables the limit.
 onon.options.page_gap = 0 -- Vertical gap between pages; aliases page_gap_vertical.
 onon.options.page_gap_horizontal = 0 -- Horizontal gap between pages in a spread.
 onon.options.page_gap_vertical = 0 -- Vertical gap between page rows.
@@ -52,6 +52,7 @@ onon.options.renderer = "auto" -- Renderer SDL draws with, read when onon starts
 onon.options.restore_tabs = true -- Open the tabs the window had when onon last closed with several, when it starts with no document named, each loaded when first shown.
 onon.options.scroll_off = 1 -- Minimum number of rows kept visible above and below the selected item in UI menus, like Vim's scrolloff.
 onon.options.scroll_step = 64 -- Keyboard and mouse scroll distance in pixels.
+onon.options.select_text_start = "top" -- Where select_text and the like put the cursor on the page: top, at the first line on screen; middle, at the line nearest the middle of the view; or pointer, at the text nearest the mouse pointer, or as top with the pointer off the page. The current search match, if it is on screen, comes before any of them.
 onon.options.sequence_timeout_ms = 700 -- Maximum delay between keys in a binding sequence.
 onon.options.session_database = true -- Persist per-document view state, marks, and recent files.
 onon.options.shader_fps = 30 -- Most frames a second a theme's shader that reads iTime animates at while the window has focus; each frame draws the whole window again, so fewer cost less. 0 holds shaders still. A hidden, minimised or covered window animates none.
@@ -157,6 +158,8 @@ onon.bind("j", onon.scroll_down)
 onon.bind("<Down>", onon.scroll_down)
 onon.bind("k", onon.scroll_up)
 onon.bind("<Up>", onon.scroll_up)
+onon.bind("<C-d>", onon.half_page_down)
+onon.bind("<C-u>", onon.half_page_up)
 onon.bind("h", onon.scroll_left)
 onon.bind("<Left>", onon.scroll_left)
 onon.bind("l", onon.scroll_right)
@@ -174,9 +177,9 @@ onon.bind("<C-r>", onon.toggle_alt_colors)
 onon.bind("co", onon.toggle_first_page_offset)
 onon.bind("ct", onon.toggle_trim_margins)
 onon.bind("<C-n>", onon.toggle_status_bar)
-onon.bind("f", onon.toggle_fullscreen)
+onon.bind("F", onon.toggle_fullscreen)
 onon.bind("<F5>", onon.presentation)
-onon.bind("F", onon.follow_link)
+onon.bind("f", onon.follow_link)
 onon.bind("o", onon.outline)
 onon.bind("O", onon.overview)
 onon.bind("<CR>", onon.confirm)
@@ -190,7 +193,17 @@ onon.bind("S", onon.fit_height)
 onon.bind("<C-S-r>", onon.reload_config)
 onon.bind("r", onon.rotate_cw)
 onon.bind("R", onon.rotate_ccw)
+onon.bind("g", onon.goto_page)
 onon.bind("<C-g>", onon.goto_page_prompt)
+onon.bind("v", onon.select_text)
+onon.bind("V", onon.select_lines)
+onon.bind("w", onon.next_word)
+onon.bind("b", onon.prev_word)
+onon.bind("e", onon.word_end)
+onon.bind("^", onon.line_start)
+onon.bind("$", onon.line_end)
+onon.bind("}", onon.next_paragraph)
+onon.bind("{", onon.prev_paragraph)
 onon.bind("H", onon.highlight_selection)
 onon.bind("u", onon.undo)
 onon.bind("U", onon.redo)
@@ -198,12 +211,15 @@ onon.bind("x", onon.delete_annotation)
 onon.bind("gm", onon.search_matches)
 onon.bind("<Tab>", onon.show_completion)
 onon.bind("<S-Tab>", onon.prev_completion)
+onon.bind("y", onon.copy)
 onon.bind("<C-c>", onon.copy)
 onon.bind("<C-x>", onon.cut)
 onon.bind("<C-v>", onon.paste)
 onon.bind("<Esc>", onon.close)
 onon.bind("<C-i>", onon.jump_forward)
 onon.bind("<C-o>", onon.jump_backward)
+onon.bind("\"", onon.set_mark)
+onon.bind("'", onon.jump_mark)
 onon.bind("<C-S-o>", onon.open_file_picker)
 onon.bind("gr", onon.show_recent_files)
 onon.bind("<C-s>", onon.save)

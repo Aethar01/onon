@@ -1,25 +1,32 @@
 #include "mupdf_bridge_internal.h"
 
-/* MuPDF requires lock callbacks before contexts can be cloned. The mutexes
- * are shared by every context; onon_init_locks runs before first use. */
-#ifdef _WIN32
+/* MuPDF requires lock callbacks before contexts can be cloned. The locks are
+ * shared by every context; onon_init_locks runs before first use. */
+#if defined(_WIN32)
 #include <windows.h>
-static SRWLOCK onon_mutexes[FZ_LOCK_MAX]; /* zeroed == SRWLOCK_INIT */
-
-static void onon_init_locks(void) {}
-
-static void onon_lock(void *user, int lock) {
-	(void)user;
-	AcquireSRWLockExclusive(&onon_mutexes[lock]);
-}
-
-static void onon_unlock(void *user, int lock) {
-	(void)user;
-	ReleaseSRWLockExclusive(&onon_mutexes[lock]);
-}
+typedef SRWLOCK onon_mutex; /* zeroed == SRWLOCK_INIT */
+#define onon_mutex_try(m) TryAcquireSRWLockExclusive(m)
+#define onon_mutex_lock(m) AcquireSRWLockExclusive(m)
+#define onon_mutex_unlock(m) ReleaseSRWLockExclusive(m)
+#elif defined(__APPLE__)
+#include <os/lock.h>
+typedef os_unfair_lock onon_mutex; /* zeroed == OS_UNFAIR_LOCK_INIT */
+#define onon_mutex_try(m) os_unfair_lock_trylock(m)
+#define onon_mutex_lock(m) os_unfair_lock_lock(m)
+#define onon_mutex_unlock(m) os_unfair_lock_unlock(m)
 #else
 #include <pthread.h>
-static pthread_mutex_t onon_mutexes[FZ_LOCK_MAX];
+typedef pthread_mutex_t onon_mutex;
+#define onon_mutex_try(m) (pthread_mutex_trylock(m) == 0)
+#define onon_mutex_lock(m) pthread_mutex_lock(m)
+#define onon_mutex_unlock(m) pthread_mutex_unlock(m)
+#endif
+
+static onon_mutex onon_mutexes[FZ_LOCK_MAX];
+
+#if defined(_WIN32) || defined(__APPLE__)
+static void onon_init_locks(void) {}
+#else
 static pthread_once_t onon_locks_once = PTHREAD_ONCE_INIT;
 
 static void onon_init_mutexes(void) {
@@ -31,17 +38,36 @@ static void onon_init_mutexes(void) {
 static void onon_init_locks(void) {
 	pthread_once(&onon_locks_once, onon_init_mutexes);
 }
+#endif
 
+static void onon_pause(void) {
+#if defined(__aarch64__)
+	__asm__ volatile("isb");
+#elif defined(__x86_64__) || defined(__i386__)
+	__asm__ volatile("pause");
+#endif
+}
+
+/* Drawing takes a lock several times for each glyph and holds it for tens of
+ * nanoseconds, so a thread that finds it held tries again for a moment before
+ * it sleeps: with four threads drawing text, sleeping costs twice the time. */
 static void onon_lock(void *user, int lock) {
 	(void)user;
-	pthread_mutex_lock(&onon_mutexes[lock]);
+	for (int tries = 0; tries < 40; tries++) {
+		if (onon_mutex_try(&onon_mutexes[lock])) {
+			return;
+		}
+		for (int i = 0; i < 8; i++) {
+			onon_pause();
+		}
+	}
+	onon_mutex_lock(&onon_mutexes[lock]);
 }
 
 static void onon_unlock(void *user, int lock) {
 	(void)user;
-	pthread_mutex_unlock(&onon_mutexes[lock]);
+	onon_mutex_unlock(&onon_mutexes[lock]);
 }
-#endif
 
 static fz_locks_context onon_locks = { NULL, onon_lock, onon_unlock };
 
@@ -147,7 +173,7 @@ onon_doc *onon_open_document(const char *path, const char *password, size_t stor
 	int authenticated = 1;
 	*err = NULL;
 	onon_init_locks();
-	ctx = fz_new_context(NULL, &onon_locks, store_size);
+	ctx = fz_new_context(onon_allocator(), &onon_locks, store_size);
 	if (ctx == NULL) {
 		*err = onon_dup_string("fz_new_context failed");
 		return NULL;
@@ -216,6 +242,7 @@ void onon_close_document(onon_doc *handle) {
 		fz_drop_context(handle->ctx);
 	}
 	free(handle);
+	onon_release_memory();
 }
 
 void onon_shrink_caches(onon_doc *handle) {
@@ -226,6 +253,12 @@ void onon_shrink_caches(onon_doc *handle) {
 		onon_clear_page_entry(handle->ctx, &handle->pages[i]);
 	}
 	fz_empty_store(handle->ctx);
+	onon_release_memory();
+}
+
+void onon_trim_store(onon_doc *handle, unsigned int percent) {
+	fz_shrink_store(handle->ctx, percent);
+	onon_release_memory();
 }
 
 int onon_count_pages(onon_doc *handle, int *count, char **err) {

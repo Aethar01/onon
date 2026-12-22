@@ -142,6 +142,9 @@ func (a *App) pollInstanceCommands() bool {
 			}
 			a.loadPendingTab() // a restored tab in a window of its own
 			err := a.applyInstanceRequest(delivery.Request)
+			if err == nil {
+				a.windowGroup().focused.openAlongside(delivery.Request.More)
+			}
 			delivery.Reply(err)
 			if err != nil {
 				a.logf("instance command %q failed: %v", delivery.Request.Command, err)
@@ -177,6 +180,9 @@ func (a *App) pollWindowCommands() bool {
 				err = a.applyInstanceRun(request.Text)
 			default:
 				err = fmt.Errorf("unknown command %q", request.Command)
+			}
+			if err == nil {
+				a.windowGroup().focused.openAlongside(delivery.Request.More)
 			}
 			delivery.Reply(err)
 			if err != nil {

@@ -65,6 +65,19 @@ func (a *App) closeActiveUI() {
 	a.pendingCount = ""
 }
 
+// gotoCountedPage goes to the page typed as a count, if one was.
+func (a *App) gotoCountedPage() {
+	if a.pendingCount == "" {
+		return
+	}
+	if a.caret == nil {
+		a.gotoPageInput(a.pendingCount)
+	} else if page, ok := a.resolvePageInput(a.pendingCount); ok {
+		a.recordJump()
+		a.caretToPage(page, 1)
+	}
+}
+
 func (a *App) gotoPageInput(input string) {
 	page, ok := a.resolvePageInput(input)
 	if !ok {

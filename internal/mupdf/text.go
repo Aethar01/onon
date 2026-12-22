@@ -55,43 +55,128 @@ type layerChar struct {
 	line int32 // -1 for separators inserted between lines and blocks
 }
 
-// MatchText extracts page's text (joining lines within a block by a space and
-// blocks by a newline), passes it to findRanges to locate [start, end) byte
-// ranges, and only builds quads when at least one range matched — avoiding
-// per-character quad allocations on pages with zero matches.
-func (d *Document) MatchText(page int, findRanges func(text string) [][2]int) ([]SearchHit, error) {
-	var hits []SearchHit
-	err := d.readText(page, func(r *C.onon_renderer, list *C.fz_display_list) error {
-		var err error
-		hits, err = matchDisplayListText(r, list, findRanges)
-		return err
-	})
-	return hits, err
+// SearchPage returns the places on page where MuPDF finds needle, on the
+// renderer's own context, so that several can search at once.
+func (r *Renderer) SearchPage(page int, needle string) ([]SearchHit, error) {
+	if needle == "" {
+		return nil, nil
+	}
+	return r.findText(page, func(text string) bool { return mayContain(text, needle) },
+		func(p *textPage) ([]SearchHit, error) { return p.search(needle) })
 }
 
-// MatchText is Renderer's concurrent counterpart to Document.MatchText.
+// MatchText finds matches on page with findRanges, which gets the page's text,
+// with the lines of a block joined by a space and blocks by a newline, and
+// returns the [start, end) byte ranges that match.
 func (r *Renderer) MatchText(page int, findRanges func(text string) [][2]int) ([]SearchHit, error) {
+	var ranges [][2]int
+	return r.findText(page, func(text string) bool {
+		ranges = findRanges(text)
+		return len(ranges) > 0
+	}, func(p *textPage) ([]SearchHit, error) { return p.quads(ranges) })
+}
+
+// findText returns what find finds on page, which it need not read when the
+// text kept from reading it before does not have a match.
+func (r *Renderer) findText(page int, matches func(text string) bool, find func(*textPage) ([]SearchHit, error)) ([]SearchHit, error) {
 	if r == nil || r.handle == nil {
-		return nil, fmt.Errorf("extract page chars: renderer is closed")
+		return nil, fmt.Errorf("read page text: renderer is closed")
 	}
-	list, err := r.doc.textListForRenderer(page)
+	text, known := r.doc.keptText(page)
+	if known && !matches(text) {
+		return nil, nil
+	}
+	p, version, err := r.readText(page)
 	if err != nil {
 		return nil, err
 	}
-	return matchDisplayListText(r.handle, list, findRanges)
+	defer p.close()
+	if !known {
+		if err := p.readChars(); err != nil {
+			return nil, err
+		}
+		text = joinChars(p.chars())
+		r.doc.keepText(page, version, text)
+		if !matches(text) {
+			return nil, nil
+		}
+	}
+	return find(p)
 }
 
-func matchDisplayListText(r *C.onon_renderer, list *C.fz_display_list, findRanges func(text string) [][2]int) ([]SearchHit, error) {
-	var result C.onon_char_result
-	var cerr *C.char
-	if C.onon_display_list_chars(r, list, &result, &cerr) == 0 {
-		return nil, consumeError("extract page chars", cerr)
+// textPage is a page's text as MuPDF reads it, and once readChars has run, its
+// characters.
+type textPage struct {
+	renderer *Renderer
+	page     *C.fz_stext_page
+	raw      C.onon_char_result
+}
+
+// readText also returns the version of the document's text it read. Only
+// fetching the page's display list takes the document lock.
+func (r *Renderer) readText(page int) (*textPage, int, error) {
+	list, version, err := r.doc.textList(page)
+	if err != nil {
+		return nil, 0, err
 	}
-	defer C.onon_free_char_result(&result)
-	if result.char_count <= 0 || result.chars == nil {
+	p := &textPage{renderer: r}
+	var cerr *C.char
+	if C.onon_display_list_text(r.handle, list, &p.page, &cerr) == 0 {
+		return nil, 0, consumeError("read page text", cerr)
+	}
+	return p, version, nil
+}
+
+func (p *textPage) close() {
+	C.onon_free_char_result(&p.raw)
+	C.onon_drop_text_page(p.renderer.handle, p.page)
+}
+
+func (p *textPage) readChars() error {
+	var cerr *C.char
+	if p.raw.chars == nil && C.onon_text_page_chars(p.renderer.handle, p.page, &p.raw, &cerr) == 0 {
+		return consumeError("extract page chars", cerr)
+	}
+	return nil
+}
+
+func (p *textPage) chars() []C.onon_char { return unsafe.Slice(p.raw.chars, int(p.raw.char_count)) }
+
+func (p *textPage) search(needle string) ([]SearchHit, error) {
+	cneedle := C.CString(needle)
+	defer C.free(unsafe.Pointer(cneedle))
+	var result C.onon_search_result
+	var cerr *C.char
+	if C.onon_search_text_page(p.renderer.handle, p.page, cneedle, &result, &cerr) == 0 {
+		return nil, consumeError("search page", cerr)
+	}
+	defer C.onon_free_search_result(&result)
+	if result.hit_count == 0 {
 		return nil, nil
 	}
-	raw := unsafe.Slice(result.chars, int(result.char_count))
+	hits := make([]SearchHit, int(result.hit_count))
+	for i, hit := range unsafe.Slice(result.hits, int(result.hit_count)) {
+		hits[i].Quads = copyQuads(hit.quads, int(hit.quad_count))
+	}
+	return hits, nil
+}
+
+// quads returns a hit for each byte range of the page's text.
+func (p *textPage) quads(ranges [][2]int) ([]SearchHit, error) {
+	if err := p.readChars(); err != nil {
+		return nil, err
+	}
+	layer := textLayerFromRaw(p.chars(), joinChars(p.chars()))
+	hits := make([]SearchHit, 0, len(ranges))
+	for _, rg := range ranges {
+		if quads := layer.Quads(rg[0], rg[1]); len(quads) > 0 {
+			hits = append(hits, SearchHit{Quads: quads})
+		}
+	}
+	return hits, nil
+}
+
+func joinChars(raw []C.onon_char) string {
 	var b strings.Builder
 	b.Grow(len(raw) + len(raw)/16)
 	last := rune(0)
@@ -105,23 +190,10 @@ func matchDisplayListText(r *C.onon_renderer, list *C.fz_display_list, findRange
 				b.WriteByte(' ')
 			}
 		}
-		rn := rune(ch.c)
-		b.WriteRune(rn)
-		last = rn
+		last = rune(ch.c)
+		b.WriteRune(last)
 	}
-	text := b.String()
-	ranges := findRanges(text)
-	if len(ranges) == 0 {
-		return nil, nil
-	}
-	layer := textLayerFromRaw(raw, text)
-	hits := make([]SearchHit, 0, len(ranges))
-	for _, rg := range ranges {
-		if quads := layer.Quads(rg[0], rg[1]); len(quads) > 0 {
-			hits = append(hits, SearchHit{Quads: quads})
-		}
-	}
-	return hits, nil
+	return b.String()
 }
 
 func textLayerFromRaw(raw []C.onon_char, knownText string) *TextLayer {
@@ -197,4 +269,35 @@ func (t *TextLayer) Quads(start, end int) []Quad {
 		last.LR = Point{X: float64(c.quad.lrX), Y: float64(c.quad.lrY)}
 	}
 	return quads
+}
+
+// Character is a character of a page's text and where it is drawn. Line and
+// Block number the lines and paragraphs it is in, in reading order.
+type Character struct {
+	Rune  rune
+	Line  int
+	Block int
+	Quad  Quad
+}
+
+// Characters returns the characters of page's text in reading order.
+func (d *Document) Characters(page int) ([]Character, error) {
+	r, err := d.NewRenderer()
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	p, _, err := r.readText(page)
+	if err != nil {
+		return nil, err
+	}
+	defer p.close()
+	if err := p.readChars(); err != nil {
+		return nil, err
+	}
+	chars := make([]Character, 0, len(p.chars()))
+	for _, ch := range p.chars() {
+		chars = append(chars, Character{Rune: rune(ch.c), Line: int(ch.line), Block: int(ch.block), Quad: copyQuad(ch.quad)})
+	}
+	return chars, nil
 }

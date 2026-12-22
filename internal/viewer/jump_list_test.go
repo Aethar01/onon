@@ -104,7 +104,7 @@ func TestQuoteQuoteGoesToThePlaceBeforeTheLastJump(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []int{0, 5, 0} {
-		app.handleMarkToken("'")
+		app.pushToken("'")
 		app.handleMarkToken("'")
 		if app.page != want || len(app.jumpBack) != 1 {
 			t.Fatalf("'' went to page %d with %d places back, want page %d and one", app.page+1, len(app.jumpBack), want+1)
@@ -138,5 +138,26 @@ func TestJumpsMenuGoesStraightToAPlace(t *testing.T) {
 	app.jumpForward()
 	if app.docPath != config.AbsoluteDocumentPath(first) || app.page != 2 {
 		t.Fatalf("forward went to %s page %d, want the first document at page 3", filepath.Base(app.docPath), app.page+1)
+	}
+}
+
+func TestTurningPagesIsNoJump(t *testing.T) {
+	app := tabsApp(t, testPages(t, 9))
+	app.alignPageToAnchor(4)
+	jumps := len(app.jumpBack)
+	for _, turn := range []func(){app.nextPage, app.nextPage, app.prevPage, app.nextSpread, app.prevSpread} {
+		turn()
+	}
+	if app.page != 5 || len(app.jumpBack) != jumps {
+		t.Fatalf("on page %d with %d jumps, want page 6 and the %d from before", app.page+1, len(app.jumpBack), jumps)
+	}
+	app.jumpBackward()
+	if app.page != 0 {
+		t.Fatalf("back went to page %d, want where the last jump was from", app.page+1)
+	}
+	app.nextPage()
+	app.jumpForward()
+	if app.page != 5 {
+		t.Fatalf("forward went to page %d: turning a page dropped the places ahead", app.page+1)
 	}
 }

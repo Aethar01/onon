@@ -4,6 +4,7 @@ import (
 	"math"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,11 @@ func TestSearchDocumentPageOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer doc.Close()
+	renderer, err := doc.NewRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer renderer.Close()
 
 	tests := []struct {
 		query     string
@@ -42,7 +48,7 @@ func TestSearchDocumentPageOptions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			hits, err := searchDocumentPage(doc, 0, pattern.text, re)
+			hits, err := searchDocumentPage(renderer, 0, pattern.text, re)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +99,7 @@ func TestSearchMatchesListsContextAndSelects(t *testing.T) {
 	app.recomputeLayout(app.viewportSize())
 	app.search = searchState{query: "needle", current: 0, matches: map[int][]mupdf.SearchHit{}}
 	for page := range 3 {
-		hits, err := searchDocumentPage(doc, page, "needle", nil)
+		hits, err := searchPage(t, doc, page, "needle")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -146,10 +152,73 @@ func TestSearchPageOrderWrapsFromStartPage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := searchPageOrder(tt.start, tt.count); !reflect.DeepEqual(got, tt.want) {
+			if got := searchPageOrder(tt.start, tt.count, false); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("searchPageOrder(%d, %d) = %v, want %v", tt.start, tt.count, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestBackwardSearchGoesToTheNearestMatchBefore(t *testing.T) {
+	if got := searchPageOrder(1, 4, true); !reflect.DeepEqual(got, []int{1, 0, 3, 2}) {
+		t.Fatalf("searched pages %v backward from the second of 4", got)
+	}
+
+	path := testpdf.WritePages(t, []string{"needle"}, []string{"needle", "needle again"}, []string{"needle", "needle", "needle"}, []string{"needle"})
+	search := func(page int) *App {
+		t.Helper()
+		app := tabsApp(t, path)
+		app.alignPageToAnchor(page)
+		app.startSearch("needle", searchModeBackward)
+		for deadline := time.Now().Add(5 * time.Second); app.search.running; time.Sleep(time.Millisecond) {
+			app.pollSearchUpdates()
+			if time.Now().After(deadline) {
+				t.Fatal("search did not finish")
+			}
+		}
+		if len(app.search.order) != 7 {
+			t.Fatalf("found %d matches, want 7", len(app.search.order))
+		}
+		return app
+	}
+	current := func(app *App) searchHitRef { return app.search.order[app.search.current] }
+
+	app := search(2)
+	if got := current(app); got != (searchHitRef{page: 1, hit: 1}) {
+		t.Fatalf("from the top of the third page went to %+v, want the last match on the second", got)
+	}
+	app.repeatSearch(true)
+	if got := current(app); got != (searchHitRef{page: 1, hit: 0}) {
+		t.Fatalf("n went on to %+v, want the match before", got)
+	}
+	app.repeatSearch(false)
+	app.repeatSearch(false)
+	if got := current(app); got != (searchHitRef{page: 2, hit: 0}) {
+		t.Fatalf("N went to %+v, want the match after", got)
+	}
+
+	app = search(0)
+	if got := current(app); got != (searchHitRef{page: 3, hit: 0}) {
+		t.Fatalf("with none before went to %+v, want the last in the document", got)
+	}
+}
+
+func TestLastHitBeforeViewIsAboveIt(t *testing.T) {
+	app := tabsApp(t, testpdf.WritePages(t, []string{"needle", "needle", "needle"}))
+	app.SetZoom(4)
+	app.scrollY = 0
+	hits, err := searchPage(t, app.doc, 0, "needle")
+	if err != nil || len(hits) != 3 {
+		t.Fatalf("hits=%d err=%v", len(hits), err)
+	}
+	x, y, _ := app.pageScreenOrigin(0)
+	_, _, _, bottom := app.searchHitBounds(hits[1], 0, x, y)
+	if got := app.lastHitBeforeView(0, hits); got != -1 {
+		t.Fatalf("hit %d is before the top of the page", got)
+	}
+	app.scrollBy(0, bottom+1)
+	if got := app.lastHitBeforeView(0, hits); got != 1 {
+		t.Fatalf("scrolled past the second hit, the last before the view is %d, want 1", got)
 	}
 }
 
@@ -293,6 +362,57 @@ func TestClearSearchResetsSearchState(t *testing.T) {
 	}
 }
 
+func searchPage(t *testing.T, doc *mupdf.Document, page int, needle string) ([]mupdf.SearchHit, error) {
+	t.Helper()
+	renderer, err := doc.NewRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer renderer.Close()
+	return renderer.SearchPage(page, needle)
+}
+
+func TestSearchWorkerReportsPagesInOrder(t *testing.T) {
+	pages := make([][]string, 40)
+	for i := range pages {
+		pages[i] = []string{"needle"}
+		if i%3 == 0 { // give the threads pages that take unequal time
+			pages[i] = slices.Repeat([]string{"needle in a longer page"}, 40)
+		}
+	}
+	doc, err := mupdf.Open(testpdf.WritePages(t, pages...), mupdf.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer doc.Close()
+	w := newSearchWorker(doc, nil)
+	defer w.Close()
+	for generation := 1; generation <= 2; generation++ {
+		w.Start(searchRequest{generation: generation, pattern: parseSearchQuery("needle", 0), startPage: 7, pageCount: len(pages)})
+		reported := 0
+		for done := false; !done; {
+			select {
+			case update := <-w.updates:
+				if update.err != nil {
+					t.Fatal(update.err)
+				}
+				if done = update.done; done {
+					break
+				}
+				if want := (7 + reported) % len(pages); update.page != want || update.generation != generation {
+					t.Fatalf("search %d reported page %d of search %d, want page %d", generation, update.page, update.generation, want)
+				}
+				reported++
+			case <-time.After(5 * time.Second):
+				t.Fatal("search did not finish")
+			}
+		}
+		if reported != len(pages) {
+			t.Fatalf("search %d reported %d pages, want %d", generation, reported, len(pages))
+		}
+	}
+}
+
 func TestSearchWorkerReportsOnlyPagesWithHits(t *testing.T) {
 	doc, err := mupdf.Open(testpdf.WritePages(t, []string{"hay"}, []string{"needle"}, []string{"hay"}), mupdf.OpenOptions{})
 	if err != nil {
@@ -335,7 +455,7 @@ func TestSearchMatchesPreviewTheMatchSelected(t *testing.T) {
 	app.recomputeLayout(app.viewportSize())
 	app.search = searchState{query: "needle", current: 0, matches: map[int][]mupdf.SearchHit{}}
 	for page := range 3 {
-		hits, err := searchDocumentPage(doc, page, "needle", nil)
+		hits, err := searchPage(t, doc, page, "needle")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -368,7 +488,7 @@ func TestSearchMatchContextLeadsToAMatchFarAlong(t *testing.T) {
 	defer doc.Close()
 	app := testLayoutApp(1)
 	app.doc = doc
-	hits, err := searchDocumentPage(doc, 0, "needle", nil)
+	hits, err := searchPage(t, doc, 0, "needle")
 	if err != nil || len(hits) != 1 {
 		t.Fatalf("hits %v, %v", hits, err)
 	}
@@ -388,7 +508,7 @@ func TestSearchMatchContextCutsALineWithoutSpaces(t *testing.T) {
 	defer doc.Close()
 	app := testLayoutApp(1)
 	app.doc = doc
-	hits, err := searchDocumentPage(doc, 0, "needle", nil)
+	hits, err := searchPage(t, doc, 0, "needle")
 	if err != nil || len(hits) != 1 {
 		t.Fatalf("hits %v, %v", hits, err)
 	}
@@ -423,7 +543,7 @@ func TestSearchMatchesMarkEachMatchOnALine(t *testing.T) {
 	defer doc.Close()
 	app := testLayoutApp(1)
 	app.doc = doc
-	hits, err := searchDocumentPage(doc, 0, "needle", nil)
+	hits, err := searchPage(t, doc, 0, "needle")
 	if err != nil || len(hits) != 2 {
 		t.Fatalf("hits %v, %v", hits, err)
 	}

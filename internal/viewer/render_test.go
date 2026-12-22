@@ -107,17 +107,17 @@ func TestReloadPlaceholderCleanup(t *testing.T) {
 
 func TestTilesCoveringClipsToPage(t *testing.T) {
 	page := image.Rect(10, 20, 2510, 1120) // 2500x1100: 3x2 tiles
-	if got := tilesCovering(page, image.Rect(-100, -100, 5000, 5000)); len(got) != 6 {
+	if got := tilesCovering(nil, page, image.Rect(-100, -100, 5000, 5000)); len(got) != 6 {
 		t.Fatalf("whole page covered by %d tiles, want 6", len(got))
 	}
-	got := tilesCovering(page, image.Rect(1100, 30, 1200, 40))
+	got := tilesCovering(nil, page, image.Rect(1100, 30, 1200, 40))
 	if want := []image.Point{{1, 0}}; !slices.Equal(got, want) {
 		t.Fatalf("tiles = %v, want %v", got, want)
 	}
 	if r := tileRect(page, 2, 1); r != image.Rect(2058, 1044, 2510, 1120) {
 		t.Fatalf("edge tile rect = %v", r)
 	}
-	if got := tilesCovering(page, image.Rect(3000, 3000, 3100, 3100)); got != nil {
+	if got := tilesCovering(nil, page, image.Rect(3000, 3000, 3100, 3100)); got != nil {
 		t.Fatalf("area off the page covered by %v", got)
 	}
 }
@@ -520,5 +520,34 @@ func TestRenderWorkerDeliversPageLinksWithTile(t *testing.T) {
 	app.queueRender(renderRequest{key: next, scale: 1, rect: image.Rect(0, 0, 612, 792)}, 0)
 	if app.renderPending[next].links {
 		t.Fatal("links asked for again once loaded")
+	}
+}
+
+func TestIdleViewTrimsTheTileCache(t *testing.T) {
+	app := testLayoutApp(20)
+	app.winW, app.winH = 800, 600
+	app.recomputeLayout(app.viewportSize())
+	app.renderWorker = &renderWorker{workerLifecycle: newWorkerLifecycle(nil), requests: make(chan renderRequest, 128)}
+	app.renderPending = map[tileKey]renderRequest{}
+	for page := range 20 {
+		app.cache.add(testTile(page, 7, 0, 0, 100))
+	}
+	app.cache.byteLimit = app.cache.bytes
+	app.prefetchVisiblePages()
+	app.trimIdleCaches(time.Now())
+	if got := len(app.cache.entries); got != 20 {
+		t.Fatalf("%d tiles are left as soon as the view changed, want all 20", got)
+	}
+	later := time.Now().Add(cacheTrimDelay)
+	app.trimIdleCaches(later)
+	if got := len(app.cache.entries); got != 5 {
+		t.Fatalf("%d tiles are left once idle, want a quarter of 20", got)
+	}
+	if _, ok := app.cache.entries[testTile(19, 7, 0, 0, 100).key]; !ok {
+		t.Fatal("the tile used last was dropped")
+	}
+	app.prefetchVisiblePages()
+	if !app.trimCachesAt.IsZero() {
+		t.Fatal("trimming is due again though the view has not changed")
 	}
 }

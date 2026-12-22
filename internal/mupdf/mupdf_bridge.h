@@ -129,6 +129,7 @@ typedef struct {
 onon_doc *onon_open_document(const char *path, const char *password, size_t store_size, char **err);
 void onon_close_document(onon_doc *handle);
 void onon_shrink_caches(onon_doc *handle);
+void onon_trim_store(onon_doc *handle, unsigned int percent);
 int onon_count_pages(onon_doc *handle, int *count, char **err);
 int onon_page_content_bounds(onon_doc *handle, int page_number, onon_rect *out, char **err);
 int onon_page_info(onon_doc *handle, int page_number, onon_rect *bounds, char **label, char **err);
@@ -156,11 +157,13 @@ int onon_extract_selection(onon_doc *handle, int page_number, float ax, float ay
 int onon_page_text_ends(onon_doc *handle, int page_number, onon_point *start, onon_point *end, int *found, char **err);
 void onon_free_selection(onon_doc *handle, onon_selection *sel);
 int onon_page_text_list(onon_doc *handle, int page_number, fz_display_list **out, char **err);
-int onon_search_display_list(onon_renderer *renderer, fz_display_list *list, const char *needle, onon_search_result *out, char **err);
+int onon_display_list_text(onon_renderer *renderer, fz_display_list *list, fz_stext_page **out, char **err);
+void onon_drop_text_page(onon_renderer *renderer, fz_stext_page *text);
+int onon_search_text_page(onon_renderer *renderer, fz_stext_page *text, const char *needle, onon_search_result *out, char **err);
 void onon_free_search_result(onon_search_result *result);
 int onon_extract_page_text(onon_doc *handle, int page_number, char **out, char **err);
 void onon_free_text(onon_doc *handle, char *text);
-int onon_display_list_chars(onon_renderer *renderer, fz_display_list *list, onon_char_result *out, char **err);
+int onon_text_page_chars(onon_renderer *renderer, fz_stext_page *text, onon_char_result *out, char **err);
 void onon_free_char_result(onon_char_result *result);
 int onon_load_links(onon_doc *handle, int page_number, onon_link_result *out, char **err);
 void onon_free_link_result(onon_link_result *result);

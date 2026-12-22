@@ -55,7 +55,7 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 			if a.handleHintToken(token) {
 				return
 			}
-			if a.handleMarkToken(token) {
+			if a.handleMarkToken(token) || a.handleRepeatableToken(token) {
 				return
 			}
 			if a.handleCountToken(token) {
@@ -201,7 +201,7 @@ func (a *App) handleSDLMouseButton(e *sdl.MouseButtonEvent) {
 	// A press starts a new selection, replacing any previous one; the
 	// finished selection stays highlighted until the next press or close.
 	if e.Type == sdl.EventMouseButtonDown {
-		a.selection = textSelection{}
+		a.selection, a.caret = textSelection{}, nil
 		if page, point, ok := a.pagePointAtScreen(float64(e.X), float64(e.Y)); ok {
 			a.selection = textSelection{active: true, mode: clickSelectMode(e.Clicks), anchorPage: page, anchor: point, focusPage: page, focus: point}
 			if a.selection.mode != mupdf.SelectChars {
@@ -366,8 +366,8 @@ func (a *App) handleCountToken(token string) bool {
 		a.message = a.pendingCount
 		return true
 	}
-	if token == "g" && a.pendingCount != "" {
-		a.gotoPageInput(a.pendingCount)
+	if a.pendingCount != "" && a.sequenceLookup[token] == "goto_page" {
+		a.runAction("goto_page")
 		a.pendingCount = ""
 		return true
 	}

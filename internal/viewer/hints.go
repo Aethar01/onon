@@ -80,16 +80,12 @@ func hintLabels(n int, chars string) []string {
 }
 
 // handleHintToken consumes every key while hints are shown: hint characters
-// narrow the hints, Backspace undoes one, and Esc cancels.
+// narrow the hints, Backspace undoes one, and the close action cancels.
 func (a *App) handleHintToken(token string) bool {
 	if a.hints == nil {
 		return false
 	}
-	switch token {
-	case "<Esc>":
-		a.cancelLinkHints()
-		return true
-	case "<BS>":
+	if token == "<BS>" {
 		if _, size := utf8.DecodeLastRuneInString(a.hints.typed); size > 0 {
 			a.hints.typed = a.hints.typed[:len(a.hints.typed)-size]
 		}
@@ -112,6 +108,8 @@ func (a *App) handleHintToken(token string) bool {
 	}
 	if prefix != "" {
 		a.hints.typed = prefix
+	} else if a.sequenceLookup[token] == "close" { // a key labels do not use
+		a.cancelLinkHints()
 	}
 	return true
 }

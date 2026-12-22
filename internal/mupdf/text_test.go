@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -122,8 +125,13 @@ func TestMatchTextFromDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer doc.Close()
+	renderer, err := doc.NewRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer renderer.Close()
 	var gotText string
-	hits, err := doc.MatchText(0, func(text string) [][2]int {
+	hits, err := renderer.MatchText(0, func(text string) [][2]int {
 		gotText = text
 		return [][2]int{{0, len(text)}}
 	})
@@ -135,6 +143,86 @@ func TestMatchTextFromDocument(t *testing.T) {
 	}
 	if len(hits) != 1 || len(hits[0].Quads) != 2 {
 		t.Fatalf("got hits %+v, want 1 hit with 2 quads for two lines", hits)
+	}
+}
+
+// The text kept from a first search must give a second the same hits, and an
+// edit must make the next search read the page again.
+func TestSearchingAgainFindsTheSame(t *testing.T) {
+	doc, err := Open(testpdf.WritePages(t, []string{"some hay", "a Needle"}, []string{"only hay"}), OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer doc.Close()
+	renderer, err := doc.NewRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer renderer.Close()
+	find := func(page int, needle string) []SearchHit {
+		t.Helper()
+		hits, err := renderer.SearchPage(page, needle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hits
+	}
+	first := find(0, "needle")
+	if len(first) != 1 || len(find(1, "needle")) != 0 {
+		t.Fatalf("first search: %d hits on page 1, want 1", len(first))
+	}
+	if _, kept := doc.keptText(1); !kept {
+		t.Fatal("the text of a page without a hit was not kept")
+	}
+	if again := find(0, "needle"); !reflect.DeepEqual(again, first) {
+		t.Fatalf("second search found %+v, want %+v", again, first)
+	}
+	if len(find(1, "needle")) != 0 || len(find(1, "HAY")) != 1 {
+		t.Fatal("searching the kept text went wrong")
+	}
+	if err := doc.AddHighlight(0, first[0].Quads, [3]uint8{255, 255, 0}); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := doc.keptText(0); kept {
+		t.Fatal("an edit left the text from before it")
+	}
+}
+
+// Whatever MuPDF finds, mayContain must let through.
+func TestMayContainIsLooserThanMuPDF(t *testing.T) {
+	const text = "café CAFÉ ﬁnd straße Ωmega ω ς co-op it’s “q” Ångström e\u0301t x² ａｂ some-\nthing word\nwrap ǆ ſet 1/2 ½ ∞ + 한국어\n"
+	path := filepath.Join(t.TempDir(), "text.txt")
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := Open(path, OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer doc.Close()
+	renderer, err := doc.NewRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer renderer.Close()
+	for _, needle := range []string{"CAFÉ", "cafe\u0301", "find", "ﬁnd", "STRAßE", "ωMEGA", "Ω", "Σ", "co-op", "it’s", "ångström", "ét", "x2", "ab", "some-thing", "word  wrap", "dž", "set", "1/2", "½", "∞", "+", "한국"} {
+		p, _, err := renderer.readText(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hits, err := p.search(needle)
+		p.close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(hits) > 0 && !mayContain(text, needle) {
+			t.Errorf("MuPDF finds %q, but mayContain rules it out", needle)
+		}
+	}
+	for _, needle := range []string{"zebra", "coope", "cafés"} {
+		if mayContain(text, needle) {
+			t.Errorf("mayContain lets %q through", needle)
+		}
 	}
 }
 
@@ -208,11 +296,16 @@ func TestRenderersRunConcurrentlyWithDocumentCalls(t *testing.T) {
 			}
 		}()
 	}
+	text, err := doc.NewRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer text.Close()
 	for i := 0; i < 20; i++ {
 		if _, err := doc.ExtractSelection(i%len(pages), Point{}, Point{X: 612, Y: 792}, SelectChars); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := doc.MatchText(i%len(pages), func(text string) [][2]int {
+		if _, err := text.MatchText(i%len(pages), func(text string) [][2]int {
 			return [][2]int{{0, len(text)}}
 		}); err != nil {
 			t.Fatal(err)

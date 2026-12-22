@@ -59,3 +59,22 @@ func TestBuiltinPromptActionsEnterExpectedModes(t *testing.T) {
 		t.Fatal("expected unknown builtin action to return an error")
 	}
 }
+
+func TestHalfPageScrollsHalfTheView(t *testing.T) {
+	app := tabsApp(t, testPages(t, 6))
+	app.config.SmoothScrollSources = 0
+	app.SetZoom(1)
+	app.scrollY = 0
+	_, height := app.viewportSize()
+	for _, step := range []struct {
+		action string
+		want   float64
+	}{{"half_page_down", 0.5}, {"half_page_down", 1}, {"half_page_up", 0.5}} {
+		if err := app.runBuiltinAction(step.action); err != nil {
+			t.Fatal(err)
+		}
+		if app.scrollY != step.want*float64(height) {
+			t.Fatalf("%s scrolled to %g of a view %d high, want %g of it", step.action, app.scrollY, height, step.want)
+		}
+	}
+}

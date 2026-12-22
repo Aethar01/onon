@@ -74,15 +74,15 @@ func (view *uiView) rowEditText() (string, bool) {
 	return view.field(rowEditField).input.Value, true
 }
 
-// rowEditKey has the keys while a row of view is being edited: Enter keeps
-// the text, Escape drops it, and the rest edit it or are let go unused,
+// rowEditKey has the keys while a row of view is being edited: confirm keeps
+// the text, close drops it, and the rest edit it or are let go unused,
 // so that none of them moves through the list or closes it.
 func (a *App) rowEditKey(view *uiView, key keys.Key, token string) {
-	switch token {
-	case "<CR>":
+	switch a.typingAction(key) {
+	case "confirm":
 		a.finishRowEdit(view, true)
 		return
-	case "<Esc>":
+	case "close":
 		a.finishRowEdit(view, false)
 		return
 	}

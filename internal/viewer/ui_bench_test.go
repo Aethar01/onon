@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"onon/internal/config"
+	"onon/internal/mupdf"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
 	"golang.org/x/image/font/basicfont"
@@ -223,5 +224,43 @@ func BenchmarkUIMenuMoving(b *testing.B) {
 				flush(b, app)
 			}
 		})
+	}
+}
+
+// BenchmarkScrollFrame prepares and draws a frame of a document scrolling,
+// with every tile it shows already rendered.
+func BenchmarkScrollFrame(b *testing.B) {
+	app := benchUIApp(b)
+	app.config.StatusBarLeft = "{page}/{total}"
+	worker := &renderWorker{workerLifecycle: newWorkerLifecycle(nil), requests: make(chan renderRequest, 128)}
+	app.renderWorker = worker
+	scale := app.renderScaleFor(app.scale)
+	for page := range app.pageCount {
+		rect := mupdf.DeviceRect(app.pageMetrics[page].bounds, scale)
+		for _, pt := range tilesCovering(nil, rect, rect) {
+			app.cache.add(&renderedTile{
+				key:     tileKey{page: page, scale: scale, x: pt.X, y: pt.Y, version: app.tileVersion(page)},
+				texture: sdl.CreateTexture(app.renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, 1, 1),
+				rect:    tileRect(rect, pt.X, pt.Y), scale: scale,
+			})
+		}
+	}
+	b.Cleanup(app.cache.clear)
+	frame := func(i int) {
+		app.scrollBy(0, float64(20-40*(i/500%2)))
+		app.prefetchVisiblePages()
+		app.pendingRedraw = true
+		if err := app.drawFrame(); err != nil {
+			b.Fatal(err)
+		}
+		app.eventWaitTimeoutMS()
+	}
+	for i := range 1000 { // cache the text and shapes drawn
+		frame(i)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		frame(i)
 	}
 }

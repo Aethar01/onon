@@ -38,7 +38,7 @@ Under the hood, onon pairs **MuPDF** for fast, sharp rendering (PDF, EPUB, XPS, 
     <td width="50%" align="center">
       <img src="https://ononreader.com/screenshots/hints.png" alt="Link hints and PDF highlights on the LIGO GW150914 paper in moss theme" width="100%" />
       <br />
-      <sub><strong>Link hints &amp; highlights</strong> — follow any link from the keyboard (<code>F</code>) and save highlights (<code>H</code>) straight into the PDF.</sub>
+      <sub><strong>Link hints &amp; highlights</strong> — follow any link from the keyboard (<code>f</code>) and save highlights (<code>H</code>) straight into the PDF.</sub>
     </td>
   </tr>
   <tr>
@@ -66,9 +66,9 @@ Under the hood, onon pairs **MuPDF** for fast, sharp rendering (PDF, EPUB, XPS, 
 
 ## Features
 
-- **Keyboard-first reading** — Vim motions (`j`/`k` scroll, `J`/`K` pages, `gg`/`G`, numeric counts), a persistent jump list (`Ctrl-O`/`Ctrl-I`), per-document marks (`"` and `'`), continuous or single-page layouts, dual-page spreads (`d`), margin trimming, hover link previews, home-row link hints (`F`), and presentation mode (`F5`).
+- **Keyboard-first reading** — Vim motions (`j`/`k` scroll, `J`/`K` pages, `gg`/`G`, numeric counts), a persistent jump list (`Ctrl-O`/`Ctrl-I`), per-document marks (`"` and `'`), continuous or single-page layouts, dual-page spreads (`d`), margin trimming, hover link previews, home-row link hints (`f`), and presentation mode (`F5`).
 - **Vim-style search & outlines** — Search forward (`/`) and backward (`?`) with inline modifiers for case (`\C`), whole words (`\<word\>`), Go regular expressions (`\v`), and current-page scope (`\%.p`). Browse all matches (`gm`) or filter the folding document outline (`o`) while previewing destinations live.
-- **Annotations, forms & sessions** — Select text, highlight in customisable colours (`H`), edit or delete annotations (`x` or right-click), undo/redo (`u`/`U`), fill PDF forms, and write changes directly back into the PDF (`:w`). Every document's place, zoom, marks, recent history and open tabs persist in SQLite.
+- **Annotations, forms & sessions** — Select text with the mouse or from the keyboard (`v`), copy it (`y`), highlight in customisable colours (`H`), edit or delete annotations (`x` or right-click), undo/redo (`u`/`U`), fill PDF forms, and write changes directly back into the PDF (`:w`). Every document's place, zoom, marks, recent history and open tabs persist in SQLite.
 - **Tabs & editor workflows** — Open multiple documents in tabs along the title row, top, bottom or a resizable sidebar (or use native macOS window tabs with `native_tabs = true`). Documents reload automatically when LaTeX, Typst or another tool rebuilds them, and `--unique --goto PAGE:X:Y` lets editors such as Neovim and VS Code drive an open window directly.
 - **Remote documents** — Open files over HTTP/HTTPS, SSH/SFTP (`me@host:paper.pdf`) and WebDAV (`davs://`), complete with in-app credential prompts, caching, auto-reload, `#page=N` fragments, and `:w` saving edits back over SSH or WebDAV. Register shorthand schemes of your own in Lua (`onon arxiv:2401.12345`).
 - **Lua configuration, themes & plugins** — Start with zero configuration, or open `config.lua` with `:config` and reload live with `:reload-config`. Choose built-in themes (`moss`, `birch`, `classic`) via `:theme`, restyle any UI element down to SVG paths and experimental GLSL shaders, or add plugins and custom interactive panels with `onon.ui.create`.
@@ -78,7 +78,7 @@ Under the hood, onon pairs **MuPDF** for fast, sharp rendering (PDF, EPUB, XPS, 
 Download a release for macOS, Linux or Windows from the [latest release](https://github.com/Aethar01/onon/releases/latest), or install via a package manager:
 
 <details open>
-<summary><strong>macOS</strong> (macOS 12+)</summary>
+<summary><strong>macOS</strong> (macOS 26+, Apple silicon)</summary>
 
 Install with [Homebrew](https://brew.sh/):
 
@@ -86,14 +86,14 @@ Install with [Homebrew](https://brew.sh/):
 brew install aethar01/tap/onon
 ```
 
-Or download the `.dmg` for Apple silicon or Intel from the [latest release](https://github.com/Aethar01/onon/releases/latest) and drag `onon.app` into Applications.
+Or download the `.dmg` from the [latest release](https://github.com/Aethar01/onon/releases/latest) and drag `onon.app` into Applications.
 
 </details>
 
 <details>
 <summary><strong>Linux</strong></summary>
 
-Release packages run on Ubuntu 22.04, Fedora 36, Debian 12 and newer. They bundle MuPDF and SDL3, so only GTK 3 comes from the system.
+Release packages run on Ubuntu 22.04, Fedora 36, Debian 12 and newer. They bundle MuPDF and SDL3, so only GTK 3 comes from the system. On a 64-bit ARM machine, take the files ending in `aarch64` rather than `x86_64`.
 
 Debian and Ubuntu:
 
@@ -141,6 +141,7 @@ Open a document from your file manager, drop it onto the window, or launch from 
 
 ```bash
 onon paper.pdf                              # open a document (no args reopens the last session)
+onon paper.pdf notes.pdf                    # open several, each in a tab
 onon --goto 20 paper.pdf                    # start on page 20
 onon --unique --goto 42:100:250 paper.pdf   # reuse the window showing paper.pdf (SyncTeX / editors)
 onon --tab notes.pdf                        # open in a new tab of the last focused window
@@ -155,21 +156,24 @@ Counts work as in Vim (`10j`, `3J`). System shortcuts (`Cmd`/`Ctrl` + `F`, `Z`, 
 | Key | Action |
 |---|---|
 | `j` / `k` | Scroll down / up |
+| `Ctrl-D` / `Ctrl-U` | Scroll half a page down / up |
 | `J` / `K` | Next / previous page |
 | `gg` / `G` | First / last page |
 | `d` / `m` | Toggle dual-page spreads / single-page mode |
 | `/` / `?` | Search forward / backward (`n` / `N` for next / previous match) |
 | `o` / `O` | Document outline / page overview grid |
-| `F` | Follow a link by typing its hint |
+| `f` | Follow a link by typing its hint |
+| `F` | Toggle fullscreen |
 | `Ctrl-O` / `Ctrl-I` | Jump back / forward in jump history |
 | `Ctrl-R` | Toggle alternate (dark) colours |
+| `y` | Copy the selection |
 | `H` / `x` / `u` / `U` | Highlight selection / delete annotation / undo / redo |
 | `gt` / `gT` | Next / previous tab (`Ctrl-T` / `Cmd-T` for new tab) |
 | `gr` | Recent files |
 | `F5` | Presentation mode |
 | `:` | Command prompt (`:w`, `:theme`, `:options`, `:keybinds`, `:open`, …) |
 | `F1` / `g?` | Interactive help: every command, key, search modifier and option |
-| `q` | Close tab or quit (`:qa` quits all tabs) |
+| `q` | Quit, closing every tab (`:q` closes one) |
 
 ## Configuration, themes & plugins
 
@@ -186,7 +190,7 @@ onon.theme.font = { family = "Iosevka", size = 14 }
 onon.theme.status_bar_style = "pill"
 
 -- Bind keys to built-in actions or Lua functions
-onon.bind("<C-d>", onon.next_page)
+onon.bind("<C-j>", onon.next_tab)
 onon.bind("r", function()
   onon.rotation(onon.rotation() + 90)
 end)
@@ -237,7 +241,7 @@ Full guides and generated reference documentation live at **[ononreader.com/docs
 
 ### Requirements
 
-- Go 1.25+
+- Go 1.27.5+
 - MuPDF 1.25.6+
 - SDL3 3.4+
 - `glslang` (compiles theme shaders)

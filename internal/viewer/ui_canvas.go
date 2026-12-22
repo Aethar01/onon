@@ -648,7 +648,7 @@ func (c *elementCanvas) pageArea(page int, box sdl.FRect, area config.PageArea) 
 	if a.canvas.tiles == nil {
 		a.canvas.tiles = map[tileKey]image.Rectangle{}
 	}
-	covered := tilesCovering(pageRect, pageDeviceAreaAt(t, x, y, box, renderScale))
+	covered := tilesCovering(nil, pageRect, pageDeviceAreaAt(t, x, y, box, renderScale))
 	for _, pt := range covered {
 		a.canvas.tiles[tileKey{page: page, scale: renderScale, x: pt.X, y: pt.Y, version: version}] = tileRect(pageRect, pt.X, pt.Y)
 	}

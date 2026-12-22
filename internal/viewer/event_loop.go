@@ -153,6 +153,7 @@ func (a *App) tick() error {
 	a.pollOutlineUpdates()
 	a.pollMatchContextUpdates()
 	a.prefetchVisiblePages()
+	a.trimIdleCaches(time.Now())
 	a.adjustRenderBaseScaleForExtremeZoom(a.scale)
 	a.emitViewStateEvents()
 	a.pollShaderCompiles()
@@ -166,6 +167,14 @@ func (a *App) tick() error {
 		tabs := a.pendingNativeTabs
 		a.pendingNativeTabs = config.WindowTabs{}
 		a.restoreNativeTabs(tabs)
+	}
+	if len(a.initialAlongside) > 0 {
+		// Likewise once the first document's frame is visible, as each may
+		// be a window.
+		documents := a.initialAlongside
+		a.initialAlongside = nil
+		a.openAlongside(documents)
+		a.wakeLoop() // to draw the tab bar
 	}
 	return nil
 }
@@ -243,7 +252,7 @@ func (a *App) eventWaitTimeoutMS() int {
 		return max(1, int((left+time.Millisecond-1)/time.Millisecond))
 	}
 	// Wake for the earliest pending deadline.
-	deadlines := []time.Time{a.captureDeadline(), a.previewDeadline(), a.renderScaleReadyAt, a.shaderDeadline()}
+	deadlines := []time.Time{a.captureDeadline(), a.previewDeadline(), a.renderScaleReadyAt, a.shaderDeadline(), a.trimCachesAt}
 	if wait := a.titleBarWaitTimeout(); wait > 0 {
 		deadlines = append(deadlines, time.Now().Add(wait))
 	}

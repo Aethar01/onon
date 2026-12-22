@@ -104,6 +104,7 @@ func (a *App) prefetchOverviewThumbnails() {
 	a.addCanvasRenders(wanted, onScreen, protected)
 	defer a.requestCanvasRenders()
 	a.cache.protected = protected
+	a.forgetWantedTiles()
 	if a.renderWorker != nil {
 		a.renderWorker.SetWanted(wanted)
 		a.renderWorker.SetVisible(onScreen)
@@ -182,6 +183,10 @@ func (a *App) runOverviewAction(action string) bool {
 		a.moveOverviewSelection(1)
 	case "scroll_left", "prev_spread":
 		a.moveOverviewSelection(-1)
+	case "half_page_down":
+		a.moveOverviewSelection(max(1, a.overviewVisibleRows()/2) * columns)
+	case "half_page_up":
+		a.moveOverviewSelection(-max(1, a.overviewVisibleRows()/2) * columns)
 	case "next_page":
 		a.moveOverviewSelection(a.overviewVisibleRows() * columns)
 	case "prev_page":

@@ -37,9 +37,11 @@ type tab struct {
 	// catches up with changes when it is shown again.
 	appliedConfig config.Config
 	configSeen    int
-	// pendingPath is the document a tab restored from the last session
-	// opens when it is first shown; until then it has no document.
+	// pendingPath is the document a tab restored from the last session, or
+	// opened along with another, opens when it is first shown, at
+	// pendingPage when that is above 0; until then it has no document.
 	pendingPath string
+	pendingPage int
 	// closeWhenSaved is set once a :wq upload to a remote host finished,
 	// for the tab to close when the window next looks.
 	closeWhenSaved bool
@@ -442,7 +444,7 @@ func (a *App) leaveTab() {
 	a.cancelSmoothScroll()
 	a.stopPan()
 	a.stopAutoscroll()
-	a.hints = nil
+	a.hints, a.caret = nil, nil
 	a.closeLinkPreview()
 	a.links = linkInputState{}
 	a.sequence = nil
@@ -460,6 +462,7 @@ func (a *App) leaveTab() {
 	}
 	clear(a.renderPending)
 	a.prefetchValid = false
+	a.forgetWantedTiles()
 }
 
 // enterTab shows the tab that has just become a.tab, previous being the
@@ -732,17 +735,100 @@ func (a *App) closeSavedTabs() {
 	}
 }
 
-// loadPendingTab opens the document of a tab restored from the last
-// session, now that it is shown.
+// loadPendingTab opens the document of a tab that waited to be shown to
+// open it, now that it is.
 func (a *App) loadPendingTab() {
-	path := a.pendingPath
+	path, page := a.pendingPath, a.pendingPage
 	if path == "" {
 		return
 	}
-	a.pendingPath = ""
-	if err := a.openInTab(path, 0); err != nil {
+	a.pendingPath, a.pendingPage = "", 0
+	if err := a.openInTab(path, page); err != nil {
 		a.message = err.Error()
 	}
+}
+
+// pendingTab makes a tab that opens path, at page when it is above 0, when
+// it is first shown.
+func (a *App) pendingTab(path string, page int) *tab {
+	t := a.emptyTab()
+	t.pendingPath, t.pendingPage = path, page
+	t.rebindInstanceServer(a.singleInstance, a.wakeLoop, a.logf) // --unique finds it before it loads
+	return t
+}
+
+// pendingNativeTab is pendingTab for native tabs: a window the system adds
+// to this window's tabs.
+func (a *App) pendingNativeTab(path string, page int) (*App, error) {
+	w, err := a.windowGroup().newWindow(a, "", 0)
+	if err != nil {
+		return nil, err
+	}
+	w.pendingPath, w.pendingPage = path, page
+	w.tab.rebindInstanceServer(w.singleInstance, w.wakeLoop, w.logf)
+	w.setWindowTitle()
+	platform.AddTab(a.window, w.window)
+	return w, nil
+}
+
+// openAlongside opens the documents named along with the one shown, in
+// tabs after its own that each open their document when first shown, or in
+// windows of their own when open_documents says so or tabs are off. The
+// one shown stays shown, and any open already is left where it is.
+func (a *App) openAlongside(documents []instance.Document) {
+	documents = slices.DeleteFunc(slices.Clone(documents), func(d instance.Document) bool {
+		return a.documentShown(d.Path)
+	})
+	if len(documents) == 0 {
+		return
+	}
+	if a.tabsOff() || a.config.OpenDocuments == "window" {
+		for _, d := range documents {
+			path := d.Path
+			if d.Page > 0 {
+				path += "#page=" + strconv.Itoa(d.Page)
+			}
+			if err := a.openInNewWindow(path); err != nil {
+				a.message = err.Error()
+			}
+		}
+		return
+	}
+	at := a.userTabIndex() + 1
+	if a.nativeTabsOn() {
+		for _, d := range documents {
+			if a.documentShown(d.Path) {
+				continue // named twice
+			}
+			w, err := a.pendingNativeTab(d.Path, d.Page)
+			if err != nil {
+				a.message = err.Error()
+				continue
+			}
+			platform.MoveTab(w.window, at)
+			at++
+		}
+		platform.SelectTab(a.window)
+		a.windowGroup().focus(a)
+	} else {
+		for _, d := range documents {
+			if a.documentShown(d.Path) {
+				continue
+			}
+			a.tabs = slices.Insert(a.tabList(), at, a.pendingTab(d.Path, d.Page))
+			at++
+		}
+		a.relayoutWithViewportAnchor(nil) // below the tab bar
+	}
+	a.setWindowTitle()
+	a.pendingRedraw = true
+	a.emitTabListChanged("opened", at-1)
+}
+
+// documentShown reports whether a tab of any window of the process has path
+// open, or will when it is shown.
+func (a *App) documentShown(path string) bool {
+	return slices.ContainsFunc(a.windowGroup().windows, func(w *App) bool { return w.tabShowing(path) >= 0 })
 }
 
 // restoreTabs adds the tabs the window had when it last closed, around
@@ -766,10 +852,7 @@ func (a *App) restoreTabs(w config.WindowTabs) {
 		if a.tabShowing(path) >= 0 || slices.ContainsFunc(tabs, func(t *tab) bool { return t.pendingPath == path }) {
 			continue
 		}
-		t := a.emptyTab()
-		t.pendingPath = path
-		t.rebindInstanceServer(a.singleInstance, a.wakeLoop, a.logf) // --unique finds it before it loads
-		tabs = append(tabs, t)
+		tabs = append(tabs, a.pendingTab(path, 0))
 	}
 	a.tabs = tabs
 	a.setWindowTitle()
@@ -786,15 +869,11 @@ func (a *App) restoreNativeTabs(w config.WindowTabs) {
 			order = append(order, a)
 			continue
 		}
-		tab, err := a.windowGroup().newWindow(a, "", 0)
+		tab, err := a.pendingNativeTab(path, 0)
 		if err != nil {
 			a.logf("cannot restore a tab for %q: %v", path, err)
 			continue
 		}
-		tab.pendingPath = path
-		tab.tab.rebindInstanceServer(tab.singleInstance, tab.wakeLoop, tab.logf)
-		tab.setWindowTitle()
-		platform.AddTab(a.window, tab.window)
 		order = append(order, tab)
 	}
 	for i, tab := range order {

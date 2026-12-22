@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"onon/internal/config"
+	"onon/internal/keys"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
 )
@@ -13,9 +14,9 @@ import (
 
 // viewKey handles a key pressed while view has the keys. The key goes
 // first to the field or prompt typed in, then to a search of the list,
-// then to the view's key hook, then to the list's own keys and the
-// actions bound. Escape gives a panel's keys back to the document. A held
-// key repeats only an action that moves, as held keys do on the page.
+// then to the view's key hook, then to the action bound to it. The close
+// action gives a panel's keys back to the document. A held key repeats only
+// an action that moves, as held keys do on the page.
 func (a *App) viewKey(view *uiView, e *sdl.KeyboardEvent) {
 	key, ok := keyToken(e)
 	if !ok || e.Type != sdl.EventKeyDown {
@@ -30,27 +31,19 @@ func (a *App) viewKey(view *uiView, e *sdl.KeyboardEvent) {
 	if (len(view.focusOrder) > 0 || view.prompt != "") && a.handleUIControlKey(view, token) || a.handleUIEditKey(view, key, token) {
 		return
 	}
-	if view.searchable && a.handleUIViewSearchKey(view, e) {
+	if view.searchable && a.handleUIViewSearchKey(view, key, e.Repeat) {
 		return
 	}
 	if view.keyHook != nil && !view.searching && view.keyHook(a, key, e.Repeat) {
 		a.pendingRedraw = true
 		return
 	}
-	if !view.modal && e.Key == sdl.KeycodeEscape {
+	action, bound := a.sequenceLookup[token]
+	if !view.modal && action == "close" {
 		a.focusUIView(view, false)
 		return
 	}
-	action, bound := a.sequenceLookup[token]
 	if e.Repeat && (!bound || !a.isCountableAction(action) || a.hasPrefix(token)) {
-		return
-	}
-	switch e.Key {
-	case sdl.KeycodeDown:
-		a.moveUIViewSelection(view, 1)
-		return
-	case sdl.KeycodeUp:
-		a.moveUIViewSelection(view, -1)
 		return
 	}
 	if !bound {
@@ -66,32 +59,45 @@ func (a *App) viewKey(view *uiView, e *sdl.KeyboardEvent) {
 	}
 }
 
-func (a *App) handleUIViewSearchKey(view *uiView, e *sdl.KeyboardEvent) bool {
-	if view.searching && e.Key == sdl.KeycodeBackspace {
+// handleUIViewSearchKey handles a key while view's list is being searched:
+// Backspace and keys that type are the query's, and the confirm and close
+// actions keep and drop it.
+func (a *App) handleUIViewSearchKey(view *uiView, key keys.Key, repeat bool) bool {
+	if !view.searching {
+		return false
+	}
+	if key.Name == "BS" {
 		if view.query != "" {
 			runes := []rune(view.query)
 			a.setUIViewQuery(view, string(runes[:len(runes)-1]))
 		}
 		return true
 	}
-	if e.Repeat || !view.searching {
+	if repeat {
 		return false
 	}
-	switch e.Key {
-	case sdl.KeycodeEscape:
+	if _, ok := key.Text(); ok {
+		return true
+	}
+	switch a.typingAction(key) {
+	case "close":
 		view.searching = false
 		a.setUIViewQuery(view, "")
 		return true
-	case sdl.KeycodeReturn, sdl.KeycodeKpEnter:
+	case "confirm":
 		view.searching = false
 		return true
 	}
-	if key, ok := keyToken(e); ok {
-		if _, ok := key.Text(); ok {
-			return true
-		}
-	}
 	return false
+}
+
+// typingAction is the action bound to a key pressed while typing, when a key
+// that types is only text.
+func (a *App) typingAction(key keys.Key) string {
+	if _, ok := key.Text(); ok {
+		return ""
+	}
+	return a.sequenceLookup[key.String()]
 }
 
 // runUIViewAction runs an action bound to a key pressed in view: the
@@ -349,6 +355,7 @@ func (a *App) viewScrollAction(view *uiView, action string) bool {
 	line, page := float64(3*a.uiLineHeight()), float64(a.uiViewLaidOutBody(view).H)
 	delta := map[string]float64{
 		"scroll_down": line, "scroll_up": -line, "next_page": page, "prev_page": -page,
+		"half_page_down": page / 2, "half_page_up": -page / 2,
 		"last_page": view.extent, "first_page": -view.extent,
 	}
 	d, ok := delta[action]

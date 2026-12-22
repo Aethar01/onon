@@ -1,8 +1,10 @@
 package viewer
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -364,6 +366,77 @@ func TestLastWindowOpensDocumentsInNewTabs(t *testing.T) {
 	sendWhilePolling(t, app, last.Address, instance.Request{Command: "open-tab", Path: config.AbsoluteDocumentPath(second)})
 	if len(app.tabs) != 3 || app.tabIndex() != 1 || app.docPath != config.AbsoluteDocumentPath(second) {
 		t.Fatalf("open-tab of an open document gave tabs %s, want a second tab of it", tabNames(app))
+	}
+}
+
+func TestDocumentsNamedTogetherOpenInTabsWhenFirstShown(t *testing.T) {
+	first, second, third := testPages(t, 2), testPages(t, 5), testPages(t, 2)
+	runtime, err := config.Open(filepath.Join(t.TempDir(), "missing.lua"), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(runtime.Close)
+	app, err := New(first, runtime, 0, nil, NewOptions{Alongside: []instance.Document{{Path: second, Page: 4}, {Path: first}, {Path: third}, {Path: third}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+	app.winW, app.winH = 1000, 800
+	if err := app.openInitialDocument(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.tick(); err != nil {
+		t.Fatal(err)
+	}
+	if len(app.tabs) != 3 || app.tabIndex() != 0 || app.tabShowing(second) != 1 || app.tabShowing(third) != 2 {
+		t.Fatalf("opened %s, want a tab for each document, in order, with the first shown", tabNames(app))
+	}
+	if app.tabs[1].doc != nil {
+		t.Fatal("a tab in the background was opened before it was shown")
+	}
+	app.selectTab(1)
+	if app.doc == nil || app.page != 3 {
+		t.Fatalf("showing the second tab gave page %d, want 4", app.page+1)
+	}
+}
+
+func TestDocumentsNamedTogetherOpenInWindowsWhenAsked(t *testing.T) {
+	first, second, third := testPages(t, 1), testPages(t, 1), testPages(t, 1)
+	inProcess, start := inProcessWindows, startProcess
+	t.Cleanup(func() { inProcessWindows, startProcess = inProcess, start })
+	inProcessWindows = false
+	var opened []string
+	startProcess = func(cmd *exec.Cmd) error {
+		opened = append(opened, cmd.Args[len(cmd.Args)-1])
+		return errors.New("not started")
+	}
+	for option, value := range map[string]string{"open_documents": "window", "tab_bar_visible": "never"} {
+		opened = nil
+		app := tabsApp(t, first)
+		if err := app.runtime.SetOption(option, value); err != nil {
+			t.Fatal(err)
+		}
+		app.applyRuntimeChanges("test")
+		app.openAlongside([]instance.Document{{Path: second}, {Path: third}})
+		if len(app.tabs) != 1 || !slices.Equal(opened, []string{second, third}) {
+			t.Fatalf("%s = %s opened windows for %q and tabs %s", option, value, opened, tabNames(app))
+		}
+	}
+}
+
+func TestInstanceRequestOpensDocumentsAlongside(t *testing.T) {
+	shortRuntimeDir(t)
+	first, second, third := testPages(t, 1), testPages(t, 1), testPages(t, 1)
+	app := tabsApp(t, first)
+	app.EnableSingleInstance()
+	t.Cleanup(app.CloseInstanceServer)
+	last, ok := instance.ReadLastWindow()
+	if !ok {
+		t.Fatal("the window was not recorded as the last")
+	}
+	sendWhilePolling(t, app, last.Address, instance.Request{Command: "open-tab", Path: second, More: []instance.Document{{Path: third}}})
+	if len(app.tabs) != 3 || app.tabIndex() != 1 || app.tabShowing(third) != 2 {
+		t.Fatalf("got tabs %s, want the second shown and the third after it", tabNames(app))
 	}
 }
 

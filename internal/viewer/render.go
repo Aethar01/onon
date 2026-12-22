@@ -47,6 +47,15 @@ type renderService struct {
 	loaderVisible      bool // a loading indicator was drawn this frame
 	lastPrefetch       prefetchKey
 	prefetchValid      bool
+	coveringTiles      []image.Point // what tilesCovering gave last, kept to save allocating it
+	pageTilesDrawn     []*renderedTile
+	visibleTiles       []tileCandidate // the tiles the view last wanted, as told to the worker
+	nearbyTiles        []tileCandidate
+	tileKeys           []tileKey // the keys of both, as of the last time they changed
+	tileKeysVisible    int       // how many of tileKeys are of visible tiles
+	tileKeysFor        *renderWorker
+	onScreenTiles      map[tileKey]bool
+	trimCachesAt       time.Time // when to trim the caches unless the view changes; zero once done
 }
 
 func (a *App) initRenderWorker() {
@@ -241,6 +250,10 @@ const (
 	// past this aliases thin strokes such as text diagonals.
 	renderDowngradeHeadroom = 1.12
 	renderScaleSettleDelay  = 75 * time.Millisecond
+	// The caches are trimmed to cacheTrimPercent of their limits after the
+	// view has stayed put for cacheTrimDelay.
+	cacheTrimDelay   = 10 * time.Second
+	cacheTrimPercent = 25
 )
 
 func validRenderScale(v float64) bool {

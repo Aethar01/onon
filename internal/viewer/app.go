@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"onon/internal/config"
+	"onon/internal/instance"
 	"onon/internal/platform"
 	"onon/internal/remote"
 
@@ -39,6 +40,9 @@ type NewOptions struct {
 	// RestoreTabs are the tabs to open around the document, as the window
 	// had them when it last closed.
 	RestoreTabs config.WindowTabs
+	// Alongside are documents to open along with the first, named with it
+	// on the command line or sent with it by the system.
+	Alongside []instance.Document
 	// DeferFontLoad skips loading the UI font before the SDL window exists,
 	// avoiding an initial 1x font load that HiDPI displays discard in openWindow.
 	DeferFontLoad bool
@@ -62,6 +66,7 @@ func New(docPath string, runtime *config.Runtime, startPage int, iconBytes []byt
 		app.initialStartPage = startPage
 		app.initialPageSet = opts.StartPageExplicit
 		app.initialTabs = opts.RestoreTabs
+		app.initialAlongside = opts.Alongside
 	}
 	app.recomputeLayout(1400, 900-app.statusReservedHeight())
 	return app, nil

@@ -104,7 +104,7 @@ int onon_render_display_list(onon_renderer *renderer, fz_display_list *list, flo
 	*x = 0;
 	*y = 0;
 	if (__atomic_load_n(&renderer->cookie.abort, __ATOMIC_RELAXED)) {
-		free(reuse);
+		onon_free(reuse);
 		fz_drop_display_list(ctx, list);
 		return 2;
 	}
@@ -136,9 +136,9 @@ int onon_render_display_list(onon_renderer *renderer, fz_display_list *list, flo
 				*out_cap = reuse_cap;
 				reuse = NULL;
 			} else {
-				free(reuse);
+				onon_free(reuse);
 				reuse = NULL;
-				*samples = (unsigned char *)malloc(needed);
+				*samples = (unsigned char *)onon_alloc(needed);
 				if (*samples == NULL) {
 					fz_throw(ctx, FZ_ERROR_SYSTEM, "malloc failed");
 				}
@@ -151,7 +151,7 @@ int onon_render_display_list(onon_renderer *renderer, fz_display_list *list, flo
 			fz_close_device(ctx, dev);
 			cancelled = __atomic_load_n(&renderer->cookie.abort, __ATOMIC_RELAXED);
 		} else {
-			free(reuse);
+			onon_free(reuse);
 			reuse = NULL;
 		}
 	} fz_always(ctx) {
@@ -159,15 +159,15 @@ int onon_render_display_list(onon_renderer *renderer, fz_display_list *list, flo
 		fz_drop_pixmap(ctx, pix);
 		fz_drop_display_list(ctx, list);
 	} fz_catch(ctx) {
-		free(reuse);
-		free(*samples);
+		onon_free(reuse);
+		onon_free(*samples);
 		*samples = NULL;
 		*out_cap = 0;
 		*err = onon_dup_string(fz_caught_message(ctx));
 		return 0;
 	}
 	if (cancelled) {
-		free(*samples);
+		onon_free(*samples);
 		*samples = NULL;
 		*out_cap = 0;
 		return 2;
@@ -176,5 +176,5 @@ int onon_render_display_list(onon_renderer *renderer, fz_display_list *list, flo
 }
 
 void onon_free_rendered_page(unsigned char *samples) {
-	free(samples);
+	onon_free(samples);
 }

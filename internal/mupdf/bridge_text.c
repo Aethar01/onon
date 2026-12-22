@@ -49,20 +49,37 @@ static int onon_collect_search_hit(fz_context *ctx, void *opaque, int num_quads,
 	return 0;
 }
 
-/* Searches a display list on the renderer's context, consuming the
- * caller's reference to list. */
-int onon_search_display_list(onon_renderer *renderer, fz_display_list *list, const char *needle, onon_search_result *out, char **err) {
+/* Reads a display list's text on the renderer's context, consuming the
+ * caller's reference to list. The caller frees it with onon_drop_text_page. */
+int onon_display_list_text(onon_renderer *renderer, fz_display_list *list, fz_stext_page **out, char **err) {
+	fz_context *ctx = renderer->ctx;
+	*err = NULL;
+	*out = NULL;
+	fz_try(ctx) {
+		*out = fz_new_stext_page_from_display_list(ctx, list, NULL);
+	} fz_always(ctx) {
+		fz_drop_display_list(ctx, list);
+	} fz_catch(ctx) {
+		*err = onon_dup_string(fz_caught_message(ctx));
+		return 0;
+	}
+	return 1;
+}
+
+void onon_drop_text_page(onon_renderer *renderer, fz_stext_page *text) {
+	fz_drop_stext_page(renderer->ctx, text);
+}
+
+int onon_search_text_page(onon_renderer *renderer, fz_stext_page *text, const char *needle, onon_search_result *out, char **err) {
 	fz_context *ctx = renderer->ctx;
 	onon_search_builder builder = { 0 };
 	*err = NULL;
 	out->hits = NULL;
 	out->hit_count = 0;
 	fz_try(ctx) {
-		fz_search_display_list_cb(ctx, list, needle, onon_collect_search_hit, &builder);
+		fz_search_stext_page_cb(ctx, text, needle, onon_collect_search_hit, &builder);
 		out->hits = builder.hits;
 		out->hit_count = builder.hit_count;
-	} fz_always(ctx) {
-		fz_drop_display_list(ctx, list);
 	} fz_catch(ctx) {
 		onon_free_search_builder(&builder);
 		*err = onon_dup_string(fz_caught_message(ctx));
@@ -363,25 +380,20 @@ void onon_free_text(onon_doc *handle, char *text) {
 	}
 }
 
-/* Extracts a display list's characters on the renderer's context,
- * consuming the caller's reference to list. */
-int onon_display_list_chars(onon_renderer *renderer, fz_display_list *list, onon_char_result *out, char **err) {
+int onon_text_page_chars(onon_renderer *renderer, fz_stext_page *text, onon_char_result *out, char **err) {
 	fz_context *ctx = renderer->ctx;
-	fz_stext_page *text = NULL;
 	onon_char *chars = NULL;
 	int count = 0;
 	int cap = 0;
 	*err = NULL;
 	out->chars = NULL;
 	out->char_count = 0;
-	fz_var(text);
 	fz_var(chars);
 	fz_var(count);
 	fz_var(cap);
 	fz_try(ctx) {
 		int block_index = 0;
 		int line_index = 0;
-		text = fz_new_stext_page_from_display_list(ctx, list, NULL);
 		for (fz_stext_block *block = text->first_block; block != NULL; block = block->next) {
 			if (block->type != FZ_STEXT_BLOCK_TEXT) {
 				continue;
@@ -410,9 +422,6 @@ int onon_display_list_chars(onon_renderer *renderer, fz_display_list *list, onon
 		out->chars = chars;
 		out->char_count = count;
 		chars = NULL;
-	} fz_always(ctx) {
-		fz_drop_stext_page(ctx, text);
-		fz_drop_display_list(ctx, list);
 	} fz_catch(ctx) {
 		free(chars);
 		*err = onon_dup_string(fz_caught_message(ctx));

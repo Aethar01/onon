@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	_ "embed"
@@ -47,7 +48,7 @@ func run() error {
 	flag.BoolVar(&noPlugins, "no-plugins", false, "disable Lua plugin loading")
 	flag.BoolVar(&noConfig, "no-config", false, "start from built-in defaults, ignoring configuration files")
 	flag.BoolVar(&unique, "unique", false, "reuse the window already showing this document, if there is one")
-	flag.BoolVar(&newTab, "tab", false, "open the document in a new tab of the window focused last; with --unique, show the tab that has it open instead")
+	flag.BoolVar(&newTab, "tab", false, "open the documents in new tabs of the window focused last; with --unique, show the tab that has it open instead")
 	flag.BoolVar(&blank, "blank", false, "open a window with no document, rather than the one or the tabs open last")
 	flag.StringVar(&gotoSpec, "goto", "", "open at PAGE, or at X:Y points from the top-left corner of PAGE")
 	flag.StringVar(&command, "command", "", "run a viewer command, as typed after ':'")
@@ -80,14 +81,21 @@ func run() error {
 	// named is whether the document was named, on the command line or by
 	// the system, rather than remembered from the last session.
 	named := flag.NArg() > 0
-	// An argument that may be a scheme from config.lua, such as arxiv:id,
-	// waits until the configuration that would register it is loaded.
-	var schemeArg string
+	// alongside are the documents named after the first, which --goto and
+	// --command are for.
+	var alongside []instance.Document
+	// Arguments of which one may be a scheme from config.lua, such as
+	// arxiv:id, wait until the configuration that would register it is
+	// loaded.
+	schemeArgs := slices.ContainsFunc(flag.Args(), mayBeScheme)
 	if flag.NArg() == 0 {
 		// Finder sends the documents to open in an Apple Event, not as
-		// arguments. The window shows one document, so the first wins.
+		// arguments.
 		if launched := viewer.LaunchDocuments(verbose); len(launched) > 0 {
 			docPath = config.AbsoluteDocumentPath(launched[0])
+			for _, path := range launched[1:] {
+				alongside = append(alongside, instance.Document{Path: config.AbsoluteDocumentPath(path)})
+			}
 			named = true
 		} else if newTab || blank {
 			// A blank tab or window.
@@ -106,15 +114,13 @@ func run() error {
 				startPage = session.Page + 1
 			}
 		}
-	} else if mayBeScheme(flag.Arg(0)) {
-		schemeArg = flag.Arg(0)
-	} else {
-		var page int
-		docPath, page, err = documentArg(flag.Arg(0), nil)
+	} else if !schemeArgs {
+		documents, err := documentArgs(flag.Args(), nil)
 		if err != nil {
 			return err
 		}
-		startPage, pageSet, target = fragmentPage(page, startPage, pageSet, target)
+		docPath, alongside = documents[0].Path, documents[1:]
+		startPage, pageSet, target = fragmentPage(documents[0].Page, startPage, pageSet, target)
 	}
 	if verbose {
 		log.Printf("verbose logging enabled")
@@ -126,8 +132,9 @@ func run() error {
 	// window focused last, even when another tab shows it.
 	handOff := func() (bool, error) {
 		if unique {
+			alongside = slices.DeleteFunc(alongside, func(d instance.Document) bool { return runningInstanceShows(d.Path) })
 			if docPath != "" {
-				handled, err := handOffToRunningInstance(docPath, target, command)
+				handled, err := handOffToRunningInstance(docPath, target, alongside, command)
 				if handled && verbose {
 					log.Printf("handed %q to the running instance", remote.Display(docPath))
 				}
@@ -143,14 +150,14 @@ func run() error {
 		switch {
 		case newTab:
 		case runtime.GOOS == "darwin" && named:
-			if handled, err := handOffToRunningInstance(docPath, target, command); handled || err != nil {
+			if handled, err := handOffToRunningInstance(docPath, target, alongside, command); handled || err != nil {
 				return handled, err
 			}
 			request = "open-document"
 		default:
 			return false, nil
 		}
-		handled, err := handOffToLastWindow(request, docPath, target, command)
+		handled, err := handOffToLastWindow(request, docPath, target, alongside, command)
 		if handled && verbose {
 			log.Printf("opened %q in a new tab of the running window", remote.Display(docPath))
 		}
@@ -169,14 +176,15 @@ func run() error {
 		return fmt.Errorf("load config: %w", err)
 	}
 	defer runtime.Close()
-	if schemeArg != "" {
-		var page int
-		if docPath, page, err = documentArg(schemeArg, runtime); err != nil {
+	if schemeArgs {
+		documents, err := documentArgs(flag.Args(), runtime)
+		if err != nil {
 			return err
 		}
-		startPage, pageSet, target = fragmentPage(page, startPage, pageSet, target)
+		docPath, alongside = documents[0].Path, documents[1:]
+		startPage, pageSet, target = fragmentPage(documents[0].Page, startPage, pageSet, target)
 		if verbose {
-			log.Printf("resolved %q to %q", schemeArg, remote.Display(docPath))
+			log.Printf("resolved %q to %q", flag.Arg(0), remote.Display(docPath))
 		}
 		if handled, err := handOff(); handled || err != nil {
 			return err
@@ -192,7 +200,7 @@ func run() error {
 	defer config.CloseSessionDatabase() // after the viewer saves its session
 	defer remote.Close()                // ends any SSH connections
 
-	app, err := viewer.New(docPath, runtime, startPage-1, iconBMP, viewer.NewOptions{Verbose: verbose, StartPageExplicit: pageSet, LaunchArgs: launchArgs(), RestoreTabs: restoreTabs, DeferFontLoad: true})
+	app, err := viewer.New(docPath, runtime, startPage-1, iconBMP, viewer.NewOptions{Verbose: verbose, StartPageExplicit: pageSet, LaunchArgs: launchArgs(), RestoreTabs: restoreTabs, Alongside: alongside, DeferFontLoad: true})
 	if err != nil {
 		return fmt.Errorf("start viewer: %w", err)
 	}
@@ -212,13 +220,13 @@ func run() error {
 }
 
 // handOffToAddress pings address, sends the primary request (kind + docPath +
-// optional target), and then sends an optional :command. It reports whether a
-// live instance accepted the handoff.
-func handOffToAddress(address, kind, docPath string, target *instance.Request, command, errLabel string) (bool, error) {
+// optional target, and the documents to open alongside), and then sends an
+// optional :command. It reports whether a live instance accepted the handoff.
+func handOffToAddress(address, kind, docPath string, target *instance.Request, alongside []instance.Document, command, errLabel string) (bool, error) {
 	if _, err := instance.Send(address, instance.Request{Command: "ping"}); err != nil {
 		return false, nil
 	}
-	request := instance.Request{Command: kind, Path: docPath}
+	request := instance.Request{Command: kind, Path: docPath, More: alongside}
 	if target != nil {
 		request.Page, request.X, request.Y, request.HasPoint = target.Page, target.X, target.Y, target.HasPoint
 	}
@@ -237,12 +245,22 @@ func handOffToAddress(address, kind, docPath string, target *instance.Request, c
 // handOffToRunningInstance asks the window already showing docPath to do the
 // work. It reports whether the request was accepted; no such window is not an
 // error, since the caller then opens one.
-func handOffToRunningInstance(docPath string, target *instance.Request, command string) (bool, error) {
+func handOffToRunningInstance(docPath string, target *instance.Request, alongside []instance.Document, command string) (bool, error) {
 	address, err := instance.AddressFor(docPath)
 	if err != nil {
 		return false, nil
 	}
-	return handOffToAddress(address, "open", docPath, target, command, "hand off to running onon")
+	return handOffToAddress(address, "open", docPath, target, alongside, command, "hand off to running onon")
+}
+
+// runningInstanceShows reports whether a running onon has docPath open.
+func runningInstanceShows(docPath string) bool {
+	address, err := instance.AddressFor(docPath)
+	if err != nil {
+		return false
+	}
+	_, err = instance.Send(address, instance.Request{Command: "ping"})
+	return err == nil
 }
 
 // handOffToLastWindow asks the window focused last to open docPath, with
@@ -250,12 +268,12 @@ func handOffToRunningInstance(docPath string, target *instance.Request, command 
 // "open-tab"; as a document the system sends for "open-document". It then
 // runs command there. A window whose
 // process loaded another configuration, from other flags, is not asked.
-func handOffToLastWindow(kind, docPath string, target *instance.Request, command string) (bool, error) {
+func handOffToLastWindow(kind, docPath string, target *instance.Request, alongside []instance.Document, command string) (bool, error) {
 	last, ok := instance.ReadLastWindow()
 	if !ok || !last.SameArgs(launchArgs()) {
 		return false, nil
 	}
-	return handOffToAddress(last.Address, kind, docPath, target, command, "open in a tab of the running onon")
+	return handOffToAddress(last.Address, kind, docPath, target, alongside, command, "open in a tab of the running onon")
 }
 
 // launchArgs returns the flags set for this process that a new window's
@@ -282,6 +300,19 @@ func mayBeScheme(arg string) bool {
 	}
 	_, err := os.Lstat(arg)
 	return err != nil
+}
+
+// documentArgs resolves the document arguments as documentArg does each.
+func documentArgs(args []string, rt *config.Runtime) ([]instance.Document, error) {
+	documents := make([]instance.Document, len(args))
+	for i, arg := range args {
+		path, page, err := documentArg(arg, rt)
+		if err != nil {
+			return nil, err
+		}
+		documents[i] = instance.Document{Path: path, Page: page}
+	}
+	return documents, nil
 }
 
 // documentArg resolves a document argument: through a scheme registered in
