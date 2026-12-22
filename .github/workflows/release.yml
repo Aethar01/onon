@@ -20,10 +20,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Homebrew's libraries need at least the macOS they were built for,
+          # which is the runner's, so that is the oldest the app opens on.
           - runner: macos-15-intel
             goarch: amd64
-          - runner: macos-latest
+            macos: "15.0"
+          - runner: macos-26
             goarch: arm64
+            macos: "26.0"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -69,12 +73,13 @@ jobs:
           cp dist/onon "$app/Contents/MacOS/onon"
 
           sed -e "s/@VERSION@/${version}/" -e "s/@BUILD@/${GITHUB_RUN_NUMBER}/" \
+            -e "s/@MACOS@/${{ matrix.macos }}/" \
             assets/macos/Info.plist > "$app/Contents/Info.plist"
           plutil -lint "$app/Contents/Info.plist"
 
           cp assets/macos/onon.icns "$app/Contents/Resources/onon.icns"
           # macOS 26 and later take the adaptive icon from Assets.car, which
-          # assets/icon/build.sh compiles from onon.icon; older macOS uses onon.icns.
+          # assets/icon/build.sh compiles from onon.icon; macOS 15 uses onon.icns.
           cp assets/macos/Assets.car "$app/Contents/Resources/Assets.car"
 
           dylibbundler -od -b -x "$app/Contents/MacOS/onon" -d "$app/Contents/Frameworks" -p "@executable_path/../Frameworks"
@@ -89,6 +94,10 @@ jobs:
           if otool -L "$app/Contents/MacOS/onon" "$app"/Contents/Frameworks/*.dylib | grep -E '(/opt/homebrew|/usr/local)/'; then
             exit 1
           fi
+          # Info.plist must not promise an older macOS than any of it needs.
+          needs="$(otool -l "$app/Contents/MacOS/onon" "$app"/Contents/Frameworks/*.dylib | awk '$1 == "minos" { print int($2) }' | sort -nu | tail -n1)"
+          echo "Requires macOS ${needs}"
+          test "$needs" -le "$(cut -d. -f1 <<< "${{ matrix.macos }}")"
           env -u DYLD_LIBRARY_PATH "$app/Contents/MacOS/onon" -v
           codesign --force --deep --sign - "$app"
 
