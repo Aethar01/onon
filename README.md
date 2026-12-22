@@ -173,7 +173,7 @@ Counts work as in Vim (`10j`, `3J`). System shortcuts (`Cmd`/`Ctrl` + `F`, `Z`, 
 | `F5` | Presentation mode |
 | `:` | Command prompt (`:w`, `:theme`, `:options`, `:keybinds`, `:open`, …) |
 | `F1` / `g?` | Interactive help: every command, key, search modifier and option |
-| `q` | Close tab or quit (`:qa` quits all tabs) |
+| `q` | Quit, closing every tab (`:q` closes one) |
 
 ## Configuration, themes & plugins
 
