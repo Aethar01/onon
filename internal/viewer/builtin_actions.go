@@ -30,6 +30,7 @@ func init() {
 		"last_page":      do(func(a *App) { a.alignPageToAnchor(a.pageCount - 1) }),
 
 		"command_mode":           do(func(a *App) { a.openInputMode(modeCommand) }),
+		"goto_page":              do((*App).gotoCountedPage),
 		"goto_page_prompt":       do(func(a *App) { a.openInputMode(modeGotoPage) }),
 		"search_prompt":          do(func(a *App) { a.openSearchPrompt(searchModeForward) }),
 		"search_prompt_backward": do(func(a *App) { a.openSearchPrompt(searchModeBackward) }),

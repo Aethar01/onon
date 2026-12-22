@@ -46,6 +46,7 @@ var registry = []Action{
 	{Name: "open_config"},
 	{Name: "rotate_cw", Countable: true, Keys: []string{"r"}},
 	{Name: "rotate_ccw", Countable: true, Keys: []string{"R"}},
+	{Name: "goto_page", Keys: []string{"g"}}, // the page counted
 	{Name: "goto_page_prompt", Keys: []string{"<C-g>"}},
 	{Name: "clear_search"},
 	{Name: "select_text", Keys: []string{"v"}},

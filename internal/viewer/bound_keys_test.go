@@ -84,3 +84,25 @@ func TestHintAndMarkKeysAreBindings(t *testing.T) {
 		t.Fatal("a mark's letter bound to close cancelled it")
 	}
 }
+
+func TestGoToPageIsABinding(t *testing.T) {
+	app := caretApp(t, []string{"one"}, []string{"two"}, []string{"three"})
+	tokens(app, "2", "g")
+	if app.page != 1 {
+		t.Fatalf("2g went to page %d", app.page+1)
+	}
+	app.setKeyBindings(map[string]string{"p": "goto_page", "v": "select_text", "gg": "first_page"})
+	tokens(app, "3", "p")
+	if app.page != 2 || app.pendingCount != "" {
+		t.Fatalf("on another key it went to page %d, count %q", app.page+1, app.pendingCount)
+	}
+	tokens(app, "p", "1", "g")
+	if app.page != 2 {
+		t.Fatalf("without a count, or on g unbound, it went to page %d", app.page+1)
+	}
+	app.sequence = nil
+	tokens(app, "v", "1", "p")
+	if app.caret == nil || app.caret.at.page != 0 {
+		t.Fatalf("the cursor did not go with it: %+v", app.caret)
+	}
+}
