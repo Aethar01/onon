@@ -51,6 +51,7 @@ func Default() Config {
 			"x1_down":        "jump_backward",
 			"x2_down":        "jump_forward",
 		},
+		SelectTextStart:       "top",
 		MouseTextSelect:       true,
 		CopyOnSelect:          true,
 		SmoothScrollSources:   SmoothInputAll,

@@ -232,6 +232,7 @@ type inputState struct {
 	links          linkInputState
 	touch          touchState
 	hints          *hintState     // non-nil while link hints are shown
+	caret          *caret         // the cursor for selecting text from the keyboard; nil when not there
 	overview       *overviewState // non-nil while the page overview is shown
 	presentation   *presentationState
 	histories      map[string]*promptHistory

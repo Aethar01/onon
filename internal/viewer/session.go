@@ -373,7 +373,11 @@ func (a *App) handleRepeatableToken(token string) bool {
 		return false
 	}
 	action, ok := a.sequenceLookup[token]
-	if !ok || !a.isCountableAction(action) || a.hasPrefix(token) {
+	if !ok || !a.isCountableAction(action) {
+		return false
+	}
+	// The caret's motions do not wait to see if a longer sequence follows.
+	if a.hasPrefix(token) && (a.caret == nil || a.caretMotion(action) == nil) {
 		return false
 	}
 	a.runAction(action)

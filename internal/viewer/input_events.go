@@ -201,7 +201,7 @@ func (a *App) handleSDLMouseButton(e *sdl.MouseButtonEvent) {
 	// A press starts a new selection, replacing any previous one; the
 	// finished selection stays highlighted until the next press or close.
 	if e.Type == sdl.EventMouseButtonDown {
-		a.selection = textSelection{}
+		a.selection, a.caret = textSelection{}, nil
 		if page, point, ok := a.pagePointAtScreen(float64(e.X), float64(e.Y)); ok {
 			a.selection = textSelection{active: true, mode: clickSelectMode(e.Clicks), anchorPage: page, anchor: point, focusPage: page, focus: point}
 			if a.selection.mode != mupdf.SelectChars {
@@ -367,7 +367,11 @@ func (a *App) handleCountToken(token string) bool {
 		return true
 	}
 	if token == "g" && a.pendingCount != "" {
-		a.gotoPageInput(a.pendingCount)
+		if a.caret != nil {
+			a.caretToPageInput(a.pendingCount)
+		} else {
+			a.gotoPageInput(a.pendingCount)
+		}
 		a.pendingCount = ""
 		return true
 	}

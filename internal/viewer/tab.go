@@ -444,7 +444,7 @@ func (a *App) leaveTab() {
 	a.cancelSmoothScroll()
 	a.stopPan()
 	a.stopAutoscroll()
-	a.hints = nil
+	a.hints, a.caret = nil, nil
 	a.closeLinkPreview()
 	a.links = linkInputState{}
 	a.sequence = nil
