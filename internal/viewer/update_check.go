@@ -9,11 +9,19 @@ import (
 	"onon/internal/update"
 )
 
-// checkForUpdates and openReleasesPage are what :check-updates uses; tests
-// replace them, so that no test reaches GitHub or opens a browser.
+// These are what :check-updates and :update use; tests replace them, so
+// that no test reaches GitHub, opens a browser or replaces an onon.
 var (
 	checkForUpdates  = config.CheckUpdates
 	openReleasesPage = (*App).OpenExternal
+	canInstallUpdate = update.Installable
+	prepareUpdate    = func(ctx context.Context, progress func(string, int)) (stagedUpdate, error) {
+		staged, err := update.Prepare(ctx, progress)
+		if err != nil {
+			return nil, err
+		}
+		return staged, nil
+	}
 )
 
 type updateCheck struct {
@@ -33,7 +41,7 @@ func (a *App) checkUpdates(_ string) {
 	a.message = "checking for updates"
 	go func() {
 		info, err := checkForUpdates(context.Background())
-		results <- updateCheck{info, err}
+		results <- updateCheck{info: info, err: err}
 		a.wakeLoop()
 	}()
 }
@@ -57,7 +65,9 @@ func (a *App) reportUpdateCheck(check updateCheck) {
 		a.message = "update check failed: " + check.err.Error()
 	case !info.Available:
 		a.message = "onon " + info.Current + " is up to date"
-	case info.Method == "" && a.mode == modeNormal && a.activeUIView() == nil:
+	case canInstallUpdate(info) && a.canAsk():
+		a.askYes(update.Summary(info)+", update to it? [Y/n]", func() { a.startUpdate("") })
+	case info.Method == "" && a.canAsk():
 		// A download is upgraded from the releases page, so offer to open
 		// it, or for a git build main's commits, unless that would
 		// interrupt what the user is doing.
@@ -65,15 +75,26 @@ func (a *App) reportUpdateCheck(check updateCheck) {
 		if info.URL == update.CommitsURL {
 			page = "its commits"
 		}
-		a.askPrompt(update.Summary(info)+", open "+page+"? [Y/n]", "", func(answer string) {
-			switch strings.ToLower(strings.TrimSpace(answer)) {
-			case "", "y", "yes":
-				if err := openReleasesPage(a, info.URL); err != nil {
-					a.message = "could not open " + info.URL + ": " + err.Error()
-				}
+		a.askYes(update.Summary(info)+", open "+page+"? [Y/n]", func() {
+			if err := openReleasesPage(a, info.URL); err != nil {
+				a.message = "could not open " + info.URL + ": " + err.Error()
 			}
 		})
 	default:
 		a.message = update.Summary(info) + ": " + update.Instruction(info)
 	}
+}
+
+// canAsk reports whether a question would not interrupt what the user is
+// doing.
+func (a *App) canAsk() bool { return a.mode == modeNormal && a.activeUIView() == nil }
+
+// askYes asks a yes or no question, and calls yes unless the answer is no.
+func (a *App) askYes(question string, yes func()) {
+	a.askPrompt(question, "", func(answer string) {
+		switch strings.ToLower(strings.TrimSpace(answer)) {
+		case "", "y", "yes":
+			yes()
+		}
+	})
 }

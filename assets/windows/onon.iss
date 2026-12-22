@@ -88,8 +88,42 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; AppUserMo
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "-v"; Flags: runhidden
+; :update has onon opened again, as the user rather than an administrator.
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: Updating
 
 [Code]
+// :update, in internal/update/install_windows.go, runs this with /WAITFOR
+// and the name of a mutex the onon running has for as long as it runs.
+function Updating: Boolean;
+begin
+  Result := ExpandConstant('{param:WAITFOR|}') <> '';
+end;
+
+// Any administrator has been asked by now, so tell the onon running to
+// quit, by a mutex of our own, and wait until it has.
+function InitializeSetup: Boolean;
+var
+  Running: String;
+  Waited: Integer;
+begin
+  Result := True;
+  if not Updating then
+    Exit;
+  Running := ExpandConstant('{param:WAITFOR|}');
+  CreateMutex(Running + '-ready');
+  Waited := 0;
+  while CheckForMutexes(Running) do
+  begin
+    if Waited >= 30000 then
+    begin
+      Result := False;
+      Exit;
+    end;
+    Sleep(100);
+    Waited := Waited + 100;
+  end;
+end;
+
 // Earlier installs went to GoPDF, under 32-bit Program Files. Uninstall
 // one that lives elsewhere than {app}, so its files, shortcuts and file
 // associations go with it.

@@ -8,12 +8,14 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	_ "embed"
 
 	"onon/internal/config"
 	"onon/internal/instance"
 	"onon/internal/remote"
+	"onon/internal/update"
 	"onon/internal/viewer"
 )
 
@@ -59,6 +61,20 @@ func run() error {
 		return nil
 	}
 
+	// An onon that quit to be updated leaves what it had open, and the flags
+	// it had, for the new version, which is started without any.
+	var resume update.Resume
+	if flag.NFlag() == 0 && flag.NArg() == 0 {
+		if r, ok := update.TakeResume(); ok {
+			if err := flag.CommandLine.Parse(r.Args); err != nil {
+				return err
+			}
+			resume = r
+			// The installer that started this one may not have ended yet.
+			time.AfterFunc(time.Minute, func() { update.CleanUp() })
+		}
+	}
+
 	if noConfig && cfgPath != "" {
 		return fmt.Errorf("--no-config and --config are contradictory; pass only one")
 	}
@@ -97,6 +113,15 @@ func run() error {
 				alongside = append(alongside, instance.Document{Path: config.AbsoluteDocumentPath(path)})
 			}
 			named = true
+			resume.Windows = nil
+		} else if len(resume.Windows) > 0 {
+			if tabs := resume.Windows[0]; len(tabs.Paths) > 0 {
+				restoreTabs = tabs
+				docPath = tabs.Paths[tabs.Active]
+				if session, ok := config.GetDocumentSession(docPath); ok {
+					startPage = session.Page + 1
+				}
+			}
 		} else if newTab || blank {
 			// A blank tab or window.
 		} else if tabs, ok := config.LastWindowTabs(); ok {
@@ -200,7 +225,7 @@ func run() error {
 	defer config.CloseSessionDatabase() // after the viewer saves its session
 	defer remote.Close()                // ends any SSH connections
 
-	app, err := viewer.New(docPath, runtime, startPage-1, iconBMP, viewer.NewOptions{Verbose: verbose, StartPageExplicit: pageSet, LaunchArgs: launchArgs(), RestoreTabs: restoreTabs, Alongside: alongside, DeferFontLoad: true})
+	app, err := viewer.New(docPath, runtime, startPage-1, iconBMP, viewer.NewOptions{Verbose: verbose, StartPageExplicit: pageSet, LaunchArgs: launchArgs(), RestoreTabs: restoreTabs, Resume: resume.Windows, Alongside: alongside, DeferFontLoad: true})
 	if err != nil {
 		return fmt.Errorf("start viewer: %w", err)
 	}

@@ -191,6 +191,7 @@ func init() {
 		"help":             func(a *App, _ string) { a.toggleHelp() },
 		"version":          func(a *App, _ string) { a.message = "onon " + config.Version },
 		"check-updates":    (*App).checkUpdates,
+		"update":           (*App).startUpdate,
 	}
 	for name, action := range actionCommands {
 		commandHandlers[name] = func(a *App, _ string) { a.runAction(action) }

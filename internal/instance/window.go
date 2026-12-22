@@ -99,3 +99,23 @@ func ReadLastWindow() (LastWindow, bool) {
 	}
 	return w, true
 }
+
+// OtherWindows counts the other processes that have windows open.
+func OtherWindows() int {
+	own, err := WindowAddressFor(os.Getpid())
+	if err != nil {
+		return 0
+	}
+	addresses, _ := filepath.Glob(filepath.Join(filepath.Dir(own), "window-*.sock"))
+	n := 0
+	for _, address := range addresses {
+		if address == own {
+			continue
+		}
+		// One left by a process that crashed does not answer.
+		if _, err := Send(address, Request{Command: "ping"}); err == nil {
+			n++
+		}
+	}
+	return n
+}

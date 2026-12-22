@@ -40,6 +40,9 @@ type NewOptions struct {
 	// RestoreTabs are the tabs to open around the document, as the window
 	// had them when it last closed.
 	RestoreTabs config.WindowTabs
+	// Resume are the windows an onon that quit to be updated had open, of
+	// which this is the first and RestoreTabs its tabs.
+	Resume []config.WindowTabs
 	// Alongside are documents to open along with the first, named with it
 	// on the command line or sent with it by the system.
 	Alongside []instance.Document
@@ -67,6 +70,10 @@ func New(docPath string, runtime *config.Runtime, startPage int, iconBytes []byt
 		app.initialPageSet = opts.StartPageExplicit
 		app.initialTabs = opts.RestoreTabs
 		app.initialAlongside = opts.Alongside
+	}
+	if len(opts.Resume) > 0 {
+		app.resuming = true
+		app.resumeWindows = opts.Resume[1:]
 	}
 	app.recomputeLayout(1400, 900-app.statusReservedHeight())
 	return app, nil
@@ -148,6 +155,7 @@ func (a *App) showWindowDocument() {
 // share of the viewer: the shutdown event, and SDL.
 func (a *App) Close() {
 	g := a.windowGroup()
+	g.update.discard()
 	if f := g.focused; f != nil && f.window != nil {
 		f.rememberTabs() // only a window that was shown, not one a test made
 		f.rememberJumps()

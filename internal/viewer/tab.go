@@ -835,7 +835,7 @@ func (a *App) documentShown(path string) bool {
 // the tab shown, which has the one that was shown then open. Each opens
 // its document when first shown.
 func (a *App) restoreTabs(w config.WindowTabs) {
-	if !a.config.RestoreTabs || a.tabsOff() || len(w.Paths) < 2 || w.Active < 0 || w.Active >= len(w.Paths) {
+	if !a.config.RestoreTabs && !a.resuming || a.tabsOff() || len(w.Paths) < 2 || w.Active < 0 || w.Active >= len(w.Paths) {
 		return
 	}
 	if a.nativeTabsOn() {
@@ -890,6 +890,13 @@ func (a *App) rememberTabs() {
 	if !a.config.SessionDatabase {
 		return
 	}
+	if err := config.SetLastWindowTabs(a.windowTabs()); err != nil {
+		a.logf("cannot record the tabs: %v", err)
+	}
+}
+
+// windowTabs is the documents open in the window's tabs.
+func (a *App) windowTabs() config.WindowTabs {
 	w := config.WindowTabs{}
 	for _, u := range a.userTabs() {
 		path := cmp.Or(u.t.docPath, u.t.pendingPath)
@@ -907,9 +914,7 @@ func (a *App) rememberTabs() {
 		}
 		w.Paths = append(w.Paths, path)
 	}
-	if err := config.SetLastWindowTabs(w); err != nil {
-		a.logf("cannot record the tabs: %v", err)
-	}
+	return w
 }
 
 // Tabs describes the window's tabs, for onon.tabs.

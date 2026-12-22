@@ -1,5 +1,6 @@
 // Package update checks GitHub for a newer onon release, or for a git build
-// newer commits, and says how to upgrade, given how onon was installed.
+// newer commits, and says how to upgrade, given how onon was installed. An
+// onon that was downloaded can install the release itself.
 package update
 
 import (
@@ -119,7 +120,8 @@ func Instruction(info Info) string {
 }
 
 // Method is how this onon was installed: the build's InstallMethod, else
-// homebrew when its cask is installed, else empty for a download.
+// homebrew when its cask is installed or scoop when Scoop unpacked it, else
+// empty for a download.
 func Method(built string) string {
 	if built != "" {
 		return built
@@ -127,7 +129,25 @@ func Method(built string) string {
 	if runtime.GOOS == "darwin" && homebrewCask() {
 		return "homebrew"
 	}
+	if runtime.GOOS == "windows" && scoopApp() {
+		return "scoop"
+	}
 	return ""
+}
+
+// scoopApp reports whether Scoop unpacked this onon, which leaves records
+// of its own beside it.
+func scoopApp() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	for _, record := range []string{"manifest.json", "install.json"} {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(exe), record)); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // homebrewCask reports whether Homebrew has the onon cask installed. The
@@ -148,9 +168,7 @@ func homebrewCask() bool {
 
 // latest returns the tag of the latest release.
 func latest(ctx context.Context) (string, error) {
-	var release struct {
-		TagName string `json:"tag_name"`
-	}
+	var release release
 	if err := getJSON(ctx, latestURL, &release); err != nil {
 		return "", err
 	}

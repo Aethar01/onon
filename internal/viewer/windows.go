@@ -29,6 +29,8 @@ type windowGroup struct {
 	// nativeTabs is whether the system gathers the windows into tabs, as
 	// native_tabs said when the first opened.
 	nativeTabs *bool
+	// update is the update to a newer onon under way, or ready to install.
+	update *appUpdate
 	// background is the documents plugins opened without a tab.
 	background backgroundDocuments
 }
@@ -240,9 +242,20 @@ func (g *windowGroup) closeAll() {
 // quitAll quits the process once no tab of any window has unsaved edits,
 // or on the second attempt after a warning, as confirmQuit does for one.
 func (g *windowGroup) quitAll(action string) {
+	if !g.confirmQuit(action) {
+		return
+	}
+	for _, w := range g.windows {
+		w.quit = true
+	}
+}
+
+// confirmQuit reports whether quitting the process may go ahead, as
+// quitAll describes.
+func (g *windowGroup) confirmQuit(action string) bool {
 	f := g.focused
 	if f == nil {
-		return
+		return false
 	}
 	var tabs []*tab
 	for _, w := range g.windows {
@@ -250,11 +263,9 @@ func (g *windowGroup) quitAll(action string) {
 	}
 	if !f.confirmTabs(tabs, action) {
 		f.pendingRedraw = true
-		return
+		return false
 	}
-	for _, w := range g.windows {
-		w.quit = true
-	}
+	return true
 }
 
 // documentsOpen counts the documents open in every window of the process.
