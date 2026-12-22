@@ -106,8 +106,9 @@ func (a *App) caretPage(page int) *caretPage {
 
 // selectText runs select_text, select_lines and select_block: it puts the
 // caret on the page, or once there starts, changes or stops selecting as mode
-// says.
+// says. What the mouse has selected it takes up at once.
 func (a *App) selectText(mode caretMode) {
+	taken := a.caret == nil && a.caretFromSelection()
 	if a.caret == nil {
 		if !a.startCaret() {
 			return
@@ -124,7 +125,7 @@ func (a *App) selectText(mode caretMode) {
 		a.clearSelection()
 		a.message = ""
 		return
-	case c.mode == caretMoving:
+	case c.mode == caretMoving && !taken:
 		c.anchor = c.at
 	}
 	c.mode = mode
@@ -164,32 +165,31 @@ func (a *App) startCaret() bool {
 	return true
 }
 
-// caretFromSelection puts the caret at the end the pointer left of what it has
-// just selected, so that the selection goes on from the keyboard as if it had
-// been made there.
-func (a *App) caretFromSelection() {
+// caretFromSelection puts the caret at the end the pointer left of what the
+// mouse selected, to go on with it from the keyboard, if that end is on
+// screen.
+func (a *App) caretFromSelection() bool {
 	sel := &a.selection
-	if a.doc == nil || len(sel.parts) == 0 {
-		return
+	if a.doc == nil || a.overview != nil || sel.active || len(sel.parts) == 0 {
+		return false
 	}
-	a.caret = &caret{mode: caretSelecting, pages: map[int]*caretPage{}}
-	if sel.mode == mupdf.SelectLines {
-		a.caret.mode = caretSelectingLines
-	}
+	a.caret = &caret{mode: caretMoving, pages: map[int]*caretPage{}}
 	start, end := sel.parts[0], sel.parts[len(sel.parts)-1]
 	first, ok := a.posNear(start.page, quadEdge(start.quads[0], 0.01))
 	last, ok2 := a.posNear(end.page, quadEdge(end.quads[len(end.quads)-1], 0.99))
-	if !ok || !ok2 {
+	if ok && ok2 {
+		pressed, _ := a.posNear(sel.anchorPage, sel.anchor)
+		released, _ := a.posNear(sel.focusPage, sel.focus)
+		if released.before(pressed) {
+			first, last = last, first
+		}
+	}
+	if !ok || !ok2 || !a.posOnScreen(last) {
 		a.caret = nil
-		return
+		return false
 	}
 	a.caret.anchor, a.caret.at = first, last
-	pressed, _ := a.posNear(sel.anchorPage, sel.anchor)
-	released, _ := a.posNear(sel.focusPage, sel.focus)
-	if released.before(pressed) {
-		a.caret.anchor, a.caret.at = last, first
-	}
-	a.pendingRedraw = true
+	return true
 }
 
 // caretStart is the text select_text_start has the caret start at, if there is

@@ -6,7 +6,7 @@ import (
 	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
-func TestMouseSelectionGoesOnFromTheKeyboard(t *testing.T) {
+func TestSelectTextGoesOnFromTheMouse(t *testing.T) {
 	line := "one two three four"
 	for _, tt := range []struct {
 		name     string
@@ -16,11 +16,11 @@ func TestMouseSelectionGoesOnFromTheKeyboard(t *testing.T) {
 		keys     []string
 		want     string
 	}{
-		{"a drag", 4, 6, 1, "two", []string{"e"}, "two three"},
-		{"a drag back", 12, 4, 1, "two three", []string{"b"}, "one two three"},
-		{"its other end", 4, 6, 1, "two", []string{"o", "b"}, "one two"},
-		{"a double click", 5, 5, 2, "two", []string{"l", "l"}, "two t"},
-		{"a triple click, for the paragraph", 5, 5, 3, line + "\nsecond line", []string{"k"}, line},
+		{"a drag", 4, 6, 1, "two", []string{"v", "e"}, "two three"},
+		{"a drag back", 12, 4, 1, "two three", []string{"v", "b"}, "one two three"},
+		{"its other end", 4, 6, 1, "two", []string{"v", "o", "b"}, "one two"},
+		{"a double click", 5, 5, 2, "two", []string{"v", "l", "l"}, "two t"},
+		{"a triple click, for the paragraph", 5, 5, 3, line + "\nsecond line", []string{"V", "k"}, line},
 		{"another way of selecting", 4, 6, 1, "two", []string{"V"}, line},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -42,6 +42,7 @@ func TestMouseSelectionGoesOnFromTheKeyboard(t *testing.T) {
 				fromX++
 			}
 			app.endCaret()
+			scrollY := app.scrollY
 
 			button := func(kind sdl.EventType, x, y float32) {
 				app.handleSDLMouseButton(&sdl.MouseButtonEvent{Type: kind, Button: uint8(sdl.ButtonLeft), Clicks: tt.clicks, X: x, Y: y})
@@ -50,10 +51,17 @@ func TestMouseSelectionGoesOnFromTheKeyboard(t *testing.T) {
 			if tt.from != tt.to {
 				app.handleSDLMouseMotion(&sdl.MouseMotionEvent{State: sdl.ButtonLMask, X: toX, Y: toY})
 			}
+			app.refreshStaleSelection() // as the event loop does before an event
 			button(sdl.EventMouseButtonUp, toX, toY)
-			if app.caret == nil || app.selection.text != tt.selected {
-				t.Fatalf("the mouse selected %q with caret %+v, want %q", app.selection.text, app.caret, tt.selected)
+			if app.caret != nil || app.selection.text != tt.selected {
+				t.Fatalf("the mouse selected %q with caret %+v, want %q and none", app.selection.text, app.caret, tt.selected)
 			}
+			// Until then the keys are the page's.
+			if app.runAction("scroll_down"); app.caret != nil || app.selection.text != tt.selected {
+				t.Fatalf("scrolling left %q with caret %+v", app.selection.text, app.caret)
+			}
+			app.cancelSmoothScroll()
+			app.scrollY = scrollY
 			tokens(app, tt.keys...)
 			if app.selection.text != tt.want {
 				t.Fatalf("%v took it to %q, want %q", tt.keys, app.selection.text, tt.want)
@@ -71,5 +79,20 @@ func TestMouseSelectionGoesOnFromTheKeyboard(t *testing.T) {
 				t.Fatalf("a click left caret %+v, selection %q", app.caret, app.selection.text)
 			}
 		})
+	}
+}
+
+func TestSelectTextLeavesAMouseSelectionOffScreen(t *testing.T) {
+	lines := make([]string, 60)
+	for i := range lines {
+		lines[i] = "line"
+	}
+	app := caretApp(t, lines, lines, lines)
+	tokens(app, "v", "v", "e")
+	app.endCaret() // which leaves the selection, as the mouse does
+	app.alignPageToAnchor(2)
+	tokens(app, "v")
+	if app.caret == nil || app.caret.at.page == 0 || !app.posOnScreen(app.caret.at) || app.caret.mode != caretMoving || !app.selection.empty() {
+		t.Fatalf("caret %+v, selection %q; want a new cursor on screen", app.caret, app.selection.text)
 	}
 }
