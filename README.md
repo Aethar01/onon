@@ -241,7 +241,7 @@ Full guides and generated reference documentation live at **[ononreader.com/docs
 
 ### Requirements
 
-- Go 1.27+
+- Go 1.27.5+
 - MuPDF 1.25.6+
 - SDL3 3.4+
 - `glslang` (compiles theme shaders)
