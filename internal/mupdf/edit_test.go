@@ -34,7 +34,7 @@ func TestSavingAWholeCopyKeepsTheSymlinkAndPermissions(t *testing.T) {
 	}
 	defer doc.Close()
 	quad := Quad{UL: Point{X: 10, Y: 10}, UR: Point{X: 50, Y: 10}, LL: Point{X: 10, Y: 20}, LR: Point{X: 50, Y: 20}}
-	if err := doc.AddHighlight(0, []Quad{quad}, [3]uint8{255, 255, 0}); err != nil {
+	if _, err := doc.AddAnnotation(0, AnnotationHighlight, []Quad{quad}, [3]uint8{255, 255, 0}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := doc.Save(link, link); err != nil {
@@ -53,8 +53,8 @@ func TestSavingAWholeCopyKeepsTheSymlinkAndPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer saved.Close()
-	if _, found, err := saved.AnnotationAt(0, Point{X: 30, Y: 15}); err != nil || !found {
-		t.Fatalf("the highlight was not saved to the file linked to: found=%t err=%v", found, err)
+	if annots, err := saved.Annotations(0); err != nil || len(annots) != 1 {
+		t.Fatalf("the highlight was not saved to the file linked to: %+v err=%v", annots, err)
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, ".onon-save-*")); len(left) > 0 {
 		t.Fatalf("temporary files left behind: %v", left)
@@ -71,15 +71,14 @@ func TestSavingAgainKeepsWhatWasSavedBefore(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "copy.pdf")
 	add := func() {
 		t.Helper()
-		quad := Quad{UL: Point{X: 72, Y: 100}, UR: Point{X: 150, Y: 100}, LL: Point{X: 72, Y: 114}, LR: Point{X: 150, Y: 114}}
-		if err := doc.AddHighlight(0, []Quad{quad}, [3]uint8{255, 255, 0}); err != nil {
+		if _, err := doc.AddAnnotation(0, AnnotationHighlight, []Quad{lineQuad(100)}, [3]uint8{255, 255, 0}, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
-	history := func(move func() error) func() {
+	history := func(move func() (int, error)) func() {
 		return func() {
 			t.Helper()
-			if err := move(); err != nil {
+			if _, err := move(); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -97,11 +96,12 @@ func TestSavingAgainKeepsWhatWasSavedBefore(t *testing.T) {
 			if err := doc.Save(to, path); err != nil {
 				t.Fatal(err)
 			}
-			data, err := os.ReadFile(to)
+			saved, err := Open(to, OpenOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			n := bytes.Count(data, []byte("/Subtype/Highlight"))
+			n := len(annotationsOf(t, saved, 0))
+			saved.Close()
 			if n != step.want {
 				t.Fatalf("step %d saved %d annotations to %s, want %d", i, n, filepath.Base(to), step.want)
 			}
@@ -122,6 +122,9 @@ func TestSavingAgainKeepsWhatWasSavedBefore(t *testing.T) {
 		prev, _, _ = bytes.Cut(prev, []byte("\n"))
 		if !bytes.HasPrefix(data, original) || bytes.Count(data, []byte("startxref")) != 2 || !bytes.Contains(data[len(original):], append([]byte("/Prev "), prev...)) {
 			t.Fatalf("step %d did not add its changes to the original:\n%s", i, data[len(original):])
+		}
+		if n := len(annotationsOf(t, doc, 0)); n != step.want {
+			t.Fatalf("step %d left %d annotations, want %d", i, n, step.want)
 		}
 	}
 }

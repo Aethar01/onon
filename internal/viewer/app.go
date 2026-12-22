@@ -216,6 +216,7 @@ func (a *App) closeDocumentResources() {
 // closeDocument stops the document's workers and closes it, leaving
 // rendered tiles cached.
 func (a *App) closeDocument() {
+	a.closeAnnotations()
 	a.closeDocumentWorkers()
 	a.documentAPIMu.Lock()
 	defer a.documentAPIMu.Unlock()

@@ -34,6 +34,9 @@ type Document struct {
 	handle *C.onon_doc
 	pages  int
 	texts  pageTexts
+	// editPages is the page of each edit that can be undone or redone, or
+	// -1 for one that may be to any.
+	editPages []int
 }
 
 type RenderedPage struct {

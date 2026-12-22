@@ -88,6 +88,7 @@ type Config struct {
 	AutoReload            bool
 	AutoReloadDelayMS     int
 	LinkPreviewDelayMS    int
+	NotePreview           bool
 	PromptHistoryMax      int
 	TrimPadding           int
 }
@@ -211,7 +212,7 @@ type UIOverlay struct {
 // each with the id of its view, and MenuNames their names, sorted.
 var (
 	MenuViews = map[string]string{
-		"annotation": "annotation-menu", "choice": "form-choice", "colors": "color-picker", "help": "help",
+		"annotation": "annotation-menu", "annotations": "annotations", "choice": "form-choice", "colors": "color-picker", "help": "help",
 		"keybind_keys": "core:keybind-keys", "keybinds": "core:keybinds", "matches": "matches", "options": "options",
 		"outline": "core:outline", "print": "print", "printers": "printers", "jumps": "jumps", "recent": "recent-files", "tabs": "tabs", "themes": "themes",
 	}

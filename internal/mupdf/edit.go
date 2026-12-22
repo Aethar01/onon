@@ -62,29 +62,6 @@ func (d *Document) replaceLocked(path string) error {
 	return os.Rename(tmp, path)
 }
 
-// AddHighlight adds a highlight annotation over quads on page in color.
-func (d *Document) AddHighlight(page int, quads []Quad, color [3]uint8) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if err := d.validatePageLocked(page); err != nil {
-		return err
-	}
-	if len(quads) == 0 {
-		return nil
-	}
-	cquads := make([]C.onon_quad, len(quads))
-	for i, q := range quads {
-		cquads[i] = C.onon_quad{ul: cPoint(q.UL), ur: cPoint(q.UR), ll: cPoint(q.LL), lr: cPoint(q.LR)}
-	}
-	rgb := [3]C.float{C.float(color[0]) / 255, C.float(color[1]) / 255, C.float(color[2]) / 255}
-	var cerr *C.char
-	if C.onon_add_highlight(d.handle, C.int(page), &cquads[0], C.int(len(cquads)), &rgb[0], &cerr) == 0 {
-		return consumeError("add highlight", cerr)
-	}
-	d.texts.clear()
-	return nil
-}
-
 func cPoint(p Point) C.onon_point { return C.onon_point{x: C.float(p.X), y: C.float(p.Y)} }
 
 func (d *Document) saveLocked(path string, incremental bool) error {
@@ -214,83 +191,55 @@ func (d *Document) editWidget(page, index int, value *C.char) error {
 	if C.onon_widget_edit(d.handle, C.int(page), C.int(index), value, &cerr) == 0 {
 		return consumeError("edit form field", cerr)
 	}
-	d.texts.clear()
+	d.editedLocked(-1) // a field can be on other pages too, or have others worked out from it
 	return nil
 }
 
-// Undo reverts the last edit.
-func (d *Document) Undo() error { return d.undo(false) }
+// edited notes that an edit was made to page, or with a page below zero to
+// one or more unknown, for undoing it to reload only that.
+func (d *Document) editedLocked(page int) {
+	if at := int(C.onon_edit_position(d.handle)); at > 0 {
+		for len(d.editPages) < at {
+			d.editPages = append(d.editPages, -1)
+		}
+		d.editPages = append(d.editPages[:at-1], page)
+	}
+	d.forgetTextLocked(page)
+}
 
-// Redo reapplies the last undone edit.
-func (d *Document) Redo() error { return d.undo(true) }
+func (d *Document) forgetTextLocked(page int) {
+	if page < 0 {
+		d.texts.clear()
+	} else {
+		d.texts.forget(page)
+	}
+}
 
-func (d *Document) undo(redo bool) error {
+// Undo reverts the last edit, returning the page it was to, or -1 when it may
+// have been to any.
+func (d *Document) Undo() (int, error) { return d.undo(false) }
+
+// Redo reapplies the last undone edit, returning its page as Undo does.
+func (d *Document) Redo() (int, error) { return d.undo(true) }
+
+func (d *Document) undo(redo bool) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.ensureOpenLocked(); err != nil {
-		return err
+		return -1, err
 	}
-	r := C.int(0)
+	edit, r := int(C.onon_edit_position(d.handle))-1, C.int(0)
 	if redo {
-		r = 1
+		edit, r = edit+1, 1
+	}
+	page := -1
+	if edit >= 0 && edit < len(d.editPages) {
+		page = d.editPages[edit]
 	}
 	var cerr *C.char
-	if C.onon_undo(d.handle, r, &cerr) == 0 {
-		return consumeError("", cerr)
+	if C.onon_undo(d.handle, r, C.int(page), &cerr) == 0 {
+		return -1, consumeError("", cerr)
 	}
-	d.texts.clear()
-	return nil
-}
-
-// Annotation is a markup annotation on a page, such as a highlight; Index
-// identifies it for editing.
-type Annotation struct {
-	Index int
-	Type  string // as named by PDF, e.g. "Highlight"
-}
-
-// AnnotationAt returns the topmost annotation under point p on page, if any.
-// Links, popups and form fields are not included.
-func (d *Document) AnnotationAt(page int, p Point) (Annotation, bool, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if err := d.validatePageLocked(page); err != nil {
-		return Annotation{}, false, err
-	}
-	if C.onon_is_pdf(d.handle) == 0 {
-		return Annotation{}, false, nil
-	}
-	var index C.int
-	var ctype, cerr *C.char
-	if C.onon_annot_at(d.handle, C.int(page), C.float(p.X), C.float(p.Y), &index, &ctype, &cerr) == 0 {
-		return Annotation{}, false, consumeError("find annotation", cerr)
-	}
-	defer C.free(unsafe.Pointer(ctype))
-	if index < 0 {
-		return Annotation{}, false, nil
-	}
-	return Annotation{Index: int(index), Type: goString(ctype)}, true, nil
-}
-
-// DeleteAnnotation removes an annotation.
-func (d *Document) DeleteAnnotation(page, index int) error { return d.editAnnotation(page, index, nil) }
-
-// RecolorAnnotation changes an annotation's colour.
-func (d *Document) RecolorAnnotation(page, index int, color [3]uint8) error {
-	rgb := [3]C.float{C.float(color[0]) / 255, C.float(color[1]) / 255, C.float(color[2]) / 255}
-	return d.editAnnotation(page, index, &rgb[0])
-}
-
-func (d *Document) editAnnotation(page, index int, rgb *C.float) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if err := d.validatePageLocked(page); err != nil {
-		return err
-	}
-	var cerr *C.char
-	if C.onon_edit_annot(d.handle, C.int(page), C.int(index), rgb, &cerr) == 0 {
-		return consumeError("edit annotation", cerr)
-	}
-	d.texts.clear()
-	return nil
+	d.forgetTextLocked(page)
+	return page, nil
 }

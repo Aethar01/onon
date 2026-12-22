@@ -253,16 +253,7 @@ func (a *App) showSearchMatches() {
 func (a *App) previewSearchMatch(view *uiView, i int) {
 	a.search.current = i
 	a.focusSearchCurrent() // which centres it in the viewport
-	rect, _ := view.frameGeometry(a)
-	_, viewportH := a.viewportSize()
-	h := float64(viewportH)
-	top := float64(rect.Y - a.documentRect().Y)
-	bottom := top + float64(rect.H)
-	middle := top / 2
-	if h-bottom > top {
-		middle = (bottom + h) / 2
-	}
-	a.scrollBy(0, h/2-middle)
+	a.scrollClearOf(view)
 	a.message = a.searchStatusMessage()
 }
 

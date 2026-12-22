@@ -88,7 +88,7 @@ func TestSelectBlock(t *testing.T) {
 		t.Fatalf("the next page moved the block to %+v, %q", app.caret.at, app.selection.text)
 	}
 	tokens(app, "H")
-	if app.caret != nil || app.selection.text != want || app.activeModalUIView() == nil {
+	if app.caret == nil || app.selection.text != want || app.activeModalUIView() == nil {
 		t.Fatal("highlighting did not keep the block for the colour menu")
 	}
 }

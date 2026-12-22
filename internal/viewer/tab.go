@@ -446,6 +446,7 @@ func (a *App) leaveTab() {
 	a.stopAutoscroll()
 	a.hints, a.caret = nil, nil
 	a.closeLinkPreview()
+	a.closeNotePreview()
 	a.links = linkInputState{}
 	a.sequence = nil
 	a.pendingCount = ""
@@ -649,6 +650,9 @@ func (a *App) confirmQuit(action string) bool {
 func (a *App) confirmTabs(tabs []*tab, action string) bool {
 	if len(tabs) == 1 && tabs[0] == a.tab {
 		return a.confirmDiscard(action)
+	}
+	if slices.Contains(tabs, a.tab) && !a.keepNote() {
+		return false // it says why
 	}
 	unwarned := 0
 	unsaved := 0

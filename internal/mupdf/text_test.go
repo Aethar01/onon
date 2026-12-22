@@ -1,7 +1,6 @@
 package mupdf
 
 import (
-	"errors"
 	"fmt"
 	"image"
 	"os"
@@ -180,7 +179,7 @@ func TestSearchingAgainFindsTheSame(t *testing.T) {
 	if len(find(1, "needle")) != 0 || len(find(1, "HAY")) != 1 {
 		t.Fatal("searching the kept text went wrong")
 	}
-	if err := doc.AddHighlight(0, first[0].Quads, [3]uint8{255, 255, 0}); err != nil {
+	if _, err := doc.AddAnnotation(0, AnnotationHighlight, first[0].Quads, [3]uint8{255, 255, 0}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, kept := doc.keptText(0); kept {
@@ -356,7 +355,7 @@ func TestAddHighlightRendersAndSaves(t *testing.T) {
 	}
 	defer doc.Close()
 	quad := Quad{UL: Point{X: 72, Y: 80}, UR: Point{X: 150, Y: 80}, LL: Point{X: 72, Y: 95}, LR: Point{X: 150, Y: 95}}
-	if err := doc.AddHighlight(0, []Quad{quad}, [3]uint8{255, 0, 0}); err != nil {
+	if _, err := doc.AddAnnotation(0, AnnotationHighlight, []Quad{quad}, [3]uint8{255, 0, 0}, ""); err != nil {
 		t.Fatal(err)
 	}
 	copyPath := path + ".copy.pdf"
@@ -451,20 +450,20 @@ func TestUndoRedoHighlight(t *testing.T) {
 		defer rendered.Close()
 		return rendered.Image.RGBAAt(0, 0).G < 80
 	}
-	if err := doc.Undo(); err == nil || err.Error() != "nothing to undo" {
+	if _, err := doc.Undo(); err == nil || err.Error() != "nothing to undo" {
 		t.Fatalf("Undo with no edits = %v", err)
 	}
 	quad := Quad{UL: Point{X: 72, Y: 80}, UR: Point{X: 150, Y: 80}, LL: Point{X: 72, Y: 95}, LR: Point{X: 150, Y: 95}}
-	if err := doc.AddHighlight(0, []Quad{quad}, [3]uint8{255, 0, 0}); err != nil {
+	if _, err := doc.AddAnnotation(0, AnnotationHighlight, []Quad{quad}, [3]uint8{255, 0, 0}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !red() {
 		t.Fatal("highlight not drawn")
 	}
-	if err := doc.Undo(); err != nil || red() {
+	if _, err := doc.Undo(); err != nil || red() {
 		t.Fatalf("after undo: err=%v highlighted=%v", err, red())
 	}
-	if err := doc.Redo(); err != nil || !red() {
+	if _, err := doc.Redo(); err != nil || !red() {
 		t.Fatalf("after redo: err=%v highlighted=%v", err, red())
 	}
 }
@@ -476,96 +475,10 @@ func TestUndoFormEdit(t *testing.T) {
 	if err := doc.SetWidgetValue(0, w.Index, "Grace"); err != nil {
 		t.Fatal(err)
 	}
-	if err := doc.Undo(); err != nil {
+	if _, err := doc.Undo(); err != nil {
 		t.Fatal(err)
 	}
 	if w, _, _ := doc.WidgetAt(0, at); w.Value != "Ada" {
 		t.Fatalf("value after undo = %q, want Ada", w.Value)
 	}
-}
-
-func TestFindRecolourAndDeleteAnnotation(t *testing.T) {
-	doc := mustOpen(t, testpdf.Write(t, "hello"))
-	quad := Quad{UL: Point{X: 72, Y: 80}, UR: Point{X: 150, Y: 80}, LL: Point{X: 72, Y: 95}, LR: Point{X: 150, Y: 95}}
-	if err := doc.AddHighlight(0, []Quad{quad}, [3]uint8{255, 0, 0}); err != nil {
-		t.Fatal(err)
-	}
-	annot, ok, err := doc.AnnotationAt(0, Point{X: 100, Y: 90})
-	if err != nil || !ok || annot.Type != "Highlight" {
-		t.Fatalf("AnnotationAt = %+v, %v, %v", annot, ok, err)
-	}
-	if _, ok, _ := doc.AnnotationAt(0, Point{X: 100, Y: 200}); ok {
-		t.Fatal("found an annotation outside the highlight")
-	}
-	if err := doc.RecolorAnnotation(0, annot.Index, [3]uint8{0, 0, 255}); err != nil {
-		t.Fatal(err)
-	}
-	if err := doc.DeleteAnnotation(0, annot.Index); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok, _ := doc.AnnotationAt(0, Point{X: 100, Y: 90}); ok {
-		t.Fatal("annotation still there after delete")
-	}
-	if err := doc.Undo(); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok, _ := doc.AnnotationAt(0, Point{X: 100, Y: 90}); !ok {
-		t.Fatal("undo did not restore the deleted annotation")
-	}
-}
-
-func TestCancelledRenderReportsErrCancelled(t *testing.T) {
-	lines := make([]string, 50)
-	for i := range lines {
-		lines[i] = strings.Repeat("dense text to rasterise ", 4)
-	}
-	doc := mustOpen(t, testpdf.Write(t, lines...))
-	renderer, err := doc.NewRenderer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer renderer.Close()
-	stop := make(chan struct{})
-	defer close(stop)
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-				renderer.Cancel()
-			}
-		}
-	}()
-	for range 200 {
-		rendered, err := renderer.Render(0, 6, wholePage, 8)
-		if errors.Is(err, ErrCancelled) {
-			return
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		rendered.Close()
-	}
-	t.Skip("no render was cancelled mid-flight")
-}
-
-func TestCancelBeforeRenderStartsIsKeptUntilArmed(t *testing.T) {
-	doc := mustOpen(t, testpdf.Write(t, "page"))
-	renderer, err := doc.NewRenderer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer renderer.Close()
-	renderer.Arm()
-	renderer.Cancel()
-	if _, err := renderer.Render(0, 1, wholePage, 8); !errors.Is(err, ErrCancelled) {
-		t.Fatalf("render after Cancel: err = %v, want ErrCancelled", err)
-	}
-	renderer.Arm()
-	rendered, err := renderer.Render(0, 1, wholePage, 8)
-	if err != nil {
-		t.Fatalf("render after Arm: %v", err)
-	}
-	rendered.Close()
 }

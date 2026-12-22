@@ -1,0 +1,325 @@
+package viewer
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"onon/internal/config"
+	"onon/internal/mupdf"
+
+	"github.com/jupiterrider/purego-sdl3/sdl"
+)
+
+func annotationApp(t *testing.T, pages ...[]string) *App {
+	t.Helper()
+	app := caretApp(t, pages...)
+	app.config.AnnotationColors = config.Default().AnnotationColors
+	return app
+}
+
+// typeNote types into the note open and closes it.
+func typeNote(t *testing.T, app *App, text string) {
+	t.Helper()
+	if app.note == nil {
+		t.Fatalf("no note open: %q", app.message)
+	}
+	app.ignoreText = ""
+	if !app.typeUIText(text) {
+		t.Fatal("the note does not take text")
+	}
+	noteKey(app, sdl.KeycodeEscape, 0)
+	if app.note != nil || app.activeUIView() != nil && app.activeUIView().id == noteViewID {
+		t.Fatalf("Escape left the note open: %q", app.message)
+	}
+}
+
+func noteKey(app *App, code sdl.Keycode, mod sdl.Keymod) {
+	app.viewKey(app.activeUIView(), &sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: code, Mod: mod})
+}
+
+func notes(t *testing.T, app *App, page int) []string {
+	t.Helper()
+	annots, err := app.doc.Annotations(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, annot := range annots {
+		got = append(got, annot.Type+":"+annot.Note)
+	}
+	return got
+}
+
+func wantNotes(t *testing.T, app *App, page int, want ...string) {
+	t.Helper()
+	if got := notes(t, app, page); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("page %d has %q, want %q (%s)", page+1, got, want, app.message)
+	}
+}
+
+func TestAnnotateFromTheKeyboard(t *testing.T) {
+	app := annotationApp(t, []string{"one two three", "four five"})
+	tokens(app, "v", "w", "v", "e", "i")
+	typeNote(t, app, "about two")
+	wantNotes(t, app, 0, "Highlight:about two")
+	if app.caret == nil || app.caret.mode != caretMoving || !app.selection.empty() || !app.unsaved {
+		t.Fatalf("after the note: caret %+v, selection %q, unsaved %v", app.caret, app.selection.text, app.unsaved)
+	}
+
+	// The same key on it edits the note, here from its end.
+	tokens(app, "i")
+	typeNote(t, app, "!")
+	wantNotes(t, app, 0, "Highlight:about two!")
+
+	// One closed as it was changes nothing.
+	edits := app.editPos
+	tokens(app, "i")
+	noteKey(app, sdl.KeycodeEscape, 0)
+	if app.editPos != edits {
+		t.Fatal("closing a note unchanged made an edit")
+	}
+
+	// Elsewhere it puts one in the margin, found again from its line.
+	tokens(app, "j", "$", "i")
+	typeNote(t, app, "margin")
+	wantNotes(t, app, 0, "Highlight:about two!", "Text:margin")
+	tokens(app, "i")
+	typeNote(t, app, "al")
+	wantNotes(t, app, 0, "Highlight:about two!", "Text:marginal")
+
+	tokens(app, "x")
+	wantNotes(t, app, 0, "Highlight:about two!")
+	tokens(app, "x") // nothing on this line now
+	if !strings.Contains(app.message, "under the cursor") {
+		t.Fatalf("x on nothing: %q", app.message)
+	}
+	tokens(app, "u", "u", "u", "u", "u")
+	wantNotes(t, app, 0)
+	if app.unsaved {
+		t.Fatal("undoing it all left the document unsaved")
+	}
+
+	// A selection's note left empty marks nothing.
+	tokens(app, "g", "g", "v", "e", "i")
+	noteKey(app, sdl.KeycodeEscape, 0)
+	wantNotes(t, app, 0)
+}
+
+func TestTheKeyThatOpensANoteIsNotTyped(t *testing.T) {
+	app := annotationApp(t, []string{"one two"})
+	tokens(app, "v", "v", "e")
+	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeI})
+	if app.note == nil || app.ignoreText != "i" {
+		t.Fatalf("note %v, ignoring %q", app.note, app.ignoreText)
+	}
+}
+
+func TestANoteTakesSeveralLines(t *testing.T) {
+	app := annotationApp(t, []string{"one two"})
+	tokens(app, "v", "v", "e", "i")
+	app.typeUIText("first")
+	noteKey(app, sdl.KeycodeReturn, 0)
+	app.typeUIText("second")
+	noteKey(app, sdl.KeycodeReturn, sdl.KeymodLCtrl)
+	if app.note != nil {
+		t.Fatal("Ctrl-Enter left the note open")
+	}
+	wantNotes(t, app, 0, "Highlight:first\nsecond")
+}
+
+func TestANoteIsNotLostAsItsViewCloses(t *testing.T) {
+	app := annotationApp(t, []string{"one two"})
+	tokens(app, "v", "v", "e", "i")
+	app.typeUIText("kept")
+	if app.confirmDiscard("quitting") {
+		t.Fatal("quit with a note being typed, without a warning")
+	}
+	wantNotes(t, app, 0, "Highlight:kept")
+	tokens(app, "i")
+	app.typeUIText(" too")
+	app.closeAllUI()
+	wantNotes(t, app, 0, "Highlight:kept too")
+	if app.note != nil {
+		t.Fatal("the note is still held as open")
+	}
+}
+
+func TestMarkingGoesBackToTheCursor(t *testing.T) {
+	app := annotationApp(t, []string{"one two three"})
+	for action, want := range map[string]string{"underline_selection": "Underline:", "strikeout_selection": "StrikeOut:"} {
+		tokens(app, "v", "v", "e")
+		app.runAction(action)
+		wantNotes(t, app, 0, want)
+		if app.caret == nil || app.caret.mode != caretMoving || !app.selection.empty() {
+			t.Fatalf("%s left caret %+v, selection %q", action, app.caret, app.selection.text)
+		}
+		app.runAction("undo")
+		app.endCaret()
+	}
+	tokens(app, "v", "v", "e", "H")
+	noteKey(app, sdl.Keycode5, 0) // underline, after the four colours
+	wantNotes(t, app, 0, "Underline:")
+}
+
+func TestNextAndPreviousAnnotation(t *testing.T) {
+	lines := []string{"one two three", "four five six", "seven eight nine"}
+	for _, withCursor := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cursor %v", withCursor), func(t *testing.T) {
+			app := annotationApp(t, lines, lines, lines)
+			tokens(app, "v")
+			for i, at := range []caretPos{{0, 0}, {0, 14}, {2, 28}} {
+				app.placeCaret(at)
+				tokens(app, "v", "e", "i")
+				typeNote(t, app, fmt.Sprintf("note %d", i))
+			}
+			app.alignPageToAnchor(0)
+			app.placeCaret(caretPos{0, 0})
+			if !withCursor {
+				app.endCaret()
+				app.scrollY = 0
+			}
+			visit := func(key, want string) {
+				t.Helper()
+				if tokens(app, key); !strings.Contains(app.message, want) {
+					t.Fatalf("%s says %q, want %q", key, app.message, want)
+				}
+			}
+			if withCursor {
+				visit("]", "2/3  note 1")
+				if app.caret.at != (caretPos{0, 14}) {
+					t.Fatalf("the cursor is at %+v", app.caret.at)
+				}
+			} else {
+				for tokens(app, "["); strings.Contains(app.message, "/3"); tokens(app, "[") {
+				}
+				visit("]", "note")
+				for !strings.Contains(app.message, "note 1") {
+					tokens(app, "]")
+				}
+			}
+			visit("]", "3/3  note 2")
+			if app.page != 2 {
+				t.Fatalf("on page %d, want 3", app.page+1)
+			}
+			visit("]", "no annotations further on")
+			visit("[", "2/3  note 1")
+			visit("[", "1/3  note 0")
+			visit("[", "no annotations further back")
+		})
+	}
+}
+
+func TestAnnotationList(t *testing.T) {
+	app := annotationApp(t, []string{"one two three", "four five"}, []string{"six seven"})
+	tokens(app, "v", "v", "e", "i")
+	typeNote(t, app, "first note")
+	tokens(app, "j", "0", "v", "e")
+	app.runAction("underline_selection")
+	app.placeCaret(caretPos{1, 0})
+	tokens(app, "i")
+	typeNote(t, app, "icon")
+	app.endCaret()
+
+	tokens(app, "g", "a")
+	view := app.activeUIView()
+	if view == nil || view.id != annotationListID {
+		t.Fatalf("no list: %q", app.message)
+	}
+	rowsAre := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, row := range view.rows {
+			got = append(got, row.key+"|"+row.text+"|"+row.secondary)
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("rows %q, want %q", got, want)
+		}
+	}
+	rowsAre("p. 1|one|first note", "p. 1|four|", "p. 2|icon|")
+
+	// Its keys are the bindings for what they do on the page.
+	view.selected = 1
+	app.runUIViewAction(view, "annotate")
+	app.typeUIText("added")
+	noteKey(app, sdl.KeycodeEscape, 0)
+	if app.activeUIView() != view {
+		t.Fatal("closing a note opened from the list did not go back to it")
+	}
+	rowsAre("p. 1|one|first note", "p. 1|four|added", "p. 2|icon|")
+	app.runUIViewAction(view, "delete_annotation")
+	rowsAre("p. 1|one|first note", "p. 2|icon|")
+	app.runUIViewAction(view, "undo")
+	rowsAre("p. 1|one|first note", "p. 1|four|added", "p. 2|icon|")
+
+	// The query finds a note as well as the text it is about.
+	app.setUIViewQuery(view, "first")
+	if rows := view.visibleRows(); len(rows) != 1 || rows[0].text != "one" {
+		t.Fatalf("searching for a note shows %+v", rows)
+	}
+	app.setUIViewQuery(view, "")
+	view.selected = 2
+	app.activateUIView(view)
+	if app.activeUIView() != nil || app.page != 1 || app.listedAnnotation != nil {
+		t.Fatalf("choosing a row: page %d, outlined %v", app.page+1, app.listedAnnotation)
+	}
+}
+
+func TestAnnotationsEditedWhileTheyAreRead(t *testing.T) {
+	app := annotationApp(t, []string{"one two"}, []string{"three"})
+	before := map[int][]mupdf.Annotation{0: {{ID: 99, Note: "old"}}, 1: {{ID: 98, Note: "other"}}}
+	tokens(app, "v", "v", "e", "i")
+	typeNote(t, app, "new")
+	app.annots.complete = false
+	app.acceptAnnotations(before) // read before the edit, delivered after it
+	if got := app.annotationsOn(0); len(got) != 1 || got[0].Note != "new" {
+		t.Fatalf("an edit was lost to what was read before it: %+v", got)
+	}
+	if got := app.annotationsOn(1); len(got) != 1 {
+		t.Fatalf("another page has %+v", got)
+	}
+}
+
+func TestHoveringShowsANote(t *testing.T) {
+	app := annotationApp(t, []string{"one two"})
+	tokens(app, "v", "v", "e", "i")
+	typeNote(t, app, "hovered")
+	app.endCaret()
+	app.config.NotePreview, app.config.LinkPreviewDelayMS = true, 0
+	x, y, _ := app.pageScreenOrigin(0)
+	minX, minY, maxX, maxY := app.quadScreenBounds(app.annotationsOn(0)[0].Quads[0], 0, x, y)
+	app.hoverNote(float32(minX+maxX)/2, float32(minY+maxY)/2, false)
+	app.revealNotePreview()
+	if app.notePreview == nil || app.notePreview.view == nil || !app.notePreview.view.visible || app.activeModalUIView() != nil {
+		t.Fatalf("no preview: %+v", app.notePreview)
+	}
+	view := app.notePreview.view
+	app.hoverNote(float32(maxX)+200, float32(minY), false)
+	if app.notePreview != nil || view.visible {
+		t.Fatal("the preview stayed as the pointer left")
+	}
+}
+
+func TestOnlyPDFsAreAnnotated(t *testing.T) {
+	app := annotationApp(t, []string{"one"})
+	path := filepath.Join(t.TempDir(), "plain.txt")
+	if err := os.WriteFile(path, []byte("plain text"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := mupdf.Open(path, mupdf.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer doc.Close()
+	pdf := app.doc
+	defer func() { app.doc = pdf }()
+	app.doc = doc
+	for _, action := range []string{"annotate", "annotations", "next_annotation"} {
+		app.message = ""
+		if app.runAction(action); app.message != "only PDF documents can be annotated" {
+			t.Fatalf("%s: %q", action, app.message)
+		}
+	}
+}

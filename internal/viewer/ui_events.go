@@ -54,7 +54,7 @@ func (a *App) viewKey(view *uiView, e *sdl.KeyboardEvent) {
 	defer func() { a.actionKeycode, a.actionRepeated = 0, false }()
 	wasSearching := view.searching
 	a.runUIViewAction(view, action)
-	if !wasSearching && view.searching {
+	if _, typing := a.uiEditTarget(); !wasSearching && view.searching || typing && a.keyView() != view {
 		a.ignoreKeyText(key)
 	}
 }

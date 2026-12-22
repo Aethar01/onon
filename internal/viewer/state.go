@@ -115,6 +115,7 @@ type documentState struct {
 	page           int
 	generation     int
 	pageLinks      map[int][]mupdf.Link
+	annots         annotationIndex
 	outline        []mupdf.OutlineItem
 	outlineLoading bool
 	outlineReady   chan outlineLoadResult
@@ -244,8 +245,12 @@ type inputState struct {
 	printersFound  chan printerList // delivers a printer lookup in progress
 	updateResult   chan updateCheck // delivers the outcome of :check-updates
 	preview        *linkPreview
-	pointer        sdl.FPoint // last pointer position, for actions on what is under it
-	inputScroll    int        // pixels the status-bar prompt is scrolled left
+	notePreview    *notePreview
+	note           *noteEditor // the note being typed
+	// listedAnnotation is the one the list of them has selected.
+	listedAnnotation *annotationTarget
+	pointer          sdl.FPoint // last pointer position, for actions on what is under it
+	inputScroll      int        // pixels the status-bar prompt is scrolled left
 	// composition is what the input method is composing, shown at the
 	// cursor of the text typed into until typed; textInputArea is where it
 	// was last told the cursor is.

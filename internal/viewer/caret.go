@@ -62,9 +62,9 @@ func newCaretPage(chars []mupdf.Character) *caretPage {
 			blank = blank && unicode.IsSpace(chars[end].Rune)
 		}
 		if !blank {
-			line := caretLine{first: len(p.chars), block: chars[start].Block, box: quadBox(chars[start].Quad)}
+			line := caretLine{first: len(p.chars), block: chars[start].Block, box: chars[start].Quad.Bounds()}
 			for _, ch := range chars[start:end] {
-				line.box = unionRect(line.box, quadBox(ch.Quad))
+				line.box = unionRect(line.box, ch.Quad.Bounds())
 				p.chars = append(p.chars, ch)
 				p.lineOf = append(p.lineOf, len(p.lines))
 			}
@@ -74,13 +74,6 @@ func newCaretPage(chars []mupdf.Character) *caretPage {
 		start = end
 	}
 	return p
-}
-
-func quadBox(q mupdf.Quad) mupdf.Rect {
-	return mupdf.Rect{
-		X0: float32(min(q.UL.X, q.UR.X, q.LL.X, q.LR.X)), Y0: float32(min(q.UL.Y, q.UR.Y, q.LL.Y, q.LR.Y)),
-		X1: float32(max(q.UL.X, q.UR.X, q.LL.X, q.LR.X)), Y1: float32(max(q.UL.Y, q.UR.Y, q.LL.Y, q.LR.Y)),
-	}
 }
 
 // sameRow reports whether two lines are side by side, as the cells of a table
@@ -252,7 +245,7 @@ func (a *App) currentMatchPos() (caretPos, bool) {
 func (a *App) posNear(page int, point mupdf.Point) (caretPos, bool) {
 	best, nearest := -1, math.Inf(1)
 	for i, ch := range a.caretPage(page).chars {
-		box := quadBox(ch.Quad)
+		box := ch.Quad.Bounds()
 		dx := max(0, float64(box.X0)-point.X, point.X-float64(box.X1))
 		dy := max(0, float64(box.Y0)-point.Y, point.Y-float64(box.Y1))
 		if d := dx*dx + dy*dy; d < nearest {
@@ -330,13 +323,11 @@ func (a *App) runCaretAction(action string) bool {
 		}
 		a.clearSelection()
 		a.message = ""
-	case "highlight_selection":
+	case "highlight_selection", "underline_selection", "strikeout_selection":
 		if a.caret.mode == caretMoving {
 			a.message = "nothing is selected yet"
 			return true
 		}
-		a.refreshStaleSelection()
-		a.endCaret()
 		return false
 	case "overview":
 		a.endCaret()
@@ -643,7 +634,7 @@ func (a *App) linesInHalfPage() int {
 func (a *App) moveCaretLines(step, count int) {
 	c := a.caret
 	if !c.hasGoal {
-		c.goal, c.column = quadEdge(a.charAt(c.at).Quad, 0.5).X, quadBox(a.charAt(c.at).Quad)
+		c.goal, c.column = quadEdge(a.charAt(c.at).Quad, 0.5).X, a.charAt(c.at).Quad.Bounds()
 	}
 	beyond := a.lineBeyond
 	if c.mode == caretSelectingBlock {

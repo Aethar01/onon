@@ -6,10 +6,11 @@ import (
 
 	"onon/internal/config"
 	"onon/internal/keys"
+	"onon/internal/mupdf"
 )
 
-// Highlighting turns the selection into highlight annotations in a colour
-// chosen from annotation_colors.
+// Marking turns the selection into annotations, one on each page of it, in a
+// colour chosen from annotation_colors.
 
 func (a *App) annotationPalette() [][3]uint8 {
 	var palette [][3]uint8
@@ -21,21 +22,38 @@ func (a *App) annotationPalette() [][3]uint8 {
 	return palette
 }
 
-// pickHighlightColor opens the colour picker for highlighting the selection.
+// pickHighlightColor opens the colour picker for highlighting the selection,
+// which also offers the other ways of marking it, in the last colour.
 func (a *App) pickHighlightColor() {
-	if palette, ok := a.highlightReady(); ok {
-		a.pickColor("Highlight colour", palette, false, a.highlightSelection)
+	palette, ok := a.markReady()
+	if !ok {
+		return
 	}
+	others := []mupdf.AnnotationKind{mupdf.AnnotationUnderline, mupdf.AnnotationStrikeOut}
+	a.pickColor("Highlight", palette, []string{"Underline", "Strike out"}, false, func(i int) {
+		if i < len(palette) {
+			a.highlightSelection(i)
+		} else {
+			a.markSelection(others[i-len(palette)])
+		}
+	})
 }
 
-// pickColor offers palette as swatch rows and calls apply with the chosen
-// index, over the menu open if over. Digits pick a colour directly; the
-// last one used is preselected. Choosing one closes every menu.
-func (a *App) pickColor(title string, palette [][3]uint8, over bool, apply func(int)) {
-	rows := make([]uiRow, len(palette))
-	for i, c := range palette {
-		swatch := config.Color{RGB: c, Alpha: 1}
-		rows[i] = uiRow{index: i, key: strconv.Itoa(i + 1), text: fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2]), value: strconv.Itoa(i), swatch: &swatch}
+// pickColor offers palette as swatch rows, and others after them with the
+// last colour used, and calls apply with the index chosen, over the menu open
+// if over. A row's number picks it directly; the last colour is preselected.
+func (a *App) pickColor(title string, palette [][3]uint8, others []string, over bool, apply func(int)) {
+	last := clampInt(a.highlightColor, 0, len(palette)-1)
+	rows := make([]uiRow, 0, len(palette)+len(others))
+	add := func(text string, c [3]uint8) {
+		i := len(rows)
+		rows = append(rows, uiRow{index: i, key: strconv.Itoa(i + 1), text: text, value: strconv.Itoa(i), swatch: &config.Color{RGB: c, Alpha: 1}})
+	}
+	for _, c := range palette {
+		add(fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2]), c)
+	}
+	for _, text := range others {
+		add(text, palette[last])
 	}
 	show := a.showRowList
 	if over {
@@ -43,34 +61,41 @@ func (a *App) pickColor(title string, palette [][3]uint8, over bool, apply func(
 	}
 	show("color-picker", title, rows, 30, 40, func(view *uiView) {
 		view.searchable = false
-		view.selected = clampInt(a.highlightColor, 0, len(rows)-1)
-		// A colour's digit picks it.
+		view.selected = last
 		view.keyHook = func(a *App, key keys.Key, repeat bool) bool {
 			n, err := strconv.Atoi(key.String())
-			if err != nil || n < 1 || n > len(palette) || repeat {
+			if err != nil || n < 1 || n > len(rows) || repeat {
 				return false
 			}
-			a.closeAllUIWithCallbacks(false)
+			a.closeUIView(view, false)
 			apply(n - 1)
 			return true
 		}
 		view.onSelect = func(a *App, row uiRow) {
-			a.closeAllUIWithCallbacks(false)
+			a.closeUIView(view, false)
 			n, _ := strconv.Atoi(row.value)
 			apply(n)
 		}
 	})
 }
 
-// highlightReady reports whether the selection can be highlighted, with the
-// palette to pick from, explaining in the status bar when it cannot.
-func (a *App) highlightReady() ([][3]uint8, bool) {
+// highlightSelection highlights the selection in palette colour index.
+func (a *App) highlightSelection(index int) {
+	if palette, ok := a.markReady(); ok {
+		a.highlightColor = clampInt(index, 0, len(palette)-1)
+		a.markSelection(mupdf.AnnotationHighlight)
+	}
+}
+
+// markReady reports whether the selection can be marked, with the palette to
+// pick from, explaining in the status bar when it cannot.
+func (a *App) markReady() ([][3]uint8, bool) {
+	a.refreshStaleSelection()
 	palette := a.annotationPalette()
 	switch {
 	case a.selection.empty():
-		a.message = "select text to highlight"
-	case a.doc == nil || !a.doc.IsPDF():
-		a.message = "only PDF documents can be annotated"
+		a.message = "select text to mark"
+	case !a.canAnnotate():
 	case len(palette) == 0:
 		a.message = "annotation_colors has no valid colours"
 	default:
@@ -79,29 +104,56 @@ func (a *App) highlightReady() ([][3]uint8, bool) {
 	return nil, false
 }
 
-// highlightSelection highlights the selection in palette colour index.
-func (a *App) highlightSelection(index int) {
-	palette, ok := a.highlightReady()
+// markSelection marks the selection as kind in the last colour used.
+func (a *App) markSelection(kind mupdf.AnnotationKind) {
+	palette, ok := a.markReady()
 	if !ok {
 		return
 	}
-	index = clampInt(index, 0, len(palette)-1)
-	for _, part := range a.selection.parts {
-		if err := a.doc.AddHighlight(part.page, part.quads, palette[index]); err != nil {
-			a.message = err.Error()
-			return
+	if err := a.markParts(kind, a.selection.parts, palette, ""); err != nil {
+		a.message = err.Error()
+		return
+	}
+	a.selectionMarked()
+	a.message = map[mupdf.AnnotationKind]string{
+		mupdf.AnnotationHighlight: "highlighted", mupdf.AnnotationUnderline: "underlined", mupdf.AnnotationStrikeOut: "struck out",
+	}[kind]
+}
+
+// markParts marks parts of the text as kind in the last colour used, with
+// note on the first.
+func (a *App) markParts(kind mupdf.AnnotationKind, parts []selectionPart, palette [][3]uint8, note string) error {
+	color := palette[clampInt(a.highlightColor, 0, len(palette)-1)]
+	for _, part := range parts {
+		if _, err := a.doc.AddAnnotation(part.page, kind, part.quads, color, note); err != nil {
+			return err
+		}
+		note = ""
+		if kind == mupdf.AnnotationHighlight {
+			if a.annots.fresh == nil {
+				a.annots.fresh = map[int][]freshHighlight{}
+			}
+			a.annots.fresh[part.page] = append(a.annots.fresh[part.page], freshHighlight{part.quads, color})
 		}
 		a.pageEdited(part.page)
 	}
-	a.highlightColor = index
+	return nil
+}
+
+// selectionMarked puts away a selection made into annotations, going back to
+// the cursor if it was made with one.
+func (a *App) selectionMarked() {
+	if a.caret != nil {
+		a.caret.mode = caretMoving
+	}
 	a.clearSelection()
-	a.message = "highlighted"
 }
 
 // pageEdited re-renders an edited page and marks the document unsaved.
 func (a *App) pageEdited(page int) {
 	a.bumpPageRevision(page)
 	a.markEdited()
+	a.annotationsChanged(page)
 	a.pendingRedraw = true
 }
 

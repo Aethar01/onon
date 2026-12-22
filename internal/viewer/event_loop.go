@@ -148,10 +148,12 @@ func (a *App) tick() error {
 	a.expireSequence()
 	a.finishKeybindCapture(time.Now())
 	a.revealLinkPreview()
+	a.revealNotePreview()
 	a.pollPrintResult()
 	a.pollUpdateCheck()
 	a.pollOutlineUpdates()
 	a.pollMatchContextUpdates()
+	a.pollAnnotations()
 	a.prefetchVisiblePages()
 	a.trimIdleCaches(time.Now())
 	a.adjustRenderBaseScaleForExtremeZoom(a.scale)
@@ -252,7 +254,7 @@ func (a *App) eventWaitTimeoutMS() int {
 		return max(1, int((left+time.Millisecond-1)/time.Millisecond))
 	}
 	// Wake for the earliest pending deadline.
-	deadlines := []time.Time{a.captureDeadline(), a.previewDeadline(), a.renderScaleReadyAt, a.shaderDeadline(), a.trimCachesAt}
+	deadlines := []time.Time{a.captureDeadline(), a.previewDeadline(), a.notePreviewDeadline(), a.renderScaleReadyAt, a.shaderDeadline(), a.trimCachesAt}
 	if wait := a.titleBarWaitTimeout(); wait > 0 {
 		deadlines = append(deadlines, time.Now().Add(wait))
 	}

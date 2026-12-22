@@ -5,7 +5,7 @@ onon.options.alt_colors = false -- Start with alternate colors: true, false, or 
 onon.options.alt_colors_keep_images = true -- Keep raster images in their own colors in alternate-color mode.
 onon.options.anchor_position = "center" -- Where the page stays when the window is resized or the zoom fits it again: center, top, or bottom. An end of the document in view stays in view as the window is resized. Bars and docked views shown or hidden leave the page where it is instead, moving it only to keep an end of the document in view.
 onon.options.animation_frame_ms = 0 -- Animation timestep in milliseconds; 0 follows the display's refresh rate.
-onon.options.annotation_colors = {"#ffe066", "#8ce99a", "#74c0fc", "#ffa8a8"} -- Highlight colours offered by the highlight picker, as #RRGGBB.
+onon.options.annotation_colors = {"#ffe066", "#8ce99a", "#74c0fc", "#ffa8a8"} -- Colours offered for highlights and other annotations, as #RRGGBB; the one last used is the next's.
 onon.options.anti_aliasing = 8 -- MuPDF antialiasing level from 0 through 8.
 onon.options.auto_reload = true -- Reload the document when its file changes on disk.
 onon.options.auto_reload_delay_ms = 200 -- Milliseconds a changed file must stay unwritten before it reloads, so a file being written reloads once.
@@ -21,15 +21,16 @@ onon.options.http_headers = {} -- Headers sent when fetching remote documents, b
 onon.options.invert_scroll = { mouse = false, trackpad = false } -- Invert horizontal and vertical wheel scrolling for selected inputs; true or false sets both, and a table updates only the mouse and trackpad fields it names.
 onon.options.jump_list_max = 100 -- Maximum places a jump list keeps, the oldest dropped first; 0 keeps them all.
 onon.options.link_preview = true -- Preview the destination of an internal link after hovering it briefly.
-onon.options.link_preview_delay_ms = 400 -- Milliseconds to hover an internal link before its preview appears.
+onon.options.link_preview_delay_ms = 400 -- Milliseconds to hover an internal link, or an annotation with a note, before its preview appears.
 onon.options.link_schemes = {"http", "https", "mailto"} -- URI schemes that document links may open externally; other links only show their target.
 onon.options.loading_indicator = true -- Animate a loading indicator on pages still rendering for the first time.
 onon.options.max_zoom = 8 -- Maximum manual zoom scale.
-onon.options.menus = {} -- Where onon's own menus sit, by name, such as { outline = { anchor = "left", width = "40%" } }: each takes width and height, the most of the window it takes, in logical pixels or a percentage, and anchor, as views do, or beside, for a menu opened over another, beside the row it was opened from, as keybind_keys and printers are unless set. Menus: annotation, choice, colors, help, jumps, keybind_keys, keybinds, matches, options, outline, print, printers, recent, tabs, themes.
+onon.options.menus = {} -- Where onon's own menus sit, by name, such as { outline = { anchor = "left", width = "40%" } }: each takes width and height, the most of the window it takes, in logical pixels or a percentage, and anchor, as views do, or beside, for a menu opened over another, beside the row it was opened from, as keybind_keys and printers are unless set. Menus: annotation, annotations, choice, colors, help, jumps, keybind_keys, keybinds, matches, options, outline, print, printers, recent, tabs, themes.
 onon.options.min_zoom = 0.5 -- Minimum manual zoom scale.
 onon.options.mouse_text_select = true -- Enable text selection with the left mouse button.
 onon.options.mupdf_store_mb = 256 -- MuPDF cache for fonts and decoded images in MiB, cut to a quarter once the view has been still for ten seconds; applies to newly opened documents.
 onon.options.native_tabs = false -- On macOS, use the system's window tabs, as other Mac apps do, with Merge All Windows and the tab bar's +, whatever the tab_bar options say; by default onon draws its own tab bar, as on other systems. Restart onon for a change to take effect.
+onon.options.note_preview = true -- Show an annotation's note after hovering it briefly.
 onon.options.open_documents = "tab" -- Where a document the system sends a running onon, such as from Finder or `open`, or one dropped on the window, opens: tab, in a new tab; window, in a new window; or replace, in place of the document shown. A window with no document takes it whichever is set. Of several documents named on the command line, the first is shown and the rest open in tabs beside it, or with window in windows of their own.
 onon.options.outline_height_percent = 80 -- Outline overlay height as a percentage of the window.
 onon.options.outline_initial_depth = 1 -- Outline levels expanded when the outline opens.
@@ -205,6 +206,10 @@ onon.bind("$", onon.line_end)
 onon.bind("}", onon.next_paragraph)
 onon.bind("{", onon.prev_paragraph)
 onon.bind("H", onon.highlight_selection)
+onon.bind("i", onon.annotate)
+onon.bind("ga", onon.annotations)
+onon.bind("]", onon.next_annotation)
+onon.bind("[", onon.prev_annotation)
 onon.bind("u", onon.undo)
 onon.bind("U", onon.redo)
 onon.bind("x", onon.delete_annotation)

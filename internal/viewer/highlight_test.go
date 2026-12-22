@@ -12,14 +12,14 @@ func TestHighlightPickerAnnotatesSelection(t *testing.T) {
 	app, screenX, lineY := testSelectionApp(t, "select this text")
 	app.config.AnnotationColors = config.Default().AnnotationColors
 	app.highlightSelection(0)
-	if app.message != "select text to highlight" || app.unsaved {
+	if app.message != "select text to mark" || app.unsaved {
 		t.Fatalf("highlight without selection: message=%q unsaved=%v", app.message, app.unsaved)
 	}
 
 	app.handleSDLMouseButton(&sdl.MouseButtonEvent{Type: sdl.EventMouseButtonDown, Button: uint8(sdl.ButtonLeft), Clicks: 2, X: screenX(120), Y: lineY})
 	app.pickHighlightColor()
 	view := app.activeUIView()
-	if view == nil || len(view.rows) != 4 || view.rows[1].swatch == nil {
+	if view == nil || len(view.rows) != 6 || view.rows[1].swatch == nil {
 		t.Fatalf("picker = %+v", view)
 	}
 	app.viewKey(view, &sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.Keycode2})
@@ -68,7 +68,7 @@ func TestDeleteAndRecolourAnnotations(t *testing.T) {
 	}
 
 	app.handleSDLMouseButton(right)
-	app.activeUIView().onSelect(app, app.activeUIView().rows[0]) // Delete
+	app.activeUIView().onSelect(app, app.activeUIView().rows[2]) // Delete
 	if _, ok := app.annotationAtScreen(float64(screenX(120)), float64(lineY)); ok {
 		t.Fatal("annotation left after deleting from the menu")
 	}
