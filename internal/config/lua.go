@@ -806,15 +806,10 @@ func (r *Runtime) setKeyBinding(key, action string) error {
 }
 
 // checkFirstKey refuses the keys the viewer reads before any binding: digits
-// 1 to 9 start a count, and ' and " jump to and set marks. A sequence that
-// began with one could never run.
+// 1 to 9 start a count. A sequence that began with one could never run.
 func checkFirstKey(key keys.Key) error {
-	text, _ := key.Text()
-	switch {
-	case len(text) == 1 && text >= "1" && text <= "9":
+	if text, _ := key.Text(); len(text) == 1 && text >= "1" && text <= "9" {
 		return fmt.Errorf("digits 1 to 9 start a count, so a binding cannot begin with one")
-	case text == "'" || text == "\"":
-		return fmt.Errorf("%s is used for marks, so a binding cannot begin with it", text)
 	}
 	return nil
 }

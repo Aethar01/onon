@@ -97,6 +97,8 @@ func init() {
 
 		"jump_forward":      do((*App).jumpForward),
 		"jump_backward":     do((*App).jumpBackward),
+		"set_mark":          do(func(a *App) { a.awaitMark("set") }),
+		"jump_mark":         do(func(a *App) { a.awaitMark("jump") }),
 		"open_file_picker":  (*App).openFilePicker,
 		"show_recent_files": do((*App).showRecentFiles),
 		"save":              do(func(a *App) { a.writeDocument("", false) }),

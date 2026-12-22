@@ -55,7 +55,7 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 			if a.handleHintToken(token) {
 				return
 			}
-			if a.handleMarkToken(token) {
+			if a.handleMarkToken(token) || a.handleRepeatableToken(token) {
 				return
 			}
 			if a.handleCountToken(token) {

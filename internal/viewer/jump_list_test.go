@@ -104,7 +104,7 @@ func TestQuoteQuoteGoesToThePlaceBeforeTheLastJump(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []int{0, 5, 0} {
-		app.handleMarkToken("'")
+		app.pushToken("'")
 		app.handleMarkToken("'")
 		if app.page != want || len(app.jumpBack) != 1 {
 			t.Fatalf("'' went to page %d with %d places back, want page %d and one", app.page+1, len(app.jumpBack), want+1)

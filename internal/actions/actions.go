@@ -62,6 +62,8 @@ var registry = []Action{
 	{Name: "close", Keys: []string{"<Esc>"}},
 	{Name: "jump_forward", Countable: true, Keys: []string{"<C-i>"}},
 	{Name: "jump_backward", Countable: true, Keys: []string{"<C-o>"}},
+	{Name: "set_mark", Keys: []string{"\""}},
+	{Name: "jump_mark", Keys: []string{"'"}},
 	{Name: "open_file_picker", Keys: []string{"<C-S-o>"}},
 	{Name: "show_recent_files", Keys: []string{"gr"}},
 	{Name: "save", Keys: []string{"<C-s>"}},

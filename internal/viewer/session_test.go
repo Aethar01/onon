@@ -192,3 +192,44 @@ func TestOpenResumesSavedPage(t *testing.T) {
 		t.Fatalf("reopened at page %d, want 5", app.page+1)
 	}
 }
+
+func TestMarksOnOtherKeys(t *testing.T) {
+	app := tabsApp(t, testPages(t, 9))
+	bindings := app.runtime.Config().KeyBindings
+	delete(bindings, "\"")
+	delete(bindings, "'")
+	bindings["M"], bindings["`"] = "set_mark", "jump_mark"
+	app.setKeyBindings(bindings)
+	press := func(tokens ...string) {
+		for _, token := range tokens {
+			if !app.handleMarkToken(token) {
+				app.pushToken(token)
+			}
+		}
+	}
+
+	app.alignPageToAnchor(3)
+	press("M", "a")
+	app.alignPageToAnchor(7)
+	press("`", "a")
+	if app.page != 3 {
+		t.Fatalf("the mark went to page %d, want 4: %s", app.page+1, app.message)
+	}
+	press("`", "`")
+	if app.page != 7 {
+		t.Fatalf("the key twice went to page %d, want back to 8", app.page+1)
+	}
+	press("\"")
+	if app.pendingMark != "" {
+		t.Fatal("the unbound key still sets a mark")
+	}
+}
+
+func TestMarksWaitForNoLetterUnderAMenu(t *testing.T) {
+	app := tabsApp(t, testPages(t, 2))
+	app.toggleHelp()
+	app.runAction("jump_mark")
+	if app.pendingMark != "" {
+		t.Fatal("a mark is awaited while a menu has the keys")
+	}
+}

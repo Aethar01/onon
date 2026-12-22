@@ -319,56 +319,64 @@ func (a *App) recordRecentFile(path string) {
 	}
 }
 
-func (a *App) handleMarkToken(token string) bool {
-	if a.pendingMark != "" {
-		if token == "<Esc>" {
-			a.pendingMark = ""
-			a.message = ""
-			return true
-		}
-		mode := a.pendingMark
-		a.pendingMark = ""
-		switch {
-		case mode == "jump" && token == "'":
-			a.jumpPrevious()
-		case !isMarkName(token):
-			a.message = "mark must be a letter"
-		case !a.config.SessionDatabase:
-			a.message = "marks require session_database"
-		case a.docPath == "":
-			a.message = "no document open"
-		case mode == "set":
-			a.setDocumentMark(token)
-		default:
-			a.jumpDocumentMark(token)
-		}
-		return true
+// awaitMark takes the next key as the letter of the mark to set, or to jump
+// to, as mode says. A menu or prompt has the keys while it is open.
+func (a *App) awaitMark(mode string) {
+	if a.mode != modeNormal || a.keyView() != nil {
+		return
 	}
-	if token != "\"" && token != "'" {
-		// SDL key-repeat events intentionally don't enter pushToken because a
-		// repeated prefix can accidentally turn into a multi-key sequence. Run
-		// unambiguous countable single-key actions here instead. This handles
-		// both the initial keydown and repeats without changing sequence parsing;
-		// pending numeric counts still flow through handleCountToken below.
-		// A key after the start of a sequence goes on with it, as r after g
-		// is gr, not r.
-		if a.pendingCount == "" && len(a.sequence) == 0 {
-			if action, ok := a.sequenceLookup[token]; ok && a.isCountableAction(action) && !a.hasPrefix(token) {
-				a.runAction(action)
-				return true
-			}
-		}
-		return false
-	}
-	// The letter is checked once it is chosen: ' may follow ' instead,
+	// The letter is checked once it is chosen: ' may be chosen instead,
 	// for the place before the last jump, which needs no marks.
-	if token == "\"" {
-		a.pendingMark = "set"
+	a.pendingMark = mode
+	if mode == "set" {
 		a.message = "mark: choose letter"
 	} else {
-		a.pendingMark = "jump"
 		a.message = "jump mark: choose letter, or ' for the place before the last jump"
 	}
+}
+
+// handleMarkToken takes a key as the mark awaited, if one is.
+func (a *App) handleMarkToken(token string) bool {
+	if a.pendingMark == "" {
+		return false
+	}
+	mode := a.pendingMark
+	a.pendingMark = ""
+	switch {
+	case token == "<Esc>":
+		a.message = ""
+	case mode == "jump" && (token == "'" || a.sequenceLookup[token] == "jump_mark" && !isMarkName(token)):
+		a.jumpPrevious() // the key pressed twice, as '' in Vim
+	case !isMarkName(token):
+		a.message = "mark must be a letter"
+	case !a.config.SessionDatabase:
+		a.message = "marks require session_database"
+	case a.docPath == "":
+		a.message = "no document open"
+	case mode == "set":
+		a.setDocumentMark(token)
+	default:
+		a.jumpDocumentMark(token)
+	}
+	return true
+}
+
+// handleRepeatableToken runs a countable action bound to one key alone.
+// SDL key-repeat events intentionally don't enter pushToken because a
+// repeated prefix can accidentally turn into a multi-key sequence, so this
+// handles both the initial keydown and repeats without changing sequence
+// parsing; pending numeric counts still flow through handleCountToken.
+// A key after the start of a sequence goes on with it, as r after g is gr,
+// not r.
+func (a *App) handleRepeatableToken(token string) bool {
+	if a.pendingCount != "" || len(a.sequence) > 0 {
+		return false
+	}
+	action, ok := a.sequenceLookup[token]
+	if !ok || !a.isCountableAction(action) || a.hasPrefix(token) {
+		return false
+	}
+	a.runAction(action)
 	return true
 }
 
