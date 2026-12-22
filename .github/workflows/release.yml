@@ -434,6 +434,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the notes list the commits since the last tag
 
       - name: Download artifacts
         uses: actions/download-artifact@v4
@@ -449,5 +451,14 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$VERSION" dist/onon-* dist/SHA256SUMS --title "$VERSION" --generate-notes
+        # GitHub's own notes list pull requests, which most changes here do
+        # not come from.
+        run: |
+          previous="$(git describe --tags --abbrev=0 "${VERSION}^")"
+          {
+            git log --reverse --no-merges --format='- %s' "${previous}..${VERSION}"
+            echo
+            echo "**Full changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${previous}...${VERSION}"
+          } > notes.md
+          gh release create "$VERSION" dist/onon-* dist/SHA256SUMS --title "$VERSION" --notes-file notes.md
 
