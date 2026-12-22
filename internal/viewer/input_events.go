@@ -366,12 +366,8 @@ func (a *App) handleCountToken(token string) bool {
 		a.message = a.pendingCount
 		return true
 	}
-	if token == "g" && a.pendingCount != "" {
-		if a.caret != nil {
-			a.caretToPageInput(a.pendingCount)
-		} else {
-			a.gotoPageInput(a.pendingCount)
-		}
+	if a.pendingCount != "" && a.sequenceLookup[token] == "goto_page" {
+		a.runAction("goto_page")
 		a.pendingCount = ""
 		return true
 	}

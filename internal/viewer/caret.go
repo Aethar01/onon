@@ -363,14 +363,6 @@ func (a *App) runKeyAction(action string) {
 	a.runAction(action)
 }
 
-// caretToPageInput is gotoPageInput with the caret.
-func (a *App) caretToPageInput(input string) {
-	if page, ok := a.resolvePageInput(input); ok {
-		a.recordJump()
-		a.caretToPage(page, 1)
-	}
-}
-
 // caretMotion is the motion of an action that only moves the caret.
 func (a *App) caretMotion(action string) func(caretPos) (caretPos, bool) {
 	switch action {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"onon/internal/actions"
 	"onon/internal/config"
 	"onon/internal/mupdf"
 	"onon/internal/testpdf"
@@ -362,7 +363,7 @@ func testLayoutApp(pageCount int) *App {
 	for i := range metrics {
 		metrics[i] = pageMetrics{bounds: mupdf.Rect{X1: 100, Y1: 200}, width: 100, height: 200}
 	}
-	return &App{
+	app := &App{
 		tab: &tab{
 			documentState:   documentState{pageCount: pageCount},
 			viewStateFields: viewStateFields{zoom: 1, fitMode: fitManual, renderMode: renderContinuous, firstPageOffset: true},
@@ -373,6 +374,8 @@ func testLayoutApp(pageCount int) *App {
 			OverviewThumbWidth: 220, OverviewMaxColumns: 12, OverviewGap: 16,
 		},
 	}
+	app.setKeyBindings(actions.DefaultBindings())
+	return app
 }
 
 func assertClose(t *testing.T, got, want float64) {

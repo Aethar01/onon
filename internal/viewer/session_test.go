@@ -111,6 +111,7 @@ func TestViewStateAtDocumentStartPreservesPreferencesOnly(t *testing.T) {
 
 func TestEscCancelsPendingMark(t *testing.T) {
 	app := &App{tab: &tab{}}
+	app.setKeyBindings(map[string]string{"<Esc>": "close"})
 	app.pendingMark = "set"
 	if !app.handleMarkToken("<Esc>") {
 		t.Fatal("Esc was not handled")
