@@ -71,6 +71,10 @@ func (q Quad) Bounds() Rect {
 	}
 }
 
+// noteLines ends a note's lines with a newline: PDF ends them with a carriage
+// return, and apps with either.
+var noteLines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
 // Annotations returns page's annotations in the order they are drawn, later
 // ones over earlier. Links, popups and form fields are not included, and a
 // document that is not a PDF has none.
@@ -96,8 +100,7 @@ func (d *Document) Annotations(page int) ([]Annotation, error) {
 	for i, raw := range unsafe.Slice(result.annots, int(result.count)) {
 		a := Annotation{
 			ID: int(raw.id), Type: goString(raw.type_name), Author: goString(raw.author),
-			// PDF ends lines with a carriage return, and apps with either.
-			Note:     strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(goString(raw.contents)),
+			Note:     noteLines.Replace(goString(raw.contents)),
 			HasColor: raw.has_color != 0, Hidden: raw.hidden != 0,
 			Bounds: Rect{X0: float32(raw.rect.x0), Y0: float32(raw.rect.y0), X1: float32(raw.rect.x1), Y1: float32(raw.rect.y1)},
 		}

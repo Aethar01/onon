@@ -182,9 +182,9 @@ func markedTexts(doc *mupdf.Document, page int, annots []mupdf.Annotation) map[[
 		for i, q := range annot.Quads {
 			boxes[i] = q.Bounds()
 		}
-		line := -1
+		line := int32(-1)
 		for _, ch := range chars {
-			middle := quadEdge(ch.Quad, 0.5)
+			middle := quadEdge(ch.Quad(), 0.5)
 			for _, box := range boxes {
 				if box.Contains(middle) {
 					if ch.Line != line && line >= 0 {

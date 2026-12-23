@@ -69,7 +69,7 @@ func TestSelectBlock(t *testing.T) {
 	// empty cell keeps its place.
 	app := tableApp(t, table...)
 	tokens(app, "v")
-	start, _ := app.posNear(0, quadEdge(app.charAt(app.caret.at).Quad, 0))
+	start, _ := app.posNear(0, quadEdge(app.charAt(app.caret.at).Quad(), 0))
 	tokens(app, "}", "}", "$")
 	end := caretPos{0, len(app.caretPage(0).chars) - 1}
 	app.caret.at = start

@@ -29,7 +29,7 @@ func TestSelectTextGoesOnFromTheMouse(t *testing.T) {
 			tokens(app, "v")
 			x, y, _ := app.pageScreenOrigin(0)
 			at := func(char int) (float32, float32) {
-				minX, minY, maxX, maxY := app.quadScreenBounds(app.charAt(caretPos{0, char}).Quad, 0, x, y)
+				minX, minY, maxX, maxY := app.quadScreenBounds(app.charAt(caretPos{0, char}).Quad(), 0, x, y)
 				return float32(minX+maxX) / 2, float32(minY+maxY) / 2
 			}
 			fromX, fromY := at(tt.from)

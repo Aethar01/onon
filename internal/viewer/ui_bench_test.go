@@ -2,6 +2,8 @@ package viewer
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"onon/internal/config"
@@ -230,7 +232,37 @@ func BenchmarkUIMenuMoving(b *testing.B) {
 // BenchmarkScrollFrame prepares and draws a frame of a document scrolling,
 // with every tile it shows already rendered.
 func BenchmarkScrollFrame(b *testing.B) {
+	benchScrollFrame(b, func(*App, int) {})
+}
+
+// A page of text selected, with the cursor on it and 40 notes.
+func BenchmarkScrollFrameMarked(b *testing.B) {
+	benchScrollFrame(b, func(app *App, i int) {
+		if i > 0 {
+			return
+		}
+		selection := &app.config.Theme.Elements[config.ElementPageSelection]
+		selection.Radius = config.Opt[config.Corners]{V: config.Corners{6, 6, 6, 6}, Set: true}
+		selection.BorderWidth = config.Opt[float64]{V: 1, Set: true}
+		selection.BorderColor = config.Opt[config.Color]{V: config.Color{Name: "accent", Alpha: 1}, Set: true}
+		app.styles = nil
+		for page := range app.pageCount {
+			var lines [][4]float32
+			var notes []mupdf.Annotation
+			for line := range 40 {
+				y := float32(20 + 4*line)
+				lines = append(lines, [4]float32{10, y, float32(60 + 7*line%30), y + 3})
+				notes = append(notes, mupdf.Annotation{Kind: mupdf.AnnotationNote, Bounds: mupdf.Rect{X0: 80, Y0: y, X1: 84, Y1: y + 4}})
+			}
+			app.selection.parts = append(app.selection.parts, selectionPart{page: page, quads: lineQuads(lines...)})
+			app.storeAnnotations(page, notes)
+		}
+	})
+}
+
+func benchScrollFrame(b *testing.B, prepare func(app *App, i int)) {
 	app := benchUIApp(b)
+	prepare(app, 0)
 	app.config.StatusBarLeft = "{page}/{total}"
 	worker := &renderWorker{workerLifecycle: newWorkerLifecycle(nil), requests: make(chan renderRequest, 128)}
 	app.renderWorker = worker
@@ -262,5 +294,83 @@ func BenchmarkScrollFrame(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		frame(i)
+	}
+}
+
+// benchTextApp shows a document of dense pages, the cursor on its text.
+func benchTextApp(b *testing.B) *App {
+	line := strings.Repeat("some words of text, ", 5)
+	page := slices.Repeat([]string{line}, 50)
+	app := caretApp(b, slices.Repeat([][]string{page}, 40)...)
+	app.winW, app.winH = 1000, 800
+	app.recomputeLayout(app.viewportSize())
+	surface := sdl.CreateSurface(1000, 800, sdl.PixelFormatARGB8888)
+	app.renderer = sdl.CreateSoftwareRenderer(surface)
+	b.Cleanup(func() { sdl.DestroyRenderer(app.renderer); app.renderer = nil; sdl.DestroySurface(surface) })
+	tokens(app, "v")
+	if app.caret == nil {
+		b.Fatal(app.message)
+	}
+	return app
+}
+
+func BenchmarkCaretMoves(b *testing.B) {
+	for _, action := range []string{"scroll_right", "scroll_down", "next_word", "half_page_down"} {
+		b.Run(action, func(b *testing.B) {
+			app := benchTextApp(b)
+			start := app.caret.at
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if i%200 == 0 {
+					app.caret.at = start
+				}
+				app.runAction(action)
+			}
+		})
+	}
+}
+
+// BenchmarkSelectText selects on from the keyboard a word at a time, as
+// dragging does.
+func BenchmarkSelectText(b *testing.B) {
+	for _, mode := range []string{"select_text", "select_block"} {
+		b.Run(mode, func(b *testing.B) {
+			app := benchTextApp(b)
+			app.runAction(mode)
+			anchor := app.caret.anchor
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if i%200 == 0 {
+					app.caret.at = anchor
+				}
+				app.runAction("next_word")
+				app.refreshStaleSelection()
+				app.beginMotionFrame()
+				app.drawSelection(app.renderer)
+				flush(b, app)
+			}
+		})
+	}
+}
+
+func BenchmarkVisitAnnotations(b *testing.B) {
+	app := benchTextApp(b)
+	app.runAction("close")
+	app.annots.pages = map[int][]mupdf.Annotation{}
+	app.annots.complete = true
+	for page := range app.pageCount {
+		annots := make([]mupdf.Annotation, 50)
+		for i := range annots {
+			y := float32(700 - 10*i)
+			annots[i] = mupdf.Annotation{ID: i, Kind: mupdf.AnnotationNote, Bounds: mupdf.Rect{X0: 80, Y0: y, X1: 84, Y1: y + 4}}
+		}
+		app.annots.pages[page] = annots
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		app.visitAnnotation(1)
 	}
 }

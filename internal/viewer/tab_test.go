@@ -40,7 +40,7 @@ var testPagesWritten int
 
 // tabsApp opens first in a viewer with a configuration runtime, as onon
 // starts.
-func tabsApp(t *testing.T, first string) *App {
+func tabsApp(t testing.TB, first string) *App {
 	t.Helper()
 	runtime, err := config.Open(filepath.Join(t.TempDir(), "missing.lua"), first)
 	if err != nil {

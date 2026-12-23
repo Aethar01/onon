@@ -275,10 +275,13 @@ func (t *TextLayer) Quads(start, end int) []Quad {
 // Block number the lines and paragraphs it is in, in reading order.
 type Character struct {
 	Rune  rune
-	Line  int
-	Block int
-	Quad  Quad
+	Line  int32
+	Block int32
+	quad  quad32 // half the size of a Quad, as a page has thousands
 }
+
+// Quad is where the character is drawn.
+func (c *Character) Quad() Quad { return c.quad.quad() }
 
 // Characters returns the characters of page's text in reading order.
 func (d *Document) Characters(page int) ([]Character, error) {
@@ -297,7 +300,7 @@ func (d *Document) Characters(page int) ([]Character, error) {
 	}
 	chars := make([]Character, 0, len(p.chars()))
 	for _, ch := range p.chars() {
-		chars = append(chars, Character{Rune: rune(ch.c), Line: int(ch.line), Block: int(ch.block), Quad: copyQuad(ch.quad)})
+		chars = append(chars, Character{Rune: rune(ch.c), Line: int32(ch.line), Block: int32(ch.block), quad: quad32FromC(ch.quad)})
 	}
 	return chars, nil
 }

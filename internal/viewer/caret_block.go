@@ -32,14 +32,14 @@ func (a *App) besideCaret(step int) func(caretPos) (caretPos, bool) {
 
 func (a *App) besideOnRow(p caretPos, step int) (caretPos, bool) {
 	text := a.caretPage(p.page)
-	from := quadEdge(text.chars[p.char].Quad, 0.5).X
+	from := quadEdge(text.chars[p.char].Quad(), 0.5).X
 	best, nearest := -1, math.Inf(1)
 	for _, line := range text.lines {
 		if !line.sameRow(a.lineAt(p)) {
 			continue
 		}
 		for i := line.first; i <= line.last; i++ {
-			d := (quadEdge(text.chars[i].Quad, 0.5).X - from) * float64(step)
+			d := (quadEdge(text.chars[i].Quad(), 0.5).X - from) * float64(step)
 			if d > 0 && d < nearest {
 				best, nearest = i, d
 			}
@@ -128,8 +128,8 @@ func (a *App) blockSelection() ([]selectionPart, string) {
 // character is in it if its middle is.
 func (a *App) blockCells() []blockCell {
 	c := a.caret
-	area := a.charAt(c.anchor).Quad.Bounds()
-	end := a.charAt(c.at).Quad.Bounds()
+	area := a.charAt(c.anchor).Quad().Bounds()
+	end := a.charAt(c.at).Quad().Bounds()
 	if c.hasGoal {
 		// On a line too short for the caret to keep its column, the block does.
 		end.X0, end.X1 = c.column.X0, c.column.X1
@@ -142,14 +142,14 @@ func (a *App) blockCells() []blockCell {
 		cell := blockCell{line: line}
 		var runes strings.Builder
 		for _, ch := range text.chars[line.first : line.last+1] {
-			middle := quadEdge(ch.Quad, 0.5)
+			middle := quadEdge(ch.Quad(), 0.5)
 			if middle.X < float64(area.X0) || middle.X > float64(area.X1) || middle.Y < float64(area.Y0) || middle.Y > float64(area.Y1) {
 				continue
 			}
 			if runes.Len() == 0 {
-				cell.box = ch.Quad.Bounds()
+				cell.box = ch.Quad().Bounds()
 			} else {
-				cell.box = unionRect(cell.box, ch.Quad.Bounds())
+				cell.box = unionRect(cell.box, ch.Quad().Bounds())
 			}
 			runes.WriteRune(ch.Rune)
 		}

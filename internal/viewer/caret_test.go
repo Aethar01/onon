@@ -13,7 +13,7 @@ import (
 )
 
 // caretApp is an app showing pages, given each as its lines.
-func caretApp(t *testing.T, pages ...[]string) *App {
+func caretApp(t testing.TB, pages ...[]string) *App {
 	t.Helper()
 	app := tabsApp(t, testpdf.WritePages(t, pages...))
 	app.setKeyBindings(app.config.KeyBindings)
@@ -137,7 +137,7 @@ func TestCaretKeepsItsColumn(t *testing.T) {
 		t.Fatalf("down a short line went to %q, want its last character", app.charAt(short).Rune)
 	}
 	tokens(app, "j")
-	if text := app.caretPage(0); text.chars[app.caret.at.char].Rune != 'l' || text.lineOf[app.caret.at.char] != 2 {
+	if text := app.caretPage(0); text.chars[app.caret.at.char].Rune != 'l' || text.lineOf(app.caret.at.char) != 2 {
 		t.Fatalf("on the line after the caret is at %+v, not in the column it started from", app.caret.at)
 	}
 	tokens(app, "k", "k")
@@ -159,14 +159,14 @@ func TestCaretStartsWhereTheOptionSays(t *testing.T) {
 		if !app.posOnScreen(app.caret.at) {
 			t.Fatalf("%s put the caret off screen, at %+v", start, app.caret.at)
 		}
-		return app.caretPage(0).lineOf[app.caret.at.char]
+		return app.caretPage(0).lineOf(app.caret.at.char)
 	}
 	if got := lineOf("top"); got != 0 {
 		t.Fatalf("top started on line %d", got)
 	}
 	x, y, _ := app.pageScreenOrigin(0)
 	bounds := func(line int) (minY, maxY float64) {
-		_, minY, _, maxY = app.quadScreenBounds(app.charAt(caretPos{0, app.caretPage(0).lines[line].first}).Quad, 0, x, y)
+		_, minY, _, maxY = app.quadScreenBounds(app.charAt(caretPos{0, app.caretPage(0).lines[line].first}).Quad(), 0, x, y)
 		return minY, maxY
 	}
 	middle := lineOf("middle")
@@ -176,7 +176,7 @@ func TestCaretStartsWhereTheOptionSays(t *testing.T) {
 	}
 
 	target := caretPos{0, app.caretPage(0).lines[3].first + 2}
-	minX, minY, maxX, maxY := app.quadScreenBounds(app.charAt(target).Quad, 0, x, y)
+	minX, minY, maxX, maxY := app.quadScreenBounds(app.charAt(target).Quad(), 0, x, y)
 	app.pointer = sdl.FPoint{X: float32(minX+maxX) / 2, Y: float32(minY+maxY) / 2}
 	if lineOf("pointer"); app.caret.at != target {
 		t.Fatalf("pointer started at %+v, want %+v", app.caret.at, target)
@@ -274,7 +274,7 @@ func TestThemeDrawsThePageCursor(t *testing.T) {
 	app.drawCaret(renderer)
 	at := app.caret.at
 	x, y, _ := app.pageScreenOrigin(at.page)
-	x0, y0, x1, y1 := app.quadScreenBounds(app.charAt(at).Quad, at.page, x, y)
+	x0, y0, x1, y1 := app.quadScreenBounds(app.charAt(at).Quad(), at.page, x, y)
 	got, err := readPixel(renderer, int32((x0+x1)/2), int32((y0+y1)/2))
 	if err != nil {
 		t.Fatal(err)
