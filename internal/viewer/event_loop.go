@@ -527,7 +527,7 @@ func (a *App) syncTextInput() {
 	if !want {
 		a.composition = ""
 	}
-	if want == sdl.TextInputActive(a.window) {
+	if want == textInputActive(a.window) {
 		return
 	}
 	if want {
@@ -542,7 +542,7 @@ func (a *App) syncTextInput() {
 }
 
 func (a *App) stopTextInput() {
-	if a.window == nil || !sdl.TextInputActive(a.window) {
+	if a.window == nil || !textInputActive(a.window) {
 		return
 	}
 	if !sdl.StopTextInput(a.window) {

@@ -276,7 +276,11 @@ func (a *App) drawAutoscrollMarker(renderer *sdl.Renderer) {
 	}
 	size := float32(key.size)
 	dst := sdl.FRect{X: a.autoscroll.anchor.X - size/2, Y: a.autoscroll.anchor.Y - size/2, W: size, H: size}
-	a.drawElement(renderer, st, dst, func() { a.drawAutoscrollGlyph(renderer, key, dst) })
+	if !a.drawnByFunction(st) {
+		a.drawAutoscrollGlyph(renderer, key, dst)
+		return
+	}
+	a.runElementDraw(renderer, st, dst, boxAll, func() { a.drawAutoscrollGlyph(renderer, key, dst) })
 }
 
 // drawAutoscrollGlyph draws the marker key describes over dst.

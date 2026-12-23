@@ -509,7 +509,7 @@ func (a *App) inputPrefix() string {
 	case modePassword:
 		return " Password: "
 	case modePrompt:
-		return " " + a.promptState.label + ": "
+		return a.promptState.prefix
 	default:
 		return ""
 	}

@@ -38,6 +38,10 @@ var (
 	sdlCreateTexture          = sdlFunction("SDL_CreateTexture")
 	sdlUpdateTexture          = sdlFunction("SDL_UpdateTexture")
 	sdlDestroyTexture         = sdlFunction("SDL_DestroyTexture")
+	sdlGetWindowFlags         = sdlFunction("SDL_GetWindowFlags")
+	sdlGetWindowSize          = sdlFunction("SDL_GetWindowSize")
+	sdlGetWindowSizeInPixels  = sdlFunction("SDL_GetWindowSizeInPixels")
+	sdlTextInputActive        = sdlFunction("SDL_TextInputActive")
 )
 
 // sdlFunction is the address of an SDL function. The binding has loaded SDL
@@ -195,6 +199,28 @@ func destroyTexture(texture *sdl.Texture) {
 	if texture != nil {
 		callSDL(sdlDestroyTexture, handle(texture))
 	}
+}
+
+func getWindowFlags(window *sdl.Window) sdl.WindowFlags {
+	return sdl.WindowFlags(callSDL(sdlGetWindowFlags, handle(window)))
+}
+
+// windowPixelDensity is how many pixels there are to one of the window's
+// points, as SDL_GetWindowPixelDensity works it out.
+func windowPixelDensity(window *sdl.Window) float32 {
+	size := &sdlMemory.size
+	if !sdlTrue(callSDL(sdlGetWindowSize, handle(window), handle(&size[0]), handle(&size[1]))) || size[0] <= 0 {
+		return 1
+	}
+	points := size[0]
+	if !sdlTrue(callSDL(sdlGetWindowSizeInPixels, handle(window), handle(&size[0]), handle(&size[1]))) {
+		return 1
+	}
+	return float32(size[0]) / float32(points)
+}
+
+func textInputActive(window *sdl.Window) bool {
+	return sdlTrue(callSDL(sdlTextInputActive, handle(window)))
 }
 
 // The shader functions, whose addresses renderStateSymbols loads, as an SDL

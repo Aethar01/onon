@@ -37,7 +37,7 @@ func init() {
 				if w.window == nil || platform.CocoaWindow(w.window) != window {
 					continue
 				}
-				density := float64(sdl.GetWindowPixelDensity(w.window))
+				density := float64(windowPixelDensity(w.window))
 				if density <= 0 {
 					density = 1
 				}

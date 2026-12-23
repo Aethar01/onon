@@ -198,7 +198,7 @@ func (a *App) shadersOffNote() string {
 // window that cannot be seen, and fewer, or none, in one without focus.
 func (a *App) shaderFPS() int {
 	if a.window != nil {
-		flags := sdl.GetWindowFlags(a.window)
+		flags := getWindowFlags(a.window)
 		if flags&(sdl.WindowHidden|sdl.WindowMinimized|sdl.WindowOccluded) != 0 {
 			return 0
 		}

@@ -351,7 +351,7 @@ func TestDrawnPathIsFittedToItsBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 	// At twice the scale, over a box much bigger than the path.
-	fitted, bounds := fitPath(ops, 800, 600, 2)
+	fitted, bounds := fitPath(nil, ops, 800, 600, 2)
 	if bounds != (sdl.Rect{X: 20, Y: 40, W: 40, H: 10}) {
 		t.Fatalf("bounds = %+v", bounds)
 	}
@@ -361,21 +361,21 @@ func TestDrawnPathIsFittedToItsBounds(t *testing.T) {
 
 	// Moved by whole pixels, it is the same path, so it finds the same mask.
 	moved, _ := config.ParsePath("M110,220 H130 V225 H110 Z")
-	if again, _ := fitPath(moved, 800, 600, 2); !reflect.DeepEqual(again, fitted) {
+	if again, _ := fitPath(nil, moved, 800, 600, 2); !reflect.DeepEqual(again, fitted) {
 		t.Fatalf("moved path fitted to %v, want %v", again, fitted)
 	}
 
 	// Percentages resolve against the box; a fraction of a pixel is kept,
 	// so the path rasterises as it did over the box.
 	ops, _ = config.ParsePath("M50%,0.5 L50%+4,8")
-	fitted, bounds = fitPath(ops, 100, 50, 1)
+	fitted, bounds = fitPath(nil, ops, 100, 50, 1)
 	if bounds != (sdl.Rect{X: 50, Y: 0, W: 4, H: 8}) || fitted[0].Pts[0].Y.Px != 0.5 {
 		t.Fatalf("bounds = %+v, first point %+v", bounds, fitted[0].Pts[0])
 	}
 
 	// A straight line still has a box to be stroked in.
 	ops, _ = config.ParsePath("M0,10 H40")
-	if _, bounds = fitPath(ops, 100, 50, 1); bounds.W != 40 || bounds.H != 1 {
+	if _, bounds = fitPath(nil, ops, 100, 50, 1); bounds.W != 40 || bounds.H != 1 {
 		t.Fatalf("line bounds = %+v", bounds)
 	}
 }
@@ -383,7 +383,7 @@ func TestDrawnPathIsFittedToItsBounds(t *testing.T) {
 func TestFittedStrokeMaskFollowsThePath(t *testing.T) {
 	app := &App{tab: &tab{}}
 	ops, _ := config.ParsePath("M0,10 H40")
-	fitted, bounds := fitPath(ops, 100, 50, 1)
+	fitted, bounds := fitPath(nil, ops, 100, 50, 1)
 	var keys pathKeys
 	shape := boxShape{Shape: config.Shape{Kind: "path"}, ops: keys.pack(fitted), scale: 1}
 	img, pad := app.rasterMask(maskSpec{shape: shape, w: bounds.W, h: bounds.H, stroke: 4}, 0)

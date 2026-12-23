@@ -5,6 +5,7 @@ package viewer
 
 type promptState struct {
 	label  string
+	prefix string // the label as the prompt shows it
 	answer func(string)
 	masked bool   // the answer is a secret, shown as stars
 	cancel func() // called if the prompt is closed without an answer
@@ -18,7 +19,7 @@ func (a *App) askPrompt(label, initial string, answer func(string)) {
 // askPromptOver asks as askPrompt does, leaving the list it was asked from
 // open.
 func (a *App) askPromptOver(label, initial string, answer func(string)) {
-	a.promptState = promptState{label: label, answer: answer}
+	a.promptState = promptState{label: label, prefix: " " + label + ": ", answer: answer}
 	a.setMode(modePrompt)
 	a.input.Set(initial)
 }

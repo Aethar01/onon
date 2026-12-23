@@ -170,7 +170,7 @@ func (l titleBarLayout) hitTest(x, y, windowHeight float64) sdl.HitTestResult {
 }
 
 func (a *App) windowMaximized() bool {
-	return a.window != nil && sdl.GetWindowFlags(a.window)&sdl.WindowMaximized != 0
+	return a.window != nil && getWindowFlags(a.window)&sdl.WindowMaximized != 0
 }
 
 func (a *App) titleBarLayout() titleBarLayout {
@@ -267,7 +267,7 @@ func (a *App) pointerInWindow() (x, y float64, ok bool) {
 	if !sdl.GetWindowPosition(a.window, &wx, &wy) {
 		return 0, 0, false
 	}
-	density := float64(sdl.GetWindowPixelDensity(a.window))
+	density := float64(windowPixelDensity(a.window))
 	if density <= 0 {
 		density = 1
 	}

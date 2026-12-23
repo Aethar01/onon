@@ -2,6 +2,8 @@ package viewer
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -74,6 +76,7 @@ func TestHotPathsDoNotAllocate(t *testing.T) {
 	}{
 		{"menu", menuFrames},
 		{"menu of long rows", longRowFrames},
+		{"menu drawn by the theme", themeDrawnFrames},
 		{"menu under the pointer", menuPointer},
 		{"menu keys", menuKeys},
 		{"key bindings", keybindFrames},
@@ -156,6 +159,46 @@ func longRowFrames(tb testing.TB) (*App, step) {
 }
 
 func BenchmarkUILongRowFrame(b *testing.B) { benchSteps(b, 1000, longRowFrames) }
+
+// themeDrawnFrames is a menu whose panel and rows a theme draws. The script
+// works out no numbers, for which Lua itself would allocate.
+func themeDrawnFrames(tb testing.TB) (*App, step) {
+	app := benchUIApp(tb)
+	path := filepath.Join(tb.TempDir(), "config.lua")
+	if err := os.WriteFile(path, []byte(`
+local function draw(canvas, box, state)
+  canvas:default()
+  canvas:rect(0, 0, box.w, 1, "accent", 2)
+  canvas:fill("M0,0 L100%,0 L50%,100% Z", "accent/20")
+  canvas:stroke("M0,100% H100%", "border", 1)
+  canvas:measure("text")
+end
+onon.theme.elements.panel.draw = draw
+onon.theme.elements.row.draw = draw
+`), 0o644); err != nil {
+		tb.Fatal(err)
+	}
+	lua, err := config.Open(path, "")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	tb.Cleanup(lua.Close)
+	app.runtime = lua
+	app.config.Theme = lua.Config().Theme
+	app.styles = nil
+	app.motion.osReduced.Store(true) // the selection's glide is another case
+	app.showCoreList("bench", "Bench", benchRows(2000), nil)
+	if app.style(config.ElementRow).Draw.V == nil {
+		tb.Fatal("the theme draws no rows")
+	}
+	view := app.activeUIView()
+	return app, func(i int) {
+		app.moveUIViewSelection(view, 1-2*(i/100%2))
+		benchFrame(tb, app)
+	}
+}
+
+func BenchmarkUIThemeDrawnFrame(b *testing.B) { benchSteps(b, 1000, themeDrawnFrames) }
 
 func menuPointer(tb testing.TB) (*App, step) {
 	app := benchUIApp(tb)

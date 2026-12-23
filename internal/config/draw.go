@@ -9,7 +9,13 @@ import (
 )
 
 // luaPath is a path Lua builds, for a shape or for a canvas to draw.
-type luaPath struct{ ops []PathOp }
+type luaPath struct {
+	ops []PathOp
+	// first is memory for the ops of a path no longer than most, and args
+	// for the numbers a method is given.
+	first [6]PathOp
+	args  [6]float64
+}
 
 const luaPathType = "onon.path"
 
@@ -21,6 +27,7 @@ var errNoMove = errors.New("start the path with move_to")
 // ellipse(cx, cy, rx [, ry]).
 func newLuaPath(L *lua.LState) (*lua.LUserData, *luaPath) {
 	path := &luaPath{}
+	path.ops = path.first[:0]
 	ud := L.NewUserData()
 	ud.Value = path
 	L.SetMetatable(ud, luaPathMetatable(L))
@@ -36,7 +43,7 @@ func luaPathMetatable(L *lua.LState) *lua.LTable {
 	method := func(name string, required, optional int, add func(p *luaPath, v []float64) error) {
 		L.SetField(methods, name, L.NewFunction(func(L *lua.LState) int {
 			p := checkLuaPath(L, 1)
-			v := make([]float64, required+optional)
+			v := p.args[:required+optional]
 			for i := range v {
 				if i >= required && L.Get(i+2) == lua.LNil {
 					v = v[:i]
@@ -78,7 +85,7 @@ func luaPathMetatable(L *lua.LState) *lua.LTable {
 		if len(v) == 5 {
 			radius = min(max(0, v[4]), v[2]/2, v[3]/2)
 		}
-		p.ops = append(p.ops, RoundedRectPath(v[0], v[1], v[2], v[3], corners(radius))...)
+		p.ops = AppendRoundedRect(p.ops, v[0], v[1], v[2], v[3], corners(radius))
 		return nil
 	})
 	method("ellipse", 3, 1, func(p *luaPath, v []float64) error {
@@ -122,6 +129,7 @@ func (r *Runtime) ShapePath(fn *lua.LFunction, w, h float64) ([]PathOp, error) {
 
 // Canvas is what an element's draw function draws on. Coordinates are in
 // logical pixels from the top left of the element's box.
+// It keeps no path it is given, whose memory is used again.
 type Canvas interface {
 	// Default draws the element as it would be without the function.
 	Default()
@@ -199,16 +207,43 @@ type DrawState struct {
 
 const luaCanvasType = "onon.canvas"
 
-// drawCache keeps what draw functions use on every frame: the canvas they
-// are given, and the colours and path data they write, parsed.
+// drawCache keeps what draw functions use on every frame: what they are
+// given, and the colours and path data they write, parsed.
 type drawCache struct {
+	// args are the arguments of the draw functions running and, past them,
+	// of those that ran: a draw run from another, as a row's is from a
+	// view's canvas:default(), has its own, so as not to change its caller's.
+	args    []drawArgs
+	depth   int      // the draw functions running
+	rect    []PathOp // canvas:rect's path
+	dir     string   // where image paths not absolute are from
+	colors  map[string]Color
+	paths   map[string][]PathOp
+	motions map[string]Animation
+	numbers luaNumbers
+	// elements are the names of the elements drawn.
+	elements [len(elementSpecs)]lua.LValue
+}
+
+// drawArgs are what a draw function is called with.
+type drawArgs struct {
 	canvas     *lua.LUserData
 	box, state *lua.LTable
-	depth      int    // the draw functions running
-	dir        string // where image paths not absolute are from
-	colors     map[string]Color
-	paths      map[string][]PathOp
-	motions    map[string]Animation
+}
+
+// setNumber sets a field of t, unless it is that already.
+func (c *drawCache) setNumber(t *lua.LTable, key string, v float64) {
+	if n, ok := t.RawGetString(key).(lua.LNumber); !ok || float64(n) != v {
+		t.RawSetString(key, c.numbers.value(v))
+	}
+}
+
+// element is e's name, for Lua.
+func (c *drawCache) element(e Element) lua.LValue {
+	if c.elements[e] == nil {
+		c.elements[e] = lua.LString(e.String())
+	}
+	return c.elements[e]
 }
 
 // canvasMotion is how canvas:animate moves a value unless told otherwise.
@@ -286,39 +321,28 @@ func (r *Runtime) runDraw(fn *lua.LFunction, canvas Canvas, state DrawState, nre
 		return lua.LNil, fmt.Errorf("no Lua state")
 	}
 	L := r.state
-	ud := r.draw.canvas
-	if ud == nil {
-		ud = L.NewUserData()
+	if r.draw.depth == len(r.draw.args) {
+		ud := L.NewUserData()
 		L.SetMetatable(ud, luaCanvasMetatable(L, &r.draw))
-		r.draw.canvas = ud
+		r.draw.args = append(r.draw.args, drawArgs{canvas: ud, box: L.NewTable(), state: L.NewTable()})
 	}
-	if r.draw.box == nil {
-		r.draw.box, r.draw.state = L.NewTable(), L.NewTable()
-	}
+	args := r.draw.args[r.draw.depth]
+	ud, box, st := args.canvas, args.box, args.state
 	r.draw.dir = ""
 	if r.cfg.ConfigPath != "" {
 		r.draw.dir = filepath.Dir(r.cfg.ConfigPath)
 	}
-	box, st := r.draw.box, r.draw.state
-	// A draw run from another, as a row's is from a view's canvas:default(),
-	// takes its own canvas and tables, leaving the outer function's as they
-	// were.
-	if r.draw.depth > 0 {
-		ud = L.NewUserData()
-		L.SetMetatable(ud, luaCanvasMetatable(L, &r.draw))
-		box, st = L.NewTable(), L.NewTable()
-	}
 	r.draw.depth++
 	ud.Value = canvas
 	defer func() { ud.Value = nil; r.draw.depth-- }()
-	box.RawSetString("x", lua.LNumber(state.X))
-	box.RawSetString("y", lua.LNumber(state.Y))
-	box.RawSetString("w", lua.LNumber(state.W))
-	box.RawSetString("h", lua.LNumber(state.H))
-	st.RawSetString("element", lua.LString(state.Element.String()))
+	r.draw.setNumber(box, "x", state.X)
+	r.draw.setNumber(box, "y", state.Y)
+	r.draw.setNumber(box, "w", state.W)
+	r.draw.setNumber(box, "h", state.H)
+	st.RawSetString("element", r.draw.element(state.Element))
 	st.RawSetString("alt", lua.LBool(state.Alt))
-	st.RawSetString("time", lua.LNumber(state.Time))
-	st.RawSetString("scroll", lua.LNumber(state.Scroll))
+	r.draw.setNumber(st, "time", state.Time)
+	r.draw.setNumber(st, "scroll", state.Scroll)
 	ret := lua.LValue(lua.LNil)
 	err := r.doLua(func() error {
 		if err := L.CallByParam(lua.P{Fn: fn, NRet: nret, Protect: true}, ud, box, st); err != nil {
@@ -355,12 +379,6 @@ func (r *Runtime) RunEasing(fn *lua.LFunction, p float64) (float64, error) {
 		return nil
 	})
 	return v, err
-}
-
-func push2(L *lua.LState, a, b float64) int {
-	L.Push(lua.LNumber(a))
-	L.Push(lua.LNumber(b))
-	return 2
 }
 
 // imagePath is path as an image is read from: one not absolute from the
@@ -480,7 +498,7 @@ func luaColumnMetatable(L *lua.LState) *lua.LTable {
 	// next moves the column below what took h, returning its size.
 	next := func(L *lua.LState, col *luaColumn, w, h float64) int {
 		col.y += h + col.gap
-		return push2(L, w, h)
+		return col.cache.numbers.push2(L, w, h)
 	}
 	methods := L.NewTable()
 	L.SetFuncs(methods, map[string]lua.LGFunction{
@@ -639,20 +657,20 @@ func luaCanvasMetatable(L *lua.LState, cache *drawCache) *lua.LTable {
 			c := check(L)
 			x, y, w, h := float64(L.CheckNumber(2)), float64(L.CheckNumber(3)), float64(L.CheckNumber(4)), float64(L.CheckNumber(5))
 			radius := min(max(0, float64(L.OptNumber(7, 0))), w/2, h/2)
-			c.Fill(RoundedRectPath(x, y, w, h, corners(radius)), color(L, 6))
+			clr := color(L, 6)
+			cache.rect = AppendRoundedRect(cache.rect[:0], x, y, w, h, corners(radius))
+			c.Fill(cache.rect, clr)
 			return 0
 		},
 		"text": func(L *lua.LState) int {
 			c := check(L)
 			clr, opts := textArgs(L, 5)
 			w, h := c.Text(float64(L.CheckNumber(2)), float64(L.CheckNumber(3)), L.CheckString(4), clr, opts)
-			return push2(L, w, h)
+			return cache.numbers.push2(L, w, h)
 		},
 		"measure": func(L *lua.LState) int {
 			w, h := check(L).Measure(L.CheckString(2), luaTextOptions(L, 3))
-			L.Push(lua.LNumber(w))
-			L.Push(lua.LNumber(h))
-			return 2
+			return cache.numbers.push2(L, w, h)
 		},
 		"clip": func(L *lua.LState) int {
 			c := check(L)
@@ -669,7 +687,7 @@ func luaCanvasMetatable(L *lua.LState, cache *drawCache) *lua.LTable {
 			if err != nil {
 				L.ArgError(2, err.Error())
 			}
-			return push2(L, w, h)
+			return cache.numbers.push2(L, w, h)
 		},
 		"page": func(L *lua.LState) int {
 			c := check(L)
@@ -679,7 +697,7 @@ func luaCanvasMetatable(L *lua.LState, cache *drawCache) *lua.LTable {
 			}
 			area := luaPageArea(L, 7, float64(L.OptNumber(6, 0)))
 			w, h := c.Page(page-1, float64(L.CheckNumber(3)), float64(L.CheckNumber(4)), float64(L.CheckNumber(5)), float64(L.OptNumber(6, 0)), area)
-			return push2(L, w, h)
+			return cache.numbers.push2(L, w, h)
 		},
 		"document_page": func(L *lua.LState) int {
 			c := check(L)
@@ -689,22 +707,22 @@ func luaCanvasMetatable(L *lua.LState, cache *drawCache) *lua.LTable {
 				L.ArgError(3, "pages start at 1")
 			}
 			w, h := c.DocumentPage(doc.id, page-1, float64(L.CheckNumber(4)), float64(L.CheckNumber(5)), float64(L.CheckNumber(6)), float64(L.OptNumber(7, 0)))
-			return push2(L, w, h)
+			return cache.numbers.push2(L, w, h)
 		},
 		"input": func(L *lua.LState) int {
 			c := check(L)
 			w, h := c.Input(L.CheckString(2), float64(L.CheckNumber(3)), float64(L.CheckNumber(4)), float64(L.CheckNumber(5)), luaInputOptions(L, 6))
-			return push2(L, w, h)
+			return cache.numbers.push2(L, w, h)
 		},
 		"button": func(L *lua.LState) int {
 			c := check(L)
 			w, h := c.Button(L.CheckString(2), float64(L.CheckNumber(3)), float64(L.CheckNumber(4)), float64(L.CheckNumber(5)), L.CheckString(6))
-			return push2(L, w, h)
+			return cache.numbers.push2(L, w, h)
 		},
 		"checkbox": func(L *lua.LState) int {
 			c := check(L)
 			w, h := c.Checkbox(L.CheckString(2), float64(L.CheckNumber(3)), float64(L.CheckNumber(4)), L.OptString(5, ""), L.ToBool(6))
-			return push2(L, w, h)
+			return cache.numbers.push2(L, w, h)
 		},
 		"column": func(L *lua.LState) int {
 			c := check(L)
@@ -737,7 +755,7 @@ func luaCanvasMetatable(L *lua.LState, cache *drawCache) *lua.LTable {
 			c := check(L)
 			key := L.CheckAny(2)
 			target := float64(L.CheckNumber(3))
-			L.Push(lua.LNumber(c.Animate(lua.LVAsString(key)+"\x00"+key.Type().String(), target, cache.motion(L, 4))))
+			L.Push(cache.numbers.value(c.Animate(lua.LVAsString(key)+"\x00"+key.Type().String(), target, cache.motion(L, 4))))
 			return 1
 		},
 		"path": func(L *lua.LState) int {

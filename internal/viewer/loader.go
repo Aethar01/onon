@@ -27,7 +27,12 @@ var startTime = time.Now()
 func (a *App) drawInkLoader(renderer *sdl.Renderer, x, y, width, height float64, elapsed time.Duration) {
 	st := a.style(config.ElementLoader)
 	rect := sdl.FRect{X: float32(x), Y: float32(y), W: float32(width), H: float32(height)}
-	a.drawElement(renderer, st, rect, func() { a.drawInkDrops(renderer, x, y, width, height, elapsed, a.styleColor(st.Fill.V, st.Opacity.V)) })
+	ink := a.styleColor(st.Fill.V, st.Opacity.V)
+	if !a.drawnByFunction(st) {
+		a.drawInkDrops(renderer, x, y, width, height, elapsed, ink)
+		return
+	}
+	a.runElementDraw(renderer, st, rect, boxAll, func() { a.drawInkDrops(renderer, x, y, width, height, elapsed, ink) })
 }
 
 // drawInkDrops draws the loader's drops in ink.

@@ -197,6 +197,9 @@ type sdlState struct {
 	shaders        shaderService                      // the theme's shaders
 	masks          maskCache                          // the theme's shapes, rasterised
 	styles         *[config.ElementCount]config.Style // the theme's styles, resolved; nil until drawn
+	canvases       []*elementCanvas                   // those draw functions run on, one in another
+	canvasDepth    int                                // how many are drawing
+	fittedPath     []config.PathOp                    // memory for the path being drawn
 	pathKeys       pathKeys                           // draw functions' paths, packed
 	cornerPaths    map[cornerPath]string              // those of joined shapes, packed
 	canvas         canvasCache                        // what canvases draw beyond the UI font

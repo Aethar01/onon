@@ -127,7 +127,10 @@ func (a *App) CloseInstanceServer() {
 func (a *App) pollInstanceCommands() bool {
 	// The process's own address asks the focused window.
 	changed := a == a.windowGroup().focused && a.pollWindowCommands()
-	for _, t := range slices.Clone(a.tabList()) {
+	// Applying one may change the tabs, so it goes by a copy of them.
+	a.polledTabs = append(a.polledTabs[:0], a.tabList()...)
+	defer func() { clear(a.polledTabs) }()
+	for _, t := range a.polledTabs {
 		for t.instanceServer != nil {
 			var delivery instance.Delivery
 			select {

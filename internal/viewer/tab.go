@@ -211,6 +211,9 @@ func (a *App) tabDisplayName(t *tab) string {
 	if t == nil {
 		return "New Tab"
 	}
+	if !a.nativeTabsOn() && len(a.tabList()) <= 1 {
+		return t.tabName()
+	}
 	users := a.userTabs()
 	if len(users) <= 1 {
 		return t.tabName()

@@ -784,7 +784,7 @@ func (a *App) drawViewBody(renderer *sdl.Renderer, view *uiView, body sdl.FRect)
 		X:       float64(body.X) / scale, Y: float64(body.Y) / scale,
 		W: float64(body.W) / scale, H: float64(body.H) / scale,
 		Alt:    a.altColors,
-		Time:   time.Since(startTime).Seconds(),
+		Time:   a.drawTime(),
 		Scroll: view.scrollPx / scale,
 	}
 	err := a.withClip(renderer, clip, func() error {

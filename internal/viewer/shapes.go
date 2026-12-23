@@ -111,7 +111,7 @@ func (a *App) drawBox(renderer *sdl.Renderer, st *config.Style, rect sdl.FRect) 
 // be drawn after only if the function drew the default box, which the
 // result reports.
 func (a *App) drawBoxParts(renderer *sdl.Renderer, st *config.Style, rect sdl.FRect, parts boxParts) bool {
-	if fn := st.Draw.V; fn != nil && parts&boxBody != 0 && !a.themeErrors[fn] {
+	if parts&boxBody != 0 && a.drawnByFunction(st) {
 		return a.runDrawFunction(renderer, st, rect, parts)
 	}
 	a.drawDefaultBox(renderer, st, rect, parts)

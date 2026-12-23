@@ -261,10 +261,10 @@ func (a *App) placeTextInputArea(x, y float32, height int) {
 	if a.window == nil {
 		return
 	}
-	area := textInputArea(x, y, height, sdl.GetWindowPixelDensity(a.window))
+	area := textInputArea(x, y, height, windowPixelDensity(a.window))
 	if area != a.textInputArea {
 		a.textInputArea = area
-		sdl.SetTextInputArea(a.window, &area, 0)
+		sdl.SetTextInputArea(a.window, &a.textInputArea, 0)
 	}
 }
 

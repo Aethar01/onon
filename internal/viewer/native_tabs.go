@@ -7,8 +7,6 @@ import (
 
 	"onon/internal/platform"
 	"onon/internal/remote"
-
-	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
 // With native tabs, as on macOS, each tab is a window of its own, which the
@@ -108,7 +106,7 @@ func (a *App) updateNativeInset() {
 	if !a.nativeTabsOn() || a.window == nil {
 		return
 	}
-	density := float64(sdl.GetWindowPixelDensity(a.window))
+	density := float64(windowPixelDensity(a.window))
 	if density <= 0 {
 		density = 1
 	}

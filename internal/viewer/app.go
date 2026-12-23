@@ -22,6 +22,8 @@ type App struct {
 	// window, in order, this one among them.
 	*tab
 	tabs []*tab
+	// polledTabs is memory for the tabs while they are polled.
+	polledTabs []*tab
 
 	windowState
 	sdlState
