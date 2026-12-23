@@ -179,7 +179,7 @@ func (a *App) choosePrintRow(view *uiView, row uiRow) {
 				if n, err := strconv.Atoi(strings.TrimSpace(text)); err == nil && n >= 1 {
 					s.copies = n
 				} else {
-					a.message = fmt.Sprintf("copies must be a whole number from 1, not %q", text)
+					a.message = fmt.Sprintf("invalid number of copies: %q", text)
 				}
 				a.refreshPrintDialog()
 			},

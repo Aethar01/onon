@@ -133,7 +133,7 @@ func (a *App) finishRemoteTask(task *remoteTask, result remoteResult) {
 		switch {
 		case errors.Is(err, context.Canceled):
 		case errors.Is(err, remote.ErrConflict):
-			a.message = config.DocumentName(task.uri) + " changed on " + remote.Host(task.uri) + " since it was opened: :w! overwrites it"
+			a.message = config.DocumentName(task.uri) + " changed on " + remote.Host(task.uri) + "; :w! overwrites it"
 		case task.kind == remoteSave:
 			a.message = "save to " + remote.Host(task.uri) + " failed: " + err.Error()
 		default:
@@ -148,7 +148,7 @@ func (a *App) finishRemoteTask(task *remoteTask, result remoteResult) {
 		if a.unsaved && a.editPos != task.editPos {
 			// Edited while it downloaded: opening was agreed to before those.
 			a.discardWarned = true
-			a.message = "kept the edits made while fetching " + config.DocumentName(info.URI) + ": :w saves them, opening it again discards them"
+			a.message = "kept the edits made while fetching " + config.DocumentName(info.URI) + "; opening it again discards them"
 			return
 		}
 		opts := task.opts
@@ -211,7 +211,7 @@ func (a *App) refetchRemoteDocument(change documentChange) {
 // cached copy, or a temporary file for another target, and that is uploaded.
 func (a *App) writeRemoteDocument(target string, force bool) {
 	if !remote.Writable(target) {
-		a.message = "cannot write to " + remote.Display(target) + "; :w <path> saves a local copy"
+		a.message = "cannot write to " + remote.Display(target)
 		return
 	}
 	if a.remoteTask != nil && a.remoteTask.kind == remoteSave {
@@ -278,7 +278,7 @@ func (t *remoteTask) status() string {
 			text += " " + formatBytes(done)
 		}
 	}
-	return text + " (Esc cancels)"
+	return text
 }
 
 func formatBytes(n int64) string {

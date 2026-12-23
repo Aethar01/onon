@@ -598,7 +598,7 @@ func (a *App) closeOtherTabs(force bool) {
 			}
 		}
 		if kept > 0 {
-			a.message = fmt.Sprintf("%s unsaved changes: :tabonly! discards them", countTabs(kept, "has", "have"))
+			a.message = fmt.Sprintf("%s unsaved changes; :tabonly! discards them", countTabs(kept, "has", "have"))
 		}
 		return
 	}
@@ -613,7 +613,7 @@ func (a *App) closeOtherTabs(force bool) {
 		a.removeTab(t, a.tab)
 	}
 	if kept > 0 {
-		a.message = fmt.Sprintf("%s unsaved changes: :tabonly! discards them", countTabs(kept, "has", "have"))
+		a.message = fmt.Sprintf("%s unsaved changes; :tabonly! discards them", countTabs(kept, "has", "have"))
 	}
 }
 
@@ -668,7 +668,7 @@ func (a *App) confirmTabs(tabs []*tab, action string) bool {
 			t.discardWarned = true
 		}
 	}
-	a.message = fmt.Sprintf("%s unsaved changes: :wa saves them, %s again discards them", countTabs(unsaved, "has", "have"), action)
+	a.message = fmt.Sprintf("%s unsaved changes; %s again discards them", countTabs(unsaved, "has", "have"), action)
 	return false
 }
 
