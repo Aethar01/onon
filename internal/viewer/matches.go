@@ -49,14 +49,17 @@ func (a *App) pollMatchContextUpdates() {
 		return
 	}
 	changed := false
+	defer func() {
+		if changed {
+			loader.view.filtered = uiRowFilter{}
+			a.pendingRedraw = true
+		}
+	}()
 	for {
 		select {
 		case batch, ok := <-loader.updates:
 			if !ok {
 				a.search.matchLoader = nil
-				if changed {
-					a.pendingRedraw = true
-				}
 				return
 			}
 			for _, res := range batch {
@@ -74,10 +77,6 @@ func (a *App) pollMatchContextUpdates() {
 				changed = true
 			}
 		default:
-			if changed {
-				loader.view.filtered = uiRowFilter{}
-				a.pendingRedraw = true
-			}
 			return
 		}
 	}
