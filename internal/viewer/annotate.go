@@ -170,7 +170,7 @@ func (a *App) pickAnnotation(target *annotationTarget, over bool) {
 				return false
 			}
 			pick(a, view, n-1)
-			if a.note != nil {
+			if a.mode == modePrompt {
 				a.ignoreKeyText(key) // the number is not of the note
 			}
 			return true
@@ -180,8 +180,8 @@ func (a *App) pickAnnotation(target *annotationTarget, over bool) {
 }
 
 // annotateAs marks the selection as mark, or changes target to it, or with
-// neither makes a note. A mark with a note opens the note, over the menu open
-// if over, leaving the target otherwise as it is.
+// neither makes a note. A mark with a note asks for the note, over the list
+// open if over, leaving the target otherwise as it is.
 func (a *App) annotateAs(mark annotationMark, target *annotationTarget, over bool) {
 	switch {
 	case target != nil && mark.note:
@@ -202,9 +202,7 @@ func (a *App) annotateAs(mark annotationMark, target *annotationTarget, over boo
 		a.message = "select text to annotate"
 	case mark.note:
 		parts := a.selection.parts
-		a.openNote(parts[0].page, parts[0].quads[0].Bounds(), "Note", "", over, func(a *App, text string) error {
-			return a.markParts(parts, mark, text)
-		})
+		a.askNote("", over, func(note string) error { return a.markParts(parts, mark, note) })
 	default:
 		if err := a.markParts(a.selection.parts, mark, ""); err != nil {
 			a.message = err.Error()
@@ -221,7 +219,7 @@ func (a *App) useAnnotationColor(mark annotationMark) {
 	a.annotationColors[mark.style] = mark.color
 }
 
-// newNote opens a note of its own, on a place rather than on text: the
+// newNote asks for a note of its own, on a place rather than on text: the
 // cursor's line or the pointer.
 func (a *App) newNote(mark annotationMark) {
 	page, at, ok := a.newNotePlace()
@@ -229,8 +227,8 @@ func (a *App) newNote(mark annotationMark) {
 		a.message = "no page under the pointer"
 		return
 	}
-	a.openNote(page, at, "Note", "", false, func(a *App, text string) error {
-		_, err := a.addAnnotation(page, mupdf.AnnotationNote, []mupdf.Quad{boxQuad(at)}, mark.color, text)
+	a.askNote("", false, func(note string) error {
+		_, err := a.addAnnotation(page, mupdf.AnnotationNote, []mupdf.Quad{boxQuad(at)}, mark.color, note)
 		return err
 	})
 }

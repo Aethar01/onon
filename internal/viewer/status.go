@@ -273,14 +273,19 @@ func (a *App) promptStart() int {
 	return measureText(a.fontFace, a.formatStatusBar(before))
 }
 
-// inputDisplay returns the input as shown, masked for passwords, and the
-// part of it before the cursor.
+// inputDisplay returns the input as shown and the part of it before the
+// cursor.
 func (a *App) inputDisplay() (display, left string) {
-	display, left = a.input.Value, a.input.Left()
+	return a.shownInput(a.input.Value), a.shownInput(a.input.Left())
+}
+
+// shownInput is typed as shown on one line, a rune for each of its own:
+// masked if it is a secret, and with a sign for each line's end.
+func (a *App) shownInput(typed string) string {
 	if a.inputMasked() {
-		display, left = maskText(display), maskText(left)
+		return maskText(typed)
 	}
-	return display, left
+	return strings.ReplaceAll(typed, "\n", "↵")
 }
 
 // promptOrigin is the x at which the prompt starts. Long input scrolls left,
@@ -429,19 +434,18 @@ func (a *App) statusMessage() (message, input, prompt string) {
 	message = a.message
 	switch a.mode {
 	case modeCommand:
-		message, input = ":"+a.input.Value, a.input.Value
+		message, input = ":"+a.shownInput(a.input.Value), a.input.Value
 	case modeGotoPage:
-		message, input = " GOTO "+a.input.Value, a.input.Value
+		message, input = " GOTO "+a.shownInput(a.input.Value), a.input.Value
 	case modeSearch:
 		prompt = a.searchPromptToken()
-		message, input = prompt+a.input.Value, a.input.Value
+		message, input = prompt+a.shownInput(a.input.Value), a.input.Value
 	case modePassword:
-		message = a.inputPrefix() + maskText(a.input.Value)
+		message = a.inputPrefix() + a.shownInput(a.input.Value)
 		input = message
 	case modePrompt:
-		message, input = a.inputPrefix()+a.input.Value, a.input.Value
+		message, input = a.inputPrefix()+a.shownInput(a.input.Value), a.input.Value
 		if a.promptState.masked {
-			message = a.inputPrefix() + maskText(a.input.Value)
 			input = message
 		}
 	}

@@ -32,24 +32,22 @@ func openNoteHere(app *App) {
 	}
 }
 
-// typeNote types into the note open and closes it.
+// typeNote types into the note asked for, and saves it.
 func typeNote(t *testing.T, app *App, text string) {
 	t.Helper()
-	if app.note == nil {
-		t.Fatalf("no note open: %q", app.message)
+	if app.mode != modePrompt {
+		t.Fatalf("no note asked for: %q", app.message)
 	}
 	app.ignoreText = ""
-	if !app.typeUIText(text) {
-		t.Fatal("the note does not take text")
-	}
-	noteKey(app, sdl.KeycodeEscape, 0)
-	if app.note != nil || app.activeUIView() != nil && app.activeUIView().id == noteViewID {
-		t.Fatalf("Escape left the note open: %q", app.message)
+	app.editInput(func(input *textInput) { input.InsertText(text) })
+	noteKey(app, sdl.KeycodeReturn, 0)
+	if app.mode != modeNormal {
+		t.Fatalf("Enter left the note open: %q", app.message)
 	}
 }
 
 func noteKey(app *App, code sdl.Keycode, mod sdl.Keymod) {
-	app.viewKey(app.activeUIView(), &sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: code, Mod: mod})
+	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: code, Mod: mod})
 }
 
 func notes(t *testing.T, app *App, page int) []string {
@@ -87,18 +85,21 @@ func TestAnnotateFromTheKeyboard(t *testing.T) {
 	typeNote(t, app, "!")
 	wantNotes(t, app, 0, "Highlight:about two!")
 
-	// One closed as it was changes nothing.
+	// One saved as it was changes nothing, nor does one not saved.
 	edits := app.editPos
 	openNoteHere(app)
+	noteKey(app, sdl.KeycodeReturn, 0)
+	openNoteHere(app)
+	app.editInput(func(input *textInput) { input.InsertText("?") })
 	noteKey(app, sdl.KeycodeEscape, 0)
-	if app.editPos != edits {
-		t.Fatal("closing a note unchanged made an edit")
+	if app.mode != modeNormal || app.editPos != edits {
+		t.Fatalf("mode %v, %d edits, want %d", app.mode, app.editPos, edits)
 	}
 
 	// Elsewhere there is nothing for it to annotate, but add_note puts one in
 	// the margin, found again from its line.
 	tokens(app, "j", "$", "i")
-	if app.message != "select text to annotate" || app.note != nil || app.activeUIView() != nil {
+	if app.message != "select text to annotate" || app.mode != modeNormal || app.activeUIView() != nil {
 		t.Fatalf("i on nothing: %q", app.message)
 	}
 	tokens(app, "g", "n")
@@ -123,7 +124,7 @@ func TestAnnotateFromTheKeyboard(t *testing.T) {
 	// A selection's note left empty marks nothing.
 	tokens(app, "g", "g", "v", "e")
 	openNoteHere(app)
-	noteKey(app, sdl.KeycodeEscape, 0)
+	noteKey(app, sdl.KeycodeReturn, 0)
 	wantNotes(t, app, 0)
 }
 
@@ -132,8 +133,8 @@ func TestTheKeyThatOpensANoteIsNotTyped(t *testing.T) {
 	tokens(app, "v", "v", "e")
 	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeI})
 	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.Keycode7})
-	if app.note == nil || app.ignoreText != "7" {
-		t.Fatalf("note %v, ignoring %q", app.note, app.ignoreText)
+	if app.mode != modePrompt || app.ignoreText != "7" {
+		t.Fatalf("mode %v, ignoring %q", app.mode, app.ignoreText)
 	}
 	noteKey(app, sdl.KeycodeEscape, 0)
 	app.endCaret()
@@ -143,8 +144,8 @@ func TestTheKeyThatOpensANoteIsNotTyped(t *testing.T) {
 	app.ignoreText = ""
 	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeG})
 	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeN})
-	if app.note == nil || app.ignoreText != "n" {
-		t.Fatalf("note %v, ignoring %q", app.note, app.ignoreText)
+	if app.mode != modePrompt || app.ignoreText != "n" {
+		t.Fatalf("mode %v, ignoring %q", app.mode, app.ignoreText)
 	}
 }
 
@@ -261,36 +262,17 @@ func TestGoingToANoteShowsIt(t *testing.T) {
 	shown("")
 }
 
-func TestANoteTakesSeveralLines(t *testing.T) {
+func TestANoteOfSeveralLinesKeepsThem(t *testing.T) {
 	app := annotationApp(t, []string{"one two"})
 	tokens(app, "v", "v", "e")
 	openNoteHere(app)
-	app.typeUIText("first")
-	noteKey(app, sdl.KeycodeReturn, 0)
-	app.typeUIText("second")
-	noteKey(app, sdl.KeycodeReturn, sdl.KeymodLCtrl)
-	if app.note != nil {
-		t.Fatal("Ctrl-Enter left the note open")
-	}
-	wantNotes(t, app, 0, "Highlight:first\nsecond")
-}
-
-func TestANoteIsNotLostAsItsViewCloses(t *testing.T) {
-	app := annotationApp(t, []string{"one two"})
-	tokens(app, "v", "v", "e")
+	typeNote(t, app, "first\nsecond") // pasted
 	openNoteHere(app)
-	app.typeUIText("kept")
-	if app.confirmDiscard("quitting") {
-		t.Fatal("quit with a note being typed, without a warning")
+	if shown, _ := app.inputDisplay(); shown != "first↵second" {
+		t.Fatalf("the note shows as %q", shown)
 	}
-	wantNotes(t, app, 0, "Highlight:kept")
-	openNoteHere(app)
-	app.typeUIText(" too")
-	app.closeAllUI()
-	wantNotes(t, app, 0, "Highlight:kept too")
-	if app.note != nil {
-		t.Fatal("the note is still held as open")
-	}
+	typeNote(t, app, "!")
+	wantNotes(t, app, 0, "Highlight:first\nsecond!")
 }
 
 func TestMarkingGoesBackToTheCursor(t *testing.T) {
@@ -472,11 +454,15 @@ func TestAnnotationList(t *testing.T) {
 	view.selected = 1
 	app.runUIViewAction(view, "annotate")
 	noteKey(app, sdl.Keycode7, 0)
-	app.ignoreText = ""
-	app.typeUIText("added")
 	noteKey(app, sdl.KeycodeEscape, 0)
+	if app.mode != modeNormal || app.activeUIView() != view {
+		t.Fatal("cancelling a note asked for from the list did not go back to it")
+	}
+	app.runUIViewAction(view, "annotate")
+	noteKey(app, sdl.Keycode7, 0)
+	typeNote(t, app, "added")
 	if app.activeUIView() != view {
-		t.Fatal("closing a note opened from the list did not go back to it")
+		t.Fatal("saving a note asked for from the list did not go back to it")
 	}
 	rowsAre("p. 1|one|first note", "p. 1|four|added", "p. 2|icon|")
 	app.runUIViewAction(view, "annotate")

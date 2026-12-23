@@ -140,13 +140,10 @@ func (a *App) handleSDLTextInput(e *sdl.TextInputEvent) {
 	if a.typeUIText(text) {
 		return
 	}
-	if view := a.activeModalUIView(); view != nil {
-		if view.searching && view.searchable {
+	if a.mode == modeNormal {
+		if view := a.activeModalUIView(); view != nil && view.searching && view.searchable {
 			a.setUIViewQuery(view, view.query+text)
 		}
-		return
-	}
-	if a.mode == modeNormal {
 		return
 	}
 	for _, r := range text {

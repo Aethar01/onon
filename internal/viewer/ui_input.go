@@ -332,9 +332,6 @@ func (c *elementCanvas) Input(id string, x, y, w float64, o config.InputOptions)
 	if focused {
 		element = config.ElementInputFocused
 	}
-	if o.Bare {
-		element = config.ElementPromptBox
-	}
 	st := a.style(element)
 	face := a.styleFace(&st)
 	if face == nil {
@@ -350,7 +347,7 @@ func (c *elementCanvas) Input(id string, x, y, w float64, o config.InputOptions)
 	if !c.visible(rect) {
 		renderer = nil // laid out, for the keys and the pointer, but not drawn
 	}
-	if renderer != nil && !o.Bare {
+	if renderer != nil {
 		a.drawBox(renderer, &st, rect)
 	}
 	left := int(math.Round(float64(rect.X + padLeft)))

@@ -29,7 +29,7 @@ func (a *App) closeAllUIWithCallbacks(callCallbacks bool) {
 }
 
 func (a *App) closeActiveUI() {
-	if view := a.activeModalUIView(); view != nil {
+	if view := a.activeModalUIView(); view != nil && a.mode == modeNormal {
 		a.closeUIView(view, true)
 		return
 	}

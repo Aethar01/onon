@@ -67,9 +67,6 @@ func (a *App) undoEdit(redo bool) {
 // may go ahead: at once when nothing is unsaved, otherwise on the second
 // attempt, after a warning.
 func (a *App) confirmDiscard(action string) bool {
-	if !a.keepNote() {
-		return false // it says why
-	}
 	a.autosave()
 	if !a.unsaved || a.discardWarned {
 		return true

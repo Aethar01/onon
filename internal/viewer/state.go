@@ -248,7 +248,6 @@ type inputState struct {
 	updateResult     chan updateCheck // delivers the outcome of :check-updates
 	preview          *linkPreview
 	notePreview      *notePreview
-	note             *noteEditor // the note being typed
 	// listedAnnotation is the one the list of them has selected.
 	listedAnnotation *annotationTarget
 	pointer          sdl.FPoint // last pointer position, for actions on what is under it

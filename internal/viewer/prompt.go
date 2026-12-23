@@ -12,6 +12,12 @@ type promptState struct {
 
 func (a *App) askPrompt(label, initial string, answer func(string)) {
 	a.closeAllUI()
+	a.askPromptOver(label, initial, answer)
+}
+
+// askPromptOver asks as askPrompt does, leaving the list it was asked from
+// open.
+func (a *App) askPromptOver(label, initial string, answer func(string)) {
 	a.promptState = promptState{label: label, answer: answer}
 	a.setMode(modePrompt)
 	a.input.Set(initial)

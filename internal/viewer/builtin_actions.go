@@ -208,10 +208,10 @@ func (a *App) rotateBy(degrees float64) {
 func (a *App) confirm() {
 	if a.completion.view != nil && a.completion.view.visible {
 		a.acceptCompletion()
-	} else if view := a.activeModalUIView(); view != nil {
-		a.activateUIView(view)
 	} else if a.mode != modeNormal {
 		a.commitInputMode()
+	} else if view := a.activeModalUIView(); view != nil {
+		a.activateUIView(view)
 	}
 }
 

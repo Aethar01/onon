@@ -11,22 +11,12 @@ import (
 	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
-// A note is an annotation's text, typed in a box beside it. Closing the box
-// keeps it, so none is lost, and undo takes it back.
+// A note is an annotation's text, typed in the status bar as a form's is.
 
 const (
-	noteViewID = "note"
-	noteField  = "note"
-	noteLines  = 6
-	noteWidth  = 380 // logical pixels
-	noteIcon   = 16  // the side of a note's icon, in points, as MuPDF draws it
+	noteWidth = 380 // the most a preview's text takes, in logical pixels
+	noteIcon  = 16  // the side of a note's icon, in points, as MuPDF draws it
 )
-
-type noteEditor struct {
-	view *uiView
-	text string // as it was
-	save func(a *App, text string) error
-}
 
 // newNotePlace is where a new note goes: in the margin beside the cursor's
 // line, on whichever side has no text, or on the pointer.
@@ -111,11 +101,11 @@ func (a *App) drawNoteMarks(renderer *sdl.Renderer, page int, x, y float64) {
 	}
 }
 
-// editAnnotationNote opens the note of an annotation, over the menu open if
-// over.
+// editAnnotationNote asks for the note of an annotation, over the list open
+// if over.
 func (a *App) editAnnotationNote(t annotationTarget, over bool) {
-	a.openNote(t.page, t.box(), t.title(), t.Note, over, func(a *App, text string) error {
-		if err := a.doc.EditAnnotation(t.page, t.ID, mupdf.AnnotationEdit{Note: &text}); err != nil {
+	a.askNote(t.Note, over, func(note string) error {
+		if err := a.doc.EditAnnotation(t.page, t.ID, mupdf.AnnotationEdit{Note: &note}); err != nil {
 			return err
 		}
 		a.pageEdited(t.page)
@@ -123,7 +113,7 @@ func (a *App) editAnnotationNote(t annotationTarget, over bool) {
 	})
 }
 
-// box is what an annotation's note sits against: the first line it marks, or
+// box is what an annotation's note is shown by: the first line it marks, or
 // all of it.
 func (t *annotationTarget) box() mupdf.Rect {
 	if len(t.Quads) > 0 {
@@ -136,76 +126,25 @@ func pageBox(page int, b mupdf.Rect) config.UIBox {
 	return config.UIBox{Page: page + 1, X: float64(b.X0), Y: float64(b.Y0), W: float64(b.X1 - b.X0), H: float64(b.Y1 - b.Y0)}
 }
 
-// openNote opens a note to type text in, beside a box on page. save has the
-// text once it is closed, if it was changed.
-func (a *App) openNote(page int, box mupdf.Rect, title, text string, over bool, save func(*App, string) error) {
+// askNote asks for a note in the status bar, starting from the one there is,
+// over the list open if over. save has what was typed, if it changed.
+func (a *App) askNote(note string, over bool, save func(string) error) {
 	a.closeNotePreview()
-	if !over {
-		a.closeAllUI()
+	ask := a.askPrompt
+	if over {
+		ask = a.askPromptOver
 	}
-	view := &uiView{}
-	view.id, view.owner, view.title, view.modal, view.stack, view.element = noteViewID, "core", title, true, over, config.ElementPanel
-	below := a.style(config.ElementPanel).Padding.V.Bottom
-	input := a.style(config.ElementPromptBox) // typed in as a prompt is
-	inputPad, head := input.Padding.V, a.style(config.ElementHeader).Padding.V
-	scale := float64(a.px(1))
-	height := float64(a.uiViewHeadHeight(view))/scale + below
-	if face := a.styleFace(&input); face != nil {
-		height += float64(noteLines*faceLineHeight(face))/scale + inputPad.Top + inputPad.Bottom
-	}
-	view.place = viewPlacement{width: config.UISize{Value: noteWidth}, height: config.UISize{Value: height}}.belowBox(pageBox(page, box))
-	view.drawBody = func(a *App, c *elementCanvas, state config.DrawState) (bool, error) {
-		x := head.Left - inputPad.Left // the text in line with the title
-		c.Input(noteField, x, 0, state.W-x-head.Right+inputPad.Right, config.InputOptions{Lines: noteLines, Bare: true})
-		return false, nil
-	}
-	f := view.field(noteField)
-	f.lines = noteLines
-	f.input.Set(text)
-	view.focus = noteField
-	a.note = &noteEditor{view: view, text: text, save: save}
-	view.onSubmit = func(a *App, _, _ string) { a.keepNote() }
-	view.onAction = func(a *App, _ *uiView, action string) bool {
-		switch action {
-		case "close":
-			a.keepNote()
-		case "save": // with the note
-			if a.keepNote() {
-				return false
-			}
-		default:
-			return false
+	ask("Note", note, func(typed string) {
+		typed = strings.TrimSpace(typed)
+		if typed == strings.TrimSpace(note) {
+			return
 		}
-		return true
-	}
-	view.onClose = func(a *App) {
-		if text := strings.TrimSpace(f.input.Value); !a.keepNote() && a.SetClipboard(text) == nil {
-			a.message += "; the note is in the clipboard"
-			a.note = nil
-		}
-	}
-	a.showUIView(view)
-	a.syncTextInput()
-}
-
-// keepNote closes the note being typed, keeping what was, and reports false,
-// leaving it open, if it cannot be kept.
-func (a *App) keepNote() bool {
-	n := a.note
-	if n == nil {
-		return true
-	}
-	text := strings.TrimSpace(n.view.field(noteField).input.Value)
-	if text != strings.TrimSpace(n.text) {
-		if err := n.save(a, text); err != nil {
+		if err := save(typed); err != nil {
 			a.message = err.Error()
-			return false
+			return
 		}
-		a.message = boolWord(text == "", "note cleared", "noted")
-	}
-	a.note = nil
-	a.closeUIView(n.view, false)
-	return true
+		a.message = boolWord(typed == "", "note cleared", "noted")
+	})
 }
 
 // Resting the pointer on an annotation with a note shows it, as resting it on

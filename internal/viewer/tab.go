@@ -652,9 +652,6 @@ func (a *App) confirmTabs(tabs []*tab, action string) bool {
 	if len(tabs) == 1 && tabs[0] == a.tab {
 		return a.confirmDiscard(action)
 	}
-	if slices.Contains(tabs, a.tab) && !a.keepNote() {
-		return false // it says why
-	}
 	unwarned := 0
 	unsaved := 0
 	for _, t := range tabs {
