@@ -88,11 +88,11 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; AppUserMo
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "-v"; Flags: runhidden
-; :update has onon opened again, as the user rather than an administrator.
+; :install-update has onon opened again, as the user rather than an administrator.
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: Updating
 
 [Code]
-// :update, in internal/update/install_windows.go, runs this with /WAITFOR
+// :install-update, in internal/update/install_windows.go, runs this with /WAITFOR
 // and the name of a mutex the onon running has for as long as it runs.
 function Updating: Boolean;
 begin

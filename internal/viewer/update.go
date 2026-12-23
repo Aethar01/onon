@@ -145,7 +145,7 @@ func (a *App) applyUpdateEvent(u *appUpdate, e updateEvent) {
 			a.offerRestart()
 			return
 		}
-		a.message = "onon " + u.version + " is ready: :update restarts into it"
+		a.message = "onon " + u.version + " is ready: :install-update restarts into it"
 	default:
 		u.version = e.version
 		a.message = fmt.Sprintf("downloading onon %s: %d%%", e.version, e.percent)
@@ -168,16 +168,16 @@ func (a *App) offerRestart() {
 func (a *App) installUpdate() {
 	g := a.windowGroup()
 	u := g.update
-	if u == nil || u.busy || !g.confirmQuit(":update") {
+	if u == nil || u.busy || !g.confirmQuit(":install-update") {
 		return
 	}
 	switch n := otherWindows(); n {
 	case 0:
 	case 1:
-		a.message = "close the other onon window first, then :update"
+		a.message = "close the other onon window first, then :install-update"
 		return
 	default:
-		a.message = fmt.Sprintf("close the %d other onon windows first, then :update", n)
+		a.message = fmt.Sprintf("close the %d other onon windows first, then :install-update", n)
 		return
 	}
 	u.busy, u.done = true, make(chan struct{})

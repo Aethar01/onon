@@ -9,7 +9,7 @@ import (
 	"onon/internal/update"
 )
 
-// These are what :check-updates and :update use; tests replace them, so
+// These are what :check-updates and :install-update use; tests replace them, so
 // that no test reaches GitHub, opens a browser or replaces an onon.
 var (
 	checkForUpdates  = config.CheckUpdates
@@ -81,7 +81,7 @@ func (a *App) reportUpdateCheck(check updateCheck) {
 		if check.err != nil {
 			a.logf("update check failed: %v", check.err)
 		} else if canInstallUpdate(info) {
-			a.message = update.Summary(info) + ": :update installs it"
+			a.message = update.Summary(info) + ": :install-update installs it"
 		} else if info.Available {
 			a.message = update.Summary(info) + ": " + update.Instruction(info)
 		}

@@ -137,7 +137,7 @@ Download the installer (with optional PDF file association) or the portable `.zi
 
 ### Updating
 
-`:update` installs the latest release and restarts into it, with your windows and tabs as they were, on macOS when you downloaded the app and on Windows when you used the installer. Installed any other way, update onon the way you installed it; `:check-updates` says how.
+`:install-update` installs the latest release and restarts into it, with your windows and tabs as they were, on macOS when you downloaded the app and on Windows when you used the installer. Installed any other way, update onon the way you installed it; `:check-updates` says how.
 
 onon only looks for a newer release when you ask. To have it look once a day as it starts, set `onon.options.check_updates = true`.
 

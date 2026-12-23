@@ -20,7 +20,7 @@ type fakeStaged struct {
 func (s *fakeStaged) Install(context.Context) error { s.installed++; return s.err }
 func (s *fakeStaged) Discard()                      { s.discarded++ }
 
-// setUpdate has :update find 1.1.0, and prepare staged or fail with err.
+// setUpdate has :install-update find 1.1.0, and prepare staged or fail with err.
 func setUpdate(t *testing.T, staged *fakeStaged, err error) {
 	t.Helper()
 	for _, name := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
@@ -58,7 +58,7 @@ func pollUntil(t *testing.T, app *App, done func() bool) {
 func readyUpdate(t *testing.T) *App {
 	t.Helper()
 	app := testLayoutApp(1)
-	app.runCommand(":update")
+	app.runCommand(":install-update")
 	if app.message != "checking for updates" {
 		t.Fatalf("got %q while checking", app.message)
 	}
@@ -96,7 +96,7 @@ func TestUpdateCanWait(t *testing.T) {
 	if staged.installed != 0 || app.quit {
 		t.Fatal("installed though the answer was no")
 	}
-	app.runCommand(":update") // which need not download it again
+	app.runCommand(":install-update") // which need not download it again
 	if app.mode != modePrompt {
 		t.Fatalf("did not ask again: %q", app.message)
 	}
@@ -123,7 +123,7 @@ func TestUpdateWaitsForOtherProcesses(t *testing.T) {
 	otherWindows = func() int { return 2 }
 	app := readyUpdate(t)
 	app.answerPrompt("y")
-	if want := "close the 2 other onon windows first, then :update"; staged.installed != 0 || app.message != want {
+	if want := "close the 2 other onon windows first, then :install-update"; staged.installed != 0 || app.message != want {
 		t.Fatalf("installed %d times, said %q", staged.installed, app.message)
 	}
 }
@@ -131,7 +131,7 @@ func TestUpdateWaitsForOtherProcesses(t *testing.T) {
 func TestUpdateReportsFailures(t *testing.T) {
 	setUpdate(t, nil, errors.New("offline"))
 	app := testLayoutApp(1)
-	app.runCommand(":update")
+	app.runCommand(":install-update")
 	pollUntil(t, app, func() bool { return app.windowGroup().update == nil })
 	if app.message != "update failed: offline" {
 		t.Fatalf("got %q", app.message)
@@ -152,7 +152,7 @@ func TestUpdateLeavesPackagesToTheirManager(t *testing.T) {
 	setUpdateGlobals(t, update.Info{Current: "1.0.0", Latest: "1.1.0", Available: true, Method: "homebrew"}, nil)
 	canInstallUpdate = update.Installable
 	app := testLayoutApp(1)
-	app.runCommand(":update")
+	app.runCommand(":install-update")
 	pollUntil(t, app, func() bool { return app.windowGroup().update == nil })
 	if want := "onon 1.1.0 is available: update it with homebrew"; app.message != want {
 		t.Fatalf("got %q, want %q", app.message, want)
@@ -193,7 +193,7 @@ func TestCheckOnStartOnlySpeaksOfUpdates(t *testing.T) {
 	if got := start(false); got != "" {
 		t.Errorf("checked though it is off: %q", got)
 	}
-	if got, want := start(true), "onon 1.1.0 is available: :update installs it"; got != want {
+	if got, want := start(true), "onon 1.1.0 is available: :install-update installs it"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	due = false
