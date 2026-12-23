@@ -67,20 +67,27 @@ view:show()`)
 	view := app.activeUIView()
 	drawLuaView(t, app, view)
 	app.typeUIText("one")
-	app.viewKey(view, keyDown(sdl.KeycodeReturn, 0))
+	app.sequenceLookup = map[string]string{"<S-CR>": "new_line"}
+	app.viewKey(view, keyDown(sdl.KeycodeReturn, sdl.KeymodShift))
 	app.typeUIText("two")
 	f := view.fields["note"]
 	if f.input.Value != "one\ntwo" {
-		t.Fatalf("Enter in a field of lines typed %q", f.input.Value)
+		t.Fatalf("Shift-Enter in a field of lines typed %q", f.input.Value)
 	}
 	drawLuaView(t, app, view) // lay out what was typed
 	app.viewKey(view, keyDown(sdl.KeycodeUp, 0))
 	if f.input.Cursor != 3 {
 		t.Fatalf("Up moved to %d, want the end of the first line, 3", f.input.Cursor)
 	}
-	app.viewKey(view, keyDown(sdl.KeycodeReturn, sdl.KeymodCtrl))
+	app.viewKey(view, keyDown(sdl.KeycodeReturn, 0))
 	if app.message != "submit one\ntwo" {
-		t.Fatalf("Ctrl-Enter: %q", app.message)
+		t.Fatalf("Enter: %q", app.message)
+	}
+	// With nothing to submit to, Enter is a new line too.
+	view.onSubmit = nil
+	app.viewKey(view, keyDown(sdl.KeycodeReturn, 0))
+	if f.input.Value != "one\n\ntwo" {
+		t.Fatalf("Enter with no on_submit typed %q", f.input.Value)
 	}
 }
 

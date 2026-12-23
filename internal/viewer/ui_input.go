@@ -177,9 +177,10 @@ func (a *App) typeUIText(text string) bool {
 
 // handleUIEditKey handles a key pressed in view while it has a field or
 // prompt to type in: Enter submits, and the editing keys edit. In a field
-// of more than one line, Enter starts a new line, Ctrl- or Cmd-Enter submits,
-// and the arrows, Home and End move by line. Keys that type text are taken,
-// the text coming as it is typed. It reports whether it took the key.
+// of more than one line, Enter starts a new line if nothing takes what is
+// submitted, and the arrows, Home and End move by line. Keys that type text
+// are taken, the text coming as it is typed. It reports whether it took the
+// key.
 func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 	if view.prompt == "" && len(view.fields) == 0 {
 		return false // nothing to type in
@@ -192,15 +193,14 @@ func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 	multiline := field != nil && field.lines > 1
 	switch name {
 	case "<CR>", "<C-CR>", "<D-CR>":
-		if multiline && name == "<CR>" {
-			a.editUIText(target, func(t *textInput) { t.InsertText("\n") })
-			return true
-		}
 		if view.onSubmit != nil {
 			view.onSubmit(a, target.id, target.input.Value)
 			return true
 		}
-		return false
+		if multiline {
+			a.newLine()
+		}
+		return multiline
 	}
 	if multiline && a.moveByLine(&field.layout, target.input.Cursor, key) {
 		return true
