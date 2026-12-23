@@ -283,3 +283,15 @@ func TestThemeDrawsThePageCursor(t *testing.T) {
 		t.Fatalf("cursor drawn in %v, want the theme's %v", got, want)
 	}
 }
+
+func TestCaretKeepsTheTextOfPagesNearby(t *testing.T) {
+	c := &caret{pages: map[int]*caretPage{}, lastPage: 30}
+	for page := range 40 {
+		c.pages[page] = &caretPage{chars: make([]mupdf.Character, 1)}
+	}
+	c.pages[99] = &caretPage{} // without text
+	c.dropFarPages()
+	if len(c.pages) != maxCaretPages+1 || c.pages[30] == nil || c.pages[23] == nil || c.pages[37] == nil || c.pages[0] != nil {
+		t.Fatalf("kept %d pages", len(c.pages))
+	}
+}
