@@ -139,7 +139,7 @@ Download the installer (with optional PDF file association) or the portable `.zi
 
 `gu`, or `:install-update`, installs the latest release and restarts into it, with your windows and tabs as they were, on macOS when you downloaded the app and on Windows when you used the installer. Installed any other way, update onon the way you installed it; `:check-updates` says how.
 
-onon only looks for a newer release when you ask. To have it look once a day as it starts, set `onon.options.check_updates = true`.
+As it starts, at most once a day, onon asks GitHub whether there is a newer release, and says so if there is. It installs nothing until you ask. To have it look only when you ask, set `onon.options.check_updates = false`.
 
 ## Quick start
 
