@@ -61,8 +61,7 @@ type DocumentPageLink struct {
 }
 
 // DocumentAnnotation is an annotation in the document. Type is "highlight",
-// "underline" or "strikeout", or from another app also "note", an icon that
-// marks no text, or another PDF type in lower case.
+// "underline", "strikeout" or "note", or another PDF type in lower case.
 type DocumentAnnotation struct {
 	ID       int
 	Page     int

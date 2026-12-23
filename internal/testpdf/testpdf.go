@@ -52,21 +52,6 @@ func WriteForm(t testing.TB) string {
 	})
 }
 
-// WriteNote creates a one-page PDF with the line "one two" and, in the margin
-// beside it, the icon of a note, as other apps add, saying text.
-func WriteNote(t testing.TB, text string) string {
-	t.Helper()
-	content := "BT /F1 12 Tf 72 700 Td (one two) Tj ET"
-	return WriteObjects(t, []string{
-		"<</Type/Catalog/Pages 2 0 R>>",
-		"<</Type/Pages/Kids[3 0 R]/Count 1>>",
-		"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Annots[4 0 R]/Contents 5 0 R/Resources<</Font<</F1 6 0 R>>>>>>",
-		"<</Type/Annot/Subtype/Text/Name/Note/Contents(" + text + ")/C[1 1 0]/Rect[48 695 66 713]/P 3 0 R/F 4>>",
-		fmt.Sprintf("<</Length %d>>\nstream\n%s\nendstream", len(content), content),
-		"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
-	})
-}
-
 // WritePages creates a PDF of Letter pages with each line set in 12pt
 // Helvetica, starting at (72, 700) with 14pt leading, and returns its path.
 func WritePages(t testing.TB, pages ...[]string) string {

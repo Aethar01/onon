@@ -122,12 +122,13 @@ func (a *App) annotate(args string) {
 		}
 	}
 	switch {
-	case target == nil && a.selection.empty():
-		a.message = "select text to annotate"
 	case args != "":
 		a.annotateAs(mark, target, false)
-	default:
+	case target != nil || !a.selection.empty():
 		a.pickAnnotation(target, false)
+	default: // with nothing to mark, only a note can be made
+		mark, _ := a.annotationMarkNamed("note")
+		a.newNote(mark)
 	}
 }
 
@@ -179,9 +180,9 @@ func (a *App) pickAnnotation(target *annotationTarget, over bool) {
 	})
 }
 
-// annotateAs marks the selection as mark, or changes target to it. A mark with
-// a note opens the note, over the menu open if over, leaving the target
-// otherwise as it is.
+// annotateAs marks the selection as mark, or changes target to it, or with
+// neither makes a note. A mark with a note opens the note, over the menu open
+// if over, leaving the target otherwise as it is.
 func (a *App) annotateAs(mark annotationMark, target *annotationTarget, over bool) {
 	switch {
 	case target != nil && mark.note:
@@ -196,6 +197,10 @@ func (a *App) annotateAs(mark annotationMark, target *annotationTarget, over boo
 			a.useAnnotationColor(mark)
 			a.message = done
 		}
+	case a.selection.empty() && mark.note:
+		a.newNote(mark)
+	case a.selection.empty():
+		a.message = "select text to annotate"
 	case mark.note:
 		parts := a.selection.parts
 		a.openNote(parts[0].page, parts[0].quads[0].Bounds(), "Note", "", over, func(a *App, text string) error {
@@ -215,6 +220,19 @@ func (a *App) useAnnotationColor(mark annotationMark) {
 		a.annotationColors = map[string][3]uint8{}
 	}
 	a.annotationColors[mark.style] = mark.color
+}
+
+// newNote opens a note of its own, whose icon goes at the cursor or pointer.
+func (a *App) newNote(mark annotationMark) {
+	page, at, ok := a.newNotePlace()
+	if !ok {
+		a.message = "point at a page to put a note on it"
+		return
+	}
+	a.openNote(page, at, "Note", "", false, func(a *App, text string) error {
+		_, err := a.addAnnotation(page, mupdf.AnnotationNote, []mupdf.Quad{boxQuad(at)}, mark.color, text)
+		return err
+	})
 }
 
 // markParts marks parts of the text as mark, with note on the first, and puts

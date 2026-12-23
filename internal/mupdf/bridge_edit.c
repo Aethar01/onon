@@ -37,8 +37,9 @@ static pdf_page *onon_pdf_page(onon_doc *handle, int page_number) {
 	return page;
 }
 
-/* Adds an annotation of a type that marks text, over quads in page
- * coordinates, with contents as its note if given, reporting its id. */
+/* Adds an annotation of a type covering quads, in page coordinates, or for a
+ * note's icon in the first of them, with contents as its note if given,
+ * reporting its id. */
 int onon_add_annot(onon_doc *handle, int page_number, int type, const onon_quad *quads, int count, const float *rgb, const char *contents, int *id, char **err) {
 	pdf_document *pdf = NULL;
 	pdf_annot *annot = NULL;
@@ -61,7 +62,11 @@ int onon_add_annot(onon_doc *handle, int page_number, int type, const onon_quad 
 		}
 		annot = pdf_create_annot(handle->ctx, page, (enum pdf_annot_type)type);
 		pdf_set_annot_color(handle->ctx, annot, 3, rgb);
-		pdf_set_annot_quad_points(handle->ctx, annot, count, fq);
+		if (pdf_annot_has_quad_points(handle->ctx, annot)) {
+			pdf_set_annot_quad_points(handle->ctx, annot, count, fq);
+		} else {
+			pdf_set_annot_rect(handle->ctx, annot, fz_rect_from_quad(fq[0]));
+		}
 		if (contents != NULL && contents[0] != '\0') {
 			pdf_set_annot_contents(handle->ctx, annot, contents);
 		}

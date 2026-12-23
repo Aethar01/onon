@@ -22,12 +22,14 @@ const (
 	AnnotationHighlight
 	AnnotationUnderline
 	AnnotationStrikeOut
+	AnnotationNote // an icon on the page with a note, marking no text
 )
 
 var annotationTypes = map[AnnotationKind]C.enum_pdf_annot_type{
 	AnnotationHighlight: C.PDF_ANNOT_HIGHLIGHT,
 	AnnotationUnderline: C.PDF_ANNOT_UNDERLINE,
 	AnnotationStrikeOut: C.PDF_ANNOT_STRIKE_OUT,
+	AnnotationNote:      C.PDF_ANNOT_TEXT,
 }
 
 var errNothingToAnnotate = errors.New("nothing to annotate")
@@ -115,8 +117,9 @@ func (d *Document) Annotations(page int) ([]Annotation, error) {
 	return annots, nil
 }
 
-// AddAnnotation adds an annotation of kind to page in color, over quads, with
-// note as its text unless that is empty, and returns its ID.
+// AddAnnotation adds an annotation of kind to page in color, over quads or,
+// for a note's icon, in the first of them, with note as its text unless that
+// is empty, and returns its ID.
 func (d *Document) AddAnnotation(page int, kind AnnotationKind, quads []Quad, color [3]uint8, note string) (int, error) {
 	t, ok := annotationTypes[kind]
 	if !ok || len(quads) == 0 {
@@ -168,6 +171,9 @@ func (d *Document) EditAnnotation(page, id int, edit AnnotationEdit) error {
 	}
 	kind := C.int(-1)
 	if t, ok := annotationTypes[edit.Kind]; ok {
+		if edit.Kind == AnnotationNote {
+			return errNothingToAnnotate
+		}
 		kind = C.int(t)
 	}
 	var rgb *C.float
