@@ -176,10 +176,11 @@ func (a *App) typeUIText(text string) bool {
 }
 
 // handleUIEditKey handles a key pressed in view while it has a field or
-// prompt to type in: Enter submits, and the editing keys edit. In a field of more than one line,
-// Enter starts a new line, Ctrl- or Cmd-Enter submits, and the arrows,
-// Home and End move by line. Keys that type text are taken, the text
-// coming as it is typed. It reports whether it took the key.
+// prompt to type in: Enter submits, and the editing keys edit. In a field
+// of more than one line, Enter starts a new line if nothing takes what is
+// submitted, and the arrows, Home and End move by line. Keys that type text
+// are taken, the text coming as it is typed. It reports whether it took the
+// key.
 func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 	if view.prompt == "" && len(view.fields) == 0 {
 		return false // nothing to type in
@@ -188,39 +189,36 @@ func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 	if !ok || target.view != view {
 		return false
 	}
-	field := view.fields[target.id]
-	multiline := field != nil && field.lines > 1
+	field, multiline := view.fields[target.id], a.takesLines(target)
 	switch name {
 	case "<CR>", "<C-CR>", "<D-CR>":
-		if multiline && name == "<CR>" {
-			a.editUIText(target, func(t *textInput) { t.InsertText("\n") })
-			return true
-		}
 		if view.onSubmit != nil {
 			view.onSubmit(a, target.id, target.input.Value)
 			return true
 		}
-		return false
+		if multiline {
+			a.newLine()
+		}
+		return multiline
 	}
-	if multiline {
-		l := &field.layout
-		move := map[string]func(int) int{
-			"Up":   func(i int) int { return l.moveLines(i, -1) },
-			"Down": func(i int) int { return l.moveLines(i, 1) },
-			"Home": func(i int) int { return l.lines[l.line(i)].start },
-			"End":  func(i int) int { return l.lines[l.line(i)].end },
-		}
-		if to, ok := move[key.Name]; ok && key.Mod&^keys.Shift == 0 && len(l.lines) > 0 {
-			extend := key.Mod&keys.Shift != 0
-			a.editUIText(target, func(t *textInput) { t.SetCursor(to(t.Cursor), extend) })
-			return true
-		}
+	if multiline && a.moveByLine(&field.layout, target.input.Cursor, key) {
+		return true
 	}
 	if edit, ok := textEditFor(runtime.GOOS, name); ok {
 		edit(a)
 		return true
 	}
 	if _, ok := key.Text(); ok {
+		return true
+	}
+	switch action := typingKeyAction(a.sequenceLookup[name]); action {
+	case "new_line":
+		if multiline {
+			a.runAction(action)
+			return true
+		}
+	case "edit_in_editor":
+		a.runAction(action)
 		return true
 	}
 	// Option on macOS and AltGr elsewhere type characters of their own.
@@ -282,11 +280,11 @@ type editBox struct {
 func (a *App) drawEditBox(renderer *sdl.Renderer, b editBox) textLayout {
 	multiline := b.lines > 1
 	display, composeStart, composeLen := a.compose(b.input, b.display)
-	l := textLayout{face: b.face, lines: layoutLines(b.last.lines, b.face, display, b.width, multiline), lineHeight: faceLineHeight(b.face)}
+	l := b.last.relaid(b.face, display, b.width, multiline)
 	cursorX, _ := l.at(b.input.Cursor)
 	if multiline {
 		line := l.line(b.input.Cursor)
-		b.scroll[1] = clampInt(b.scroll[1], line-b.lines+1, line)
+		b.scroll[1] = clampInt(b.scroll[1], line-b.lines+1, min(line, max(0, len(l.lines)-b.lines)))
 		b.scroll[0] = 0
 	} else {
 		b.scroll[0] = textBoxScroll(b.scroll[0], int(cursorX), measureText(b.face, display), b.width)
@@ -304,8 +302,8 @@ func (a *App) drawEditBox(renderer *sdl.Renderer, b editBox) textLayout {
 		if display == "" && b.placeholder != "" {
 			a.drawTextWithFace(renderer, b.placeholder, int(l.x), int(l.y)+ascent, b.phColor, b.face, false)
 		}
-		for i, ln := range l.lines {
-			a.drawTextWithFace(renderer, ln.text, int(l.x), int(l.y)+i*l.lineHeight+ascent, b.textColor, b.face, false)
+		for i := b.scroll[1]; i < min(len(l.lines), b.scroll[1]+b.lines); i++ {
+			a.drawTextWithFace(renderer, l.lines[i].text, int(l.x), int(l.y)+i*l.lineHeight+ascent, b.textColor, b.face, false)
 		}
 		a.drawComposition(renderer, &l, composeStart, composeLen, b.compositionColor)
 		if b.focused {

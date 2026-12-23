@@ -99,6 +99,7 @@ typedef struct {
 	int index; /* -1 when no widget was found */
 	int type;  /* enum pdf_widget_type */
 	int readonly;
+	int multiline; /* a text field of more than one line */
 	onon_rect rect;
 	char *value;
 } onon_widget_info;

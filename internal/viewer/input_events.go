@@ -42,6 +42,8 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 				return
 			}
 		}
+		a.actionRepeated = e.Repeat
+		defer func() { a.actionRepeated = false }()
 		if key, ok := keyToken(e); ok && a.handleInputModeBinding(key) {
 			return
 		}
@@ -81,6 +83,19 @@ func (a *App) ignoreKeyText(key keys.Key) {
 	}
 }
 
+// typingKeyActions are what keys bound to actions with no use while typing do
+// then, as caretKeyActions has them for the cursor on the page.
+var typingKeyActions = map[string]string{
+	"goto_page_prompt": "edit_in_editor",
+}
+
+func typingKeyAction(action string) string {
+	if own, ok := typingKeyActions[action]; ok {
+		return own
+	}
+	return action
+}
+
 // handleInputModeBinding runs the binding of a key that types no text while
 // a prompt is open. A character pressed with Alt alone is typed too: Option
 // on macOS and AltGr elsewhere type characters of their own.
@@ -95,6 +110,7 @@ func (a *App) handleInputModeBinding(key keys.Key) bool {
 	if !ok {
 		return false
 	}
+	action = typingKeyAction(action)
 	if a.completion.view != nil && a.completion.view.visible {
 		switch action {
 		case "confirm", "show_completion", "next_completion", "prev_completion", "close":
@@ -446,4 +462,7 @@ func (a *App) editInput(edit func(*textInput)) {
 	}
 	a.closeCompletion()
 	edit(&a.input)
+	if !a.promptPopped && a.promptTakesLines() && strings.Contains(a.input.Value, "\n") {
+		a.setPrompt(a.mode, true)
+	}
 }

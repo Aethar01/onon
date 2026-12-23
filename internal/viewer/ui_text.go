@@ -44,6 +44,21 @@ type textLayout struct {
 	lines      []textLine
 	x, y       float32
 	lineHeight int
+	of         string // the text laid out, and what for, to lay it out once
+	width      int
+	multiline  bool
+}
+
+// relaid is s laid out as layoutLines does, or l where that is the same,
+// whose memory it has.
+func (l textLayout) relaid(face font.Face, s string, width int, multiline bool) textLayout {
+	if len(l.lines) > 0 && l.face == face && l.of == s && l.width == width && l.multiline == multiline {
+		return l
+	}
+	return textLayout{
+		face: face, lines: layoutLines(l.lines, face, s, width, multiline), lineHeight: faceLineHeight(face),
+		of: s, width: width, multiline: multiline,
+	}
 }
 
 // layoutLines lays s out: on one line, or broken at newlines and between
@@ -154,19 +169,44 @@ func (l *textLayout) line(index int) int {
 	return line
 }
 
+// wraps reports whether line i goes on in the next, rather than ending.
+func (l *textLayout) wraps(i int) bool {
+	return i+1 < len(l.lines) && l.lines[i+1].start == l.lines[i].end
+}
+
+// lineEnd is the last rune index on line i. One that wraps ends before its
+// last rune, most often a space, as past it is the next line's start.
+func (l *textLayout) lineEnd(i int) int {
+	ln := l.lines[i]
+	if l.wraps(i) {
+		return max(ln.start, ln.end-1)
+	}
+	return ln.end
+}
+
 // at is where the rune index is drawn: the left of its line's box at it.
 func (l *textLayout) at(index int) (x, y float32) {
 	i := l.line(index)
+	return l.xOn(i, index), l.y + float32(i*l.lineHeight)
+}
+
+// xOn is where the rune index is across line i, which may be its end.
+func (l *textLayout) xOn(i, index int) float32 {
 	ln := l.lines[i]
 	before, _ := textinput.SplitAtRune(ln.text, index-ln.start)
-	return l.x + float32(measureText(l.face, before)), l.y + float32(i*l.lineHeight)
+	return l.x + float32(measureText(l.face, before))
 }
 
 // runeAt is the rune boundary nearest x, y.
 func (l *textLayout) runeAt(x, y float32) int {
 	i := clampInt(int(math.Floor(float64(y-l.y)/float64(l.lineHeight))), 0, len(l.lines)-1)
+	return l.indexOn(i, x)
+}
+
+// indexOn is the rune boundary on line i nearest x.
+func (l *textLayout) indexOn(i int, x float32) int {
 	ln := l.lines[i]
-	return ln.start + runeIndexAt(l.face, ln.text, float64(x-l.x))
+	return min(ln.start+runeIndexAt(l.face, ln.text, float64(x-l.x)), l.lineEnd(i))
 }
 
 // moveLines is the rune index lines lines up or down from index, as near
@@ -180,8 +220,7 @@ func (l *textLayout) moveLines(index, lines int) int {
 	if i >= len(l.lines) {
 		return l.lines[len(l.lines)-1].end
 	}
-	ln := l.lines[i]
-	return min(ln.start+runeIndexAt(l.face, ln.text, float64(x-l.x)), ln.end)
+	return l.indexOn(i, x)
 }
 
 // drawTextSelection draws input's selection under the text.
@@ -193,13 +232,12 @@ func (a *App) drawTextSelection(renderer *sdl.Renderer, l *textLayout, input *te
 	st := a.style(config.ElementInputSelection)
 	for i, ln := range l.lines {
 		s, e := max(start, ln.start), min(end, ln.end)
-		if s > e || s == e && !(s == ln.end && end > ln.end) {
+		if s > e || s == e && !(s == ln.end && end > ln.end && !l.wraps(i)) {
 			continue
 		}
-		x0, _ := l.at(s)
-		x1, _ := l.at(e)
-		if e == ln.end && end > ln.end {
-			x1 += float32(measureText(l.face, " ")) // the newline or space it runs on past
+		x0, x1 := l.xOn(i, s), l.xOn(i, e)
+		if e == ln.end && end > ln.end && !l.wraps(i) {
+			x1 += float32(measureText(l.face, " ")) // the line break it runs on past
 		}
 		y := l.y + float32(i*l.lineHeight)
 		a.drawBox(renderer, st, sdl.FRect{X: x0, Y: y, W: max(1, x1-x0), H: float32(l.lineHeight)})

@@ -398,11 +398,11 @@ assert(sample.job_done, "the job callback was skipped by the same poll")
 
 func TestFinishedPluginOperationsWakeTheViewer(t *testing.T) {
 	rt := openPluginRuntime(t, `return onon.plugin.register("sample")`)
-	woken := make(chan struct{}, 1)
-	rt.SetWake(func() { woken <- struct{}{} })
-	if _, err := rt.Eval(`sample.timer:after(1, function() sample.fired = true end)`); err != nil {
+	if _, err := rt.Eval(`sample.timer:after(50, function() sample.fired = true end)`); err != nil {
 		t.Fatal(err)
 	}
+	woken := make(chan struct{}, 1)
+	rt.SetWake(func() { woken <- struct{}{} }) // after, as for a timer config.lua starts
 	select {
 	case <-woken:
 	case <-time.After(5 * time.Second):

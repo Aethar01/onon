@@ -23,6 +23,8 @@ func (a *App) viewKey(view *uiView, e *sdl.KeyboardEvent) {
 		return
 	}
 	token := keyName(key)
+	a.actionRepeated = e.Repeat
+	defer func() { a.actionRepeated = false }()
 	if view.rowEdit != nil {
 		a.rowEditKey(view, key, token)
 		a.pendingRedraw = true

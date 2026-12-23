@@ -106,6 +106,9 @@ func init() {
 				a.copyPersistentSelectionToClipboard()
 			}
 		}),
+		"new_line":        do((*App).newLine),
+		"expand_prompt":   do((*App).expandPrompt),
+		"edit_in_editor":  do((*App).editInEditor),
 		"cut":             do(func(a *App) { a.cutActiveTextInputToClipboard() }),
 		"paste":           do(func(a *App) { a.pasteIntoActiveTextInput() }),
 		"show_completion": do((*App).showCompletion),

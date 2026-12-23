@@ -245,7 +245,7 @@ static pdf_annot *onon_widget(onon_doc *handle, int page_number, int index, pdf_
 }
 
 /* Finds the form widget under a point, reporting its index (-1 if none),
- * type, read-only flag, bounds and value. */
+ * type, flags, bounds and value. */
 int onon_widget_at(onon_doc *handle, int page_number, float x, float y, onon_widget_info *out, char **err) {
 	*err = NULL;
 	memset(out, 0, sizeof(*out));
@@ -259,6 +259,7 @@ int onon_widget_at(onon_doc *handle, int page_number, float x, float y, onon_wid
 				out->index = i;
 				out->type = pdf_widget_type(handle->ctx, w);
 				out->readonly = pdf_widget_is_readonly(handle->ctx, w);
+				out->multiline = out->type == PDF_WIDGET_TYPE_TEXT && (pdf_annot_field_flags(handle->ctx, w) & PDF_TX_FIELD_IS_MULTILINE) != 0;
 				out->rect.x0 = r.x0;
 				out->rect.y0 = r.y0;
 				out->rect.x1 = r.x1;

@@ -3,6 +3,7 @@ package config
 import (
 	"maps"
 	"slices"
+	"sync/atomic"
 
 	lua "github.com/yuin/gopher-lua"
 )
@@ -28,6 +29,7 @@ type Config struct {
 	RenderThreads         int
 	MuPDFStoreMB          int
 	HintChars             string
+	Editor                string // the command text is edited with
 	AltColorsKeepImages   bool
 	TrimMargins           bool
 	Annotations           []Annotation
@@ -113,7 +115,7 @@ type Runtime struct {
 	disabledPlugins  []string
 	noConfig         bool
 	operationResults chan pluginOperationResult
-	wake             func() // wakes the viewer to poll a delivered result; may be nil
+	wake             atomic.Pointer[func()] // wakes the viewer to poll a delivered result, once there is one
 	nextOperationID  int
 	loadingPlugin    string
 	activePlugin     string
@@ -235,8 +237,9 @@ type MenuPlacement struct {
 const MenuBeside = "beside"
 
 // PromptNames are the prompts the prompts option places: the command line,
-// go to page, a document's password, a plugin's question, and search.
-var PromptNames = []string{"command", "go_to", "password", "prompt", "search"}
+// a form's field, go to page, a note, a document's password, any other
+// question, and search.
+var PromptNames = []string{"command", "field", "go_to", "note", "password", "prompt", "search"}
 
 // PromptPlacement is where a prompt sits: with no anchor in the status
 // bar, as by default, or else in a box of its own at the anchor, Width

@@ -432,8 +432,8 @@ func elementDefaults(t *Theme, e Element) Style {
 		s.Fill = some(paletteColor("page", 1))
 		s.Shadow = some(shadow)
 	case ElementNoteMark:
-		// A speech bubble.
-		s.Shape = some(Shape{Kind: "path", Path: "M20%,0 L80%,0 Q100%,0 100%,20% L100%,58% Q100%,78% 80%,78% L50%,78% L22%,100% L22%,78% L20%,78% Q0,78% 0,58% L0,20% Q0,0 20%,0 Z"})
+		// A slip of paper, its corner cut and two lines written on it.
+		s.Shape = some(Shape{Kind: "path", Path: "M10%,0 H64% L90%,26% V100% H10% Z M27%,42% V52% H73% V42% Z M27%,64% V74% H60% V64% Z"})
 		s.Fill = some(paletteColor("accent", 1))
 		s.Width = some(10.0)
 	case ElementPageCursor:

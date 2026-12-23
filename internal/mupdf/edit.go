@@ -10,6 +10,7 @@ import "C"
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"unsafe"
 )
 
@@ -105,12 +106,15 @@ const (
 
 // Widget is a form field on a page; Index identifies it for editing.
 type Widget struct {
-	Index    int
-	Kind     WidgetKind
-	ReadOnly bool
-	Bounds   Rect
-	Value    string
+	Index     int
+	Kind      WidgetKind
+	ReadOnly  bool
+	Multiline bool // a text field of more than one line
+	Bounds    Rect
+	Value     string
 }
+
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 // WidgetAt returns the form field under point p on page, if any.
 func (d *Document) WidgetAt(page int, p Point) (Widget, bool, error) {
@@ -132,14 +136,16 @@ func (d *Document) WidgetAt(page int, p Point) (Widget, bool, error) {
 	}
 	defer C.free(unsafe.Pointer(info.value))
 	w := Widget{
-		Index:    int(info.index),
-		ReadOnly: info.readonly != 0,
-		Bounds:   Rect{X0: float32(info.rect.x0), Y0: float32(info.rect.y0), X1: float32(info.rect.x1), Y1: float32(info.rect.y1)},
-		Value:    goString(info.value),
+		Index:     int(info.index),
+		ReadOnly:  info.readonly != 0,
+		Multiline: info.multiline != 0,
+		Bounds:    Rect{X0: float32(info.rect.x0), Y0: float32(info.rect.y0), X1: float32(info.rect.x1), Y1: float32(info.rect.y1)},
+		Value:     goString(info.value),
 	}
 	switch info._type {
 	case C.PDF_WIDGET_TYPE_TEXT:
 		w.Kind = WidgetText
+		w.Value = lineBreaks.Replace(w.Value) // PDF writes them as it likes
 	case C.PDF_WIDGET_TYPE_CHECKBOX:
 		w.Kind = WidgetCheckbox
 	case C.PDF_WIDGET_TYPE_RADIOBUTTON:

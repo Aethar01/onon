@@ -47,6 +47,10 @@ func (a *App) handleInputMouseMotion(e *sdl.MouseMotionEvent) bool {
 
 func (a *App) inputPositionAt(x, y float64, dragging bool) (int, bool) {
 	p := a.promptLayout()
+	if p.lines > 0 {
+		inside := pointIn(sdl.FPoint{X: float32(x), Y: float32(y)}, p.box)
+		return a.promptText.runeAt(float32(x), float32(y)), dragging || inside
+	}
 	if !dragging && (y < float64(p.box.Y) || y > float64(p.box.Y+p.box.H)) {
 		return 0, false
 	}

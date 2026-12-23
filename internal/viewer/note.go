@@ -11,7 +11,7 @@ import (
 	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
-// A note is an annotation's text, typed in the status bar as a form's is.
+// A note is an annotation's text, typed in a prompt as a form's is.
 
 const (
 	noteWidth = 380 // the most a preview's text takes, in logical pixels
@@ -126,15 +126,14 @@ func pageBox(page int, b mupdf.Rect) config.UIBox {
 	return config.UIBox{Page: page + 1, X: float64(b.X0), Y: float64(b.Y0), W: float64(b.X1 - b.X0), H: float64(b.Y1 - b.Y0)}
 }
 
-// askNote asks for a note in the status bar, starting from the one there is,
+// askNote asks for a note in a prompt, starting from the one there is,
 // over the list open if over. save has what was typed, if it changed.
 func (a *App) askNote(note string, over bool, save func(string) error) {
 	a.closeNotePreview()
-	ask := a.askPrompt
-	if over {
-		ask = a.askPromptOver
+	if !over {
+		a.closeAllUI()
 	}
-	ask("Note", note, func(typed string) {
+	a.ask(promptState{name: "note", label: "Note", lines: true, answer: func(typed string) {
 		typed = strings.TrimSpace(typed)
 		if typed == strings.TrimSpace(note) {
 			return
@@ -144,7 +143,7 @@ func (a *App) askNote(note string, over bool, save func(string) error) {
 			return
 		}
 		a.message = boolWord(typed == "", "note cleared", "noted")
-	})
+	}}, note)
 }
 
 // Resting the pointer on an annotation with a note shows it, as resting it on
