@@ -154,7 +154,7 @@ func TestUpdateLeavesPackagesToTheirManager(t *testing.T) {
 	app := testLayoutApp(1)
 	app.runCommand(":install-update")
 	pollUntil(t, app, func() bool { return app.windowGroup().update == nil })
-	if want := "onon 1.1.0 is available: update it with homebrew"; app.message != want {
+	if want := "onon 1.1.0 is available: update it with brew upgrade onon"; app.message != want {
 		t.Fatalf("got %q, want %q", app.message, want)
 	}
 }

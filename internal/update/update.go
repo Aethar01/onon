@@ -122,10 +122,21 @@ func Summary(info Info) string {
 	return fmt.Sprintf("onon is %d %s behind main", info.Behind, commits)
 }
 
+// upgradeWith is what upgrades onon under the install methods whose names
+// do not say.
+var upgradeWith = map[string]string{
+	"homebrew": "brew upgrade onon",
+	"scoop":    "scoop update onon",
+	"aur":      "your AUR helper",
+}
+
 // Instruction says how to upgrade onon that info was checked for.
 func Instruction(info Info) string {
 	switch {
 	case info.Method != "":
+		if with, ok := upgradeWith[info.Method]; ok {
+			return "update it with " + with
+		}
 		return "update it with " + info.Method
 	case info.URL == CommitsURL:
 		return "rebuild it from main"

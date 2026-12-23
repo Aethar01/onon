@@ -116,8 +116,9 @@ func TestInstruction(t *testing.T) {
 	}{
 		{Info{URL: ReleasesURL}, "download it from " + ReleasesURL},
 		{Info{URL: CommitsURL}, "rebuild it from main"},
-		{Info{Method: "homebrew", URL: ReleasesURL}, "update it with homebrew"},
-		{Info{Method: "aur", URL: CommitsURL}, "update it with aur"},
+		{Info{Method: "homebrew", URL: ReleasesURL}, "update it with brew upgrade onon"},
+		{Info{Method: "aur", URL: CommitsURL}, "update it with your AUR helper"},
+		{Info{Method: "nix", URL: ReleasesURL}, "update it with nix"},
 	} {
 		if got := Instruction(c.info); got != c.want {
 			t.Errorf("%+v: got %q, want %q", c.info, got, c.want)

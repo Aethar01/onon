@@ -46,7 +46,7 @@ func runUpdateCheck(t *testing.T) *App {
 func TestCheckUpdatesNamesInstallMethod(t *testing.T) {
 	setUpdateGlobals(t, update.Info{Current: "1.0.0", Latest: "1.1.0", Available: true, Method: "aur"}, nil)
 	app := runUpdateCheck(t)
-	if want := "onon 1.1.0 is available: update it with aur"; app.message != want || app.mode != modeNormal {
+	if want := "onon 1.1.0 is available: update it with your AUR helper"; app.message != want || app.mode != modeNormal {
 		t.Fatalf("got %q in mode %v, want %q", app.message, app.mode, want)
 	}
 }
@@ -71,7 +71,7 @@ func TestCheckUpdatesSaysHowFarBehindGitBuildsAre(t *testing.T) {
 	withMethod.Method = "aur"
 	setUpdateGlobals(t, withMethod, nil)
 	app := runUpdateCheck(t)
-	if want := "onon is 73 commits behind main: update it with aur"; app.message != want {
+	if want := "onon is 73 commits behind main: update it with your AUR helper"; app.message != want {
 		t.Fatalf("got %q, want %q", app.message, want)
 	}
 
