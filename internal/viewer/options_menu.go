@@ -28,12 +28,15 @@ func (a *App) reloadConfig() {
 	a.message = boolWord(cfg.ConfigPath != "", "config reloaded", "defaults reloaded")
 }
 
-// openConfig opens the config file in the system's text editor, creating
-// it if there is none.
+// openConfig opens the config file in an editor, creating it if there is
+// none.
 func (a *App) openConfig() {
 	path, err := a.runtime.EditableConfigPath()
 	if err == nil {
-		err = openTextFile(path)
+		cmd := editorCommand(a.config.Editor, path)
+		if err = cmd.Start(); err == nil {
+			go cmd.Wait()
+		}
 	}
 	if err != nil {
 		a.message = err.Error()

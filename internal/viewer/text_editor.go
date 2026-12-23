@@ -1,12 +1,10 @@
 package viewer
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"time"
 
@@ -71,10 +69,7 @@ func (e *textEditor) open(command string, wake func()) error {
 	}
 	e.watch.SetOnChange(wake)
 	e.watch.Record(e.path)
-	cmd, err := editorCommand(command, e.path)
-	if err != nil {
-		return err
-	}
+	cmd := editorCommand(command, e.path)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -166,32 +161,19 @@ func (a *App) pollTextEditor() {
 	}
 }
 
-// terminalEditors are the editors that run in a terminal.
-var terminalEditors = []string{"vi", "vim", "nvim", "nano", "pico", "hx", "helix", "kak", "micro", "joe", "mg", "ne", "ed"}
-
-// editorCommand is the command that edits path: the one given, or else the
-// environment's, or else the system's text editor.
-func editorCommand(command, path string) (*exec.Cmd, error) {
-	if command != "" {
-		args := commandArgs(command, path)
-		if len(args) == 0 {
-			return nil, errors.New("no command in the editor option")
-		}
-		return exec.Command(args[0], args[1:]...), nil
+// editorCommand is the command that edits path: the editor option's, or
+// without one the system's text editor.
+func editorCommand(command, path string) *exec.Cmd {
+	if args := commandArgs(command, path); len(args) > 0 {
+		return exec.Command(args[0], args[1:]...)
 	}
-	command = os.Getenv("VISUAL")
-	if command == "" {
-		command = os.Getenv("EDITOR")
+	switch runtime.GOOS {
+	case "darwin":
+		return exec.Command("open", "-t", path)
+	case "windows":
+		return exec.Command("rundll32", "url.dll,FileProtocolHandler", path)
 	}
-	args := commandArgs(command, path)
-	if len(args) == 0 {
-		return textFileCommand(path), nil
-	}
-	name := strings.TrimSuffix(strings.ToLower(filepath.Base(args[0])), ".exe")
-	if !slices.Contains(terminalEditors, name) && !slices.Contains(args, "-nw") {
-		return exec.Command(args[0], args[1:]...), nil
-	}
-	return inTerminal(args, filepath.Dir(path))
+	return exec.Command("xdg-open", path)
 }
 
 // commandArgs splits a command into its arguments, at spaces outside quotes,
@@ -229,33 +211,4 @@ func commandArgs(command, path string) []string {
 		args = append(args, path)
 	}
 	return args
-}
-
-// inTerminal is the command that runs args in a new terminal, with dir for
-// any file it needs.
-func inTerminal(args []string, dir string) (*exec.Cmd, error) {
-	switch runtime.GOOS {
-	case "windows":
-		cmd := exec.Command(args[0], args[1:]...)
-		newConsole(cmd)
-		return cmd, nil
-	case "darwin":
-		// The system runs a .command file in the terminal set to open them.
-		quoted := make([]string, len(args))
-		for i, arg := range args {
-			quoted[i] = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
-		}
-		script := filepath.Join(dir, "edit.command")
-		err := os.WriteFile(script, []byte("#!/bin/sh\nexec "+strings.Join(quoted, " ")+"\n"), 0o700)
-		return exec.Command("open", script), err
-	}
-	for _, terminal := range [][]string{{os.Getenv("TERMINAL"), "-e"}, {"xdg-terminal-exec"}, {"x-terminal-emulator", "-e"}} {
-		if terminal[0] == "" {
-			continue
-		}
-		if _, err := exec.LookPath(terminal[0]); err == nil {
-			return exec.Command(terminal[0], append(terminal[1:], args...)...), nil
-		}
-	}
-	return nil, errors.New("no terminal found for " + args[0] + "; set the editor option")
 }

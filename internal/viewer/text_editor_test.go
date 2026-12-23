@@ -2,9 +2,7 @@ package viewer
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -100,24 +98,6 @@ func TestSecretsAndMissingEditorsOpenNothing(t *testing.T) {
 	}
 }
 
-func TestMacTerminalScriptRunsTheEditor(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("only macOS opens a script")
-	}
-	dir := t.TempDir()
-	out := filepath.Join(dir, "it's $out")
-	cmd, err := inTerminal([]string{"/usr/bin/touch", out}, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := exec.Command(cmd.Args[1]).Run(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(out); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestEditorCommands(t *testing.T) {
 	for command, want := range map[string][]string{
 		"code --wait":                  {"code", "--wait", "/tmp/a b"},
@@ -130,9 +110,9 @@ func TestEditorCommands(t *testing.T) {
 			t.Errorf("%s is %q, want %q", command, got, want)
 		}
 	}
-	t.Setenv("VISUAL", "")
-	t.Setenv("EDITOR", "code -w")
-	if cmd, err := editorCommand("", "f"); err != nil || !slices.Equal(cmd.Args, []string{"code", "-w", "f"}) {
-		t.Errorf("$EDITOR runs %v, %v", cmd, err)
+	// Without one it is the system's text editor, whatever $EDITOR says.
+	t.Setenv("EDITOR", "vi")
+	if args := editorCommand("", "f").Args; args[0] == "vi" || args[len(args)-1] != "f" {
+		t.Errorf("no editor set runs %q", args)
 	}
 }
