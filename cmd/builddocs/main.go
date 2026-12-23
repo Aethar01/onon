@@ -150,7 +150,7 @@ func renderKeyBindings(b *strings.Builder) {
 
 	b.WriteString("\n### Keys\n\n")
 	b.WriteString("A sequence is one or more keys written one after another, such as `gg`, `g?` or `<C-w>j`. Each key must follow the one before within `sequence_timeout_ms`. Digits 1 to 9 start a count, as in `5j`, so binding a sequence that begins with one is an error. `goto_page` goes to the page counted, as in `12g`, and does nothing without a count. `set_mark` and `jump_mark` take the next key as the mark's letter; after `jump_mark`, `'` or its own key again goes to the place before the last jump.\n\n")
-	b.WriteString("`select_text` puts a cursor on the page, at the current search match or where `select_text_start` says, and once it is there starts selecting from it, or stops; after selecting with the mouse, it goes on from that selection instead, with the cursor at the end the mouse was let go at; `select_lines` selects whole lines, and `select_block` the text in the rectangle between the two ends, on one page, which copies as a line for each row with a tab between columns. While the cursor is there, the scrolling, page, search, `copy`, `highlight_selection`, `annotate` and `close` actions move it or act on what it selected (marking the text goes back to the cursor, and `close` stops selecting, then takes the cursor away), whatever keys they are bound to, and it has actions of its own, which do nothing without it: `next_word`, `prev_word` and `word_end`, `line_start` and `line_end`, `next_paragraph` and `prev_paragraph`, and `swap_ends`, which takes it to the other end of the selection. Three of them have default keys that do something else without the cursor, as [bindings for `selecting`](#when-a-key-applies): `0` is `line_start`, `o` is `swap_ends` and `<C-v>` is `select_block`. `annotate` lists the entries of the `annotations` option to mark the selection as one, `add_note` marks it with a note, as `:annotate note` does, and `highlight_selection` highlights it at once in the last colour used, as `:annotate highlight` does; bind a Lua callback that runs `onon.command(\"annotate underline\")` or the like for a key of its own. With nothing selected, `annotate`, `highlight_selection` and `delete_annotation` change or delete the annotation the cursor is on, and `add_note` opens its note, or puts a new one beside the line where there is none, or without the cursor at the pointer; `next_annotation` and `prev_annotation` take the cursor to the next and previous, showing its note; without the cursor they act on the one under the pointer, and scroll to it.\n\n")
+	b.WriteString("`select_text` puts a cursor on the page, at the current search match or where `select_text_start` says, and once it is there starts selecting from it, or stops; after selecting with the mouse, it goes on from that selection instead, with the cursor at the end the mouse was let go at; `select_lines` selects whole lines, and `select_block` the text in the rectangle between the two ends, on one page, which copies as a line for each row with a tab between columns. While the cursor is there, the scrolling, page, search, `copy`, `highlight_selection`, `annotate` and `close` actions move it or act on what it selected (marking the text goes back to the cursor, and `close` stops selecting, then takes the cursor away), whatever keys they are bound to, and it has actions of its own, which do nothing without it: `next_word`, `prev_word` and `word_end`, `line_start` and `line_end`, `next_paragraph` and `prev_paragraph`, and `swap_ends`, which takes it to the other end of the selection. Three of them have default keys that do something else without the cursor, [bound for visual mode](#modes): `0` is `line_start`, `o` is `swap_ends` and `<C-v>` is `select_block`. `annotate` lists the entries of the `annotations` option to mark the selection as one, `add_note` marks it with a note, as `:annotate note` does, and `highlight_selection` highlights it at once in the last colour used, as `:annotate highlight` does; bind a Lua callback that runs `onon.command(\"annotate underline\")` or the like for a key of its own. With nothing selected, `annotate`, `highlight_selection` and `delete_annotation` change or delete the annotation the cursor is on, and `add_note` opens its note, or puts a new one beside the line where there is none, or without the cursor at the pointer; `next_annotation` and `prev_annotation` take the cursor to the next and previous, showing its note; without the cursor they act on the one under the pointer, and scroll to it.\n\n")
 	b.WriteString("Printable keys are written as the character they type with the current keyboard layout, so on a US keyboard Shift+1 is `!`. Letters are case-sensitive: `J` is Shift+j, or j with Caps Lock on. On layouts without Latin letters, letter keys are read as their QWERTY letters. Write `<` as `<lt>`.\n\n")
 	b.WriteString("Other keys are written by name in angle brackets. Names are case-insensitive.\n\n")
 	b.WriteString("| Name | Key |\n|---|---|\n")
@@ -172,11 +172,12 @@ func renderKeyBindings(b *strings.Builder) {
 		names, aliases = nil, nil
 	}
 
-	b.WriteString("\n### When a key applies\n\n")
-	b.WriteString("A binding made with `when` is used only in that situation, and there in place of the key's other binding, so one key can do two things: `onon.bind(\"o\", onon.swap_ends, { when = \"selecting\" })` leaves `o` for the outline everywhere else. `onon.unbind(\"o\", { when = \"selecting\" })` takes it away again, and the key does the same everywhere. `:keybinds` shows the situation after the key, as `o (selecting)`.\n\n")
-	b.WriteString("| `when` | Applies |\n|---|---|\n")
-	b.WriteString("| `\"typing\"` | While text is typed: in a prompt, a field of a view, or the search of a list. It takes one key that types nothing, such as `<C-g>` or `<F2>`. |\n")
-	b.WriteString("| `\"selecting\"` | While `select_text`'s cursor is on the page and no prompt or menu is open over it. |\n")
+	b.WriteString("\n### Modes\n\n")
+	b.WriteString("As in Vim, a binding can be for a mode: `onon.bind(\"o\", onon.swap_ends, { mode = \"v\" })` has `o` go to the other end of the selection in visual mode, and leaves it for the outline elsewhere. `mode` is a mode's name or its first letter, or a list of them, as `{ \"n\", \"v\" }`. A binding made without one is for every mode, and one for the mode the keys are in is used in place of it. `onon.unbind(\"o\", { mode = \"v\" })` takes only that one away. `:keybinds` shows the mode after the key, as `o (visual)`, and `onon.mode()` gives the current one.\n\n")
+	b.WriteString("| Mode | Letter | While |\n|---|---|---|\n")
+	b.WriteString("| `visual` | `v` | `select_text`'s cursor is on the page, selecting or not, and no prompt or menu is over it. |\n")
+	b.WriteString("| `insert` | `i` | Text is typed: in any prompt, the command line and search included, a field of a view, or the search of a list. A binding for it takes one key that types nothing, such as `<C-g>` or `<F2>`. |\n")
+	b.WriteString("| `normal` | `n` | Neither of the others, menus included. |\n")
 
 	b.WriteString("\n### Modifiers\n\n")
 	b.WriteString("Modifiers go inside the brackets before the key name, as in `<C-p>`, `<C-S-Tab>`, `<A-Left>` or `<D-c>`.\n\n")
@@ -204,21 +205,20 @@ func renderKeyBindings(b *strings.Builder) {
 	b.WriteString("A bound button event replaces that button's built-in behaviour, such as text selection and following links on the left button. Wheel directions scroll smoothly only while they are bound to their default scroll actions.\n")
 
 	b.WriteString("\n### Editing a prompt\n\n")
-	b.WriteString("While a prompt is open, these keys edit its text before any binding of theirs runs, but one for `typing`. On every system, Left and Right move a character and with Ctrl a word, Home and End go to the ends of the line and with Ctrl of the text, Shift with any of them selects, Backspace and Delete delete a character and with Ctrl a word, `<C-w>` deletes the word before the cursor, and `<C-v>` pastes. Up and Down step through the prompt's history, or in a prompt of more than one line move by line. `<C-a>` on Windows and Linux, and `<D-a>` on macOS, selects all of it.\n\n")
-	b.WriteString("Other keys run their bindings. `confirm` (`<CR>`) finishes the text and `close` (`<Esc>`) drops it. In a note, or a form's field that takes more than one line, `new_line` (`<S-CR>`) starts a new one, which takes the prompt out of the status bar into a box; `expand_prompt` does that on its own, and puts it back. `edit_in_editor` opens the text in the editor the `editor` option names, and takes back what is saved there each time it is saved; its key, `<C-g>`, is a [binding for `typing`](#when-a-key-applies), which come before the editing keys above too. `new_line` and `edit_in_editor` work in the fields of plugins' views too, and `onon.prompt` asks a question of its own in a prompt.\n\n")
+	b.WriteString("While a prompt is open, these keys edit its text before any binding of theirs runs, but one for [insert mode](#modes). On every system, Left and Right move a character and with Ctrl a word, Home and End go to the ends of the line and with Ctrl of the text, Shift with any of them selects, Backspace and Delete delete a character and with Ctrl a word, `<C-w>` deletes the word before the cursor, and `<C-v>` pastes. Up and Down step through the prompt's history, or in a prompt of more than one line move by line. `<C-a>` on Windows and Linux, and `<D-a>` on macOS, selects all of it.\n\n")
+	b.WriteString("Other keys run their bindings. `confirm` (`<CR>`) finishes the text and `close` (`<Esc>`) drops it. In a note, or a form's field that takes more than one line, `new_line` (`<S-CR>`) starts a new one, which takes the prompt out of the status bar into a box; `expand_prompt` does that on its own, and puts it back. `edit_in_editor` opens the text in the editor the `editor` option names, and takes back what is saved there each time it is saved; its key, `<C-g>`, is [bound for insert mode](#modes), and such bindings come before the editing keys above too. `new_line` and `edit_in_editor` work in the fields of plugins' views too, and `onon.prompt` asks a question of its own in a prompt.\n\n")
 	b.WriteString("On macOS, prompts also edit as Mac text fields do: Option with Left, Right, Backspace or Delete works by word, Cmd with Left or Right goes to the ends of the line, and with Up or Down of the text, Cmd-Backspace deletes to the start of the line, and `<C-a>`, `<C-e>`, `<C-b>`, `<C-f>`, `<C-h>`, `<C-d>` and `<C-k>` work as in Emacs.\n\n")
 }
 
-// defaultKeys lists action's keys everywhere, those for one situation saying
-// so.
+// defaultKeys lists action's keys everywhere, those for one mode saying so.
 func defaultKeys(action actions.Action) string {
 	var list []string
 	if len(action.Keys) > 0 {
 		list = append(list, markdownCodeList(action.Keys))
 	}
-	for _, when := range keys.Situations {
-		if own := action.When[when]; len(own) > 0 {
-			list = append(list, markdownCodeList(own)+" ("+when+")")
+	for _, mode := range keys.Modes {
+		if own := action.Modes[mode]; len(own) > 0 {
+			list = append(list, markdownCodeList(own)+" ("+mode+")")
 		}
 	}
 	return strings.Join(list, ", ")
@@ -268,9 +268,9 @@ func renderExampleConfig() string {
 		for _, key := range action.Keys {
 			fmt.Fprintf(&b, "onon.bind(%q, onon.%s)\n", key, action.Name)
 		}
-		for _, when := range keys.Situations {
-			for _, key := range action.When[when] {
-				fmt.Fprintf(&b, "onon.bind(%q, onon.%s, { when = %q })\n", key, action.Name, when)
+		for _, mode := range keys.Modes {
+			for _, key := range action.Modes[mode] {
+				fmt.Fprintf(&b, "onon.bind(%q, onon.%s, { mode = %q })\n", key, action.Name, mode)
 			}
 		}
 	}

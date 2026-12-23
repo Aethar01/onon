@@ -15,12 +15,9 @@ import (
 
 const addKeyLabel = "Add a key…"
 
-// addKeyWhenLabels are the buttons for a key for one situation alone, offered
-// for the actions that come with one.
-var addKeyWhenLabels = map[string]string{
-	keys.Typing:    "Add a key for typing…",
-	keys.Selecting: "Add a key for selecting…",
-}
+// addKeyModeLabel is the button for a key for one mode alone, offered for the
+// actions that come with one.
+func addKeyModeLabel(mode string) string { return "Add a key for " + mode + " mode…" }
 
 // The keybind menu lists every action with the keys bound to it. Choosing
 // one opens its keys beside it, under a button or two for a new one:
@@ -38,9 +35,9 @@ type keybindMenuState struct {
 	captured   []string
 	capturedAt time.Time
 	// captureKey is the binding capture began on, which the keys captured
-	// replace, or empty for a new one, and captureWhen the situation it is
-	// for, whatever is chosen while they are pressed.
-	captureKey, captureWhen string
+	// replace, or empty for a new one, and captureMode the mode it is for,
+	// whatever is chosen while they are pressed.
+	captureKey, captureMode string
 }
 
 func (a *App) toggleKeybindMenu() {
@@ -146,10 +143,10 @@ func (a *App) chooseKeybindRow(row uiRow) {
 	if m.capturing {
 		return // the keys being pressed are for the row already chosen
 	}
-	m.capturing, m.captured, m.captureKey, m.captureWhen = true, nil, "", row.value
+	m.capturing, m.captured, m.captureKey, m.captureMode = true, nil, "", row.value
 	if !row.button {
 		m.captureKey = row.value
-		m.captureWhen, _ = keys.SplitBinding(row.value)
+		m.captureMode, _ = keys.SplitBinding(row.value)
 	}
 	a.refreshKeybindRows()
 }
@@ -207,9 +204,9 @@ func (a *App) refreshKeybindRows() {
 	if m.keysView != nil {
 		m.keys = bound[m.action]
 		rows := []uiRow{{text: addKeyLabel, button: true}}
-		for _, when := range keys.Situations {
-			if actions.HasKeysFor(m.action, when) {
-				rows = append(rows, uiRow{text: addKeyWhenLabels[when], value: when, button: true})
+		for _, mode := range keys.Modes {
+			if actions.HasKeysFor(m.action, mode) {
+				rows = append(rows, uiRow{text: addKeyModeLabel(mode), value: mode, button: true})
 			}
 		}
 		for _, name := range m.keys {
@@ -224,7 +221,7 @@ func (a *App) refreshKeybindRows() {
 				if m.captureKey != "" {
 					return !r.button && r.value == m.captureKey
 				}
-				return r.button && r.value == m.captureWhen
+				return r.button && r.value == m.captureMode
 			})
 			i = max(i, 0)
 			rows[i].secondary = "press keys, Esc cancels"
@@ -295,7 +292,7 @@ func (a *App) rebindSelectedKey(key string) {
 		a.refreshKeybindRows()
 		return
 	}
-	name := keys.BindingName(m.captureWhen, key)
+	name := keys.BindingName(m.captureMode, key)
 	var err error
 	if m.captureKey == "" {
 		err = a.runtime.SetKeyBinding(name, m.action)

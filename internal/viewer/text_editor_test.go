@@ -92,7 +92,7 @@ view = onon.ui.create({
 view:show()`)
 	view := app.activeUIView()
 	drawLuaView(t, app, view)
-	app.sequenceLookup = map[string]string{"<C-g>": "goto_page_prompt", "typing <C-g>": "edit_in_editor"}
+	app.sequenceLookup = map[string]string{"<C-g>": "goto_page_prompt", "insert <C-g>": "edit_in_editor"}
 	app.viewKey(view, keyDown(sdl.KeycodeG, sdl.KeymodCtrl))
 	if app.textEditor == nil {
 		t.Fatalf("Ctrl-G opened no editor: %q", app.message)

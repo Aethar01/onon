@@ -23,8 +23,8 @@ func (r *Runtime) SetKeyBinding(name, action string) error {
 	if err != nil {
 		return err
 	}
-	when, key := keys.SplitBinding(name)
-	if err := r.setKeyBinding(when, key, action); err != nil {
+	mode, key := keys.SplitBinding(name)
+	if err := r.setKeyBinding(mode, key, action); err != nil {
 		return err
 	}
 	return storeKeyBindings(map[string]string{name: action})
@@ -48,8 +48,8 @@ func (r *Runtime) RebindKey(old, name, action string) error {
 		return err
 	}
 	// The new one first, so that a key that cannot be bound leaves the old.
-	when, key := keys.SplitBinding(name)
-	if err := r.setKeyBinding(when, key, action); err != nil {
+	mode, key := keys.SplitBinding(name)
+	if err := r.setKeyBinding(mode, key, action); err != nil {
 		return err
 	}
 	if old == name {
@@ -91,12 +91,12 @@ func (r *Runtime) applyStoredKeyBindings() {
 	sort.Strings(names)
 	var invalid []string
 	for _, key := range names {
-		when, sequence := keys.SplitBinding(key)
+		mode, sequence := keys.SplitBinding(key)
 		var err error
 		if action := stored[key]; action == "" {
-			err = r.unbindKey(when, sequence)
+			err = r.unbindKey(mode, sequence)
 		} else {
-			err = r.setKeyBinding(when, sequence, action)
+			err = r.setKeyBinding(mode, sequence, action)
 		}
 		if err != nil {
 			log.Printf("stored keybindings: dropping %q: %v", key, err)

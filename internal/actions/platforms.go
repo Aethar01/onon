@@ -86,7 +86,7 @@ func DefaultBindings() map[string]string {
 }
 
 // DefaultBindingsFor returns the default key bindings on goos, by their names
-// in the keys package: every action's Keys and those it has for one situation,
+// in the keys package: every action's Keys and those it has for one mode,
 // and the system's own keys when it has some.
 func DefaultBindingsFor(goos string) map[string]string {
 	bindings := map[string]string{}
@@ -94,9 +94,9 @@ func DefaultBindingsFor(goos string) map[string]string {
 		for _, key := range action.Keys {
 			bindings[key] = action.Name
 		}
-		for when, own := range action.When {
+		for mode, own := range action.Modes {
 			for _, key := range own {
-				bindings[keys.BindingName(when, key)] = action.Name
+				bindings[keys.BindingName(mode, key)] = action.Name
 			}
 		}
 	}

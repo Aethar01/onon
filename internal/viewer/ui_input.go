@@ -189,7 +189,7 @@ func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 		return false
 	}
 	field, multiline := view.fields[target.id], a.takesLines(target)
-	if !a.boundForTyping(name) {
+	if !a.boundForInsert(name) {
 		switch name {
 		case "<CR>", "<C-CR>", "<D-CR>":
 			if view.onSubmit != nil {

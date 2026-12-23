@@ -28,7 +28,7 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 	}
 	if a.mode != modeNormal {
 		key, ok := keyToken(e)
-		if (!ok || !a.boundForTyping(keyName(key))) && a.editPromptKey(e) {
+		if (!ok || !a.boundForInsert(keyName(key))) && a.editPromptKey(e) {
 			return
 		}
 		a.actionRepeated = e.Repeat

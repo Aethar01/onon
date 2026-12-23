@@ -87,7 +87,7 @@ func (a *App) rowEditKey(view *uiView, key keys.Key, token string) {
 		a.finishRowEdit(view, false)
 		return
 	}
-	if !a.handleUIEditKey(view, key, token) && a.boundForTyping(token) {
+	if !a.handleUIEditKey(view, key, token) && a.boundForInsert(token) {
 		a.runAction(action)
 	}
 }

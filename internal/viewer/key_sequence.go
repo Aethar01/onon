@@ -57,40 +57,37 @@ func (a *App) setKeyBindings(bindings map[string]string) {
 	a.sequencePrefixes = map[string]struct{}{}
 	for binding := range bindings {
 		// The configuration stores only sequences that parse.
-		when, sequence := keys.SplitBinding(binding)
+		mode, sequence := keys.SplitBinding(binding)
 		seq, _ := keys.ParseSequence(sequence)
 		for n := 1; n < len(seq); n++ {
-			a.sequencePrefixes[keys.BindingName(when, keys.Format(seq[:n]))] = struct{}{}
+			a.sequencePrefixes[keys.BindingName(mode, keys.Format(seq[:n]))] = struct{}{}
 		}
 	}
 	a.updateMenuBar()
 }
 
-// keySituation is the situation the keys are used in now, which bindings can
-// be for, or "" for none.
-func (a *App) keySituation() string {
+// keyMode is the mode the keys are used in now, one of keys.Modes.
+func (a *App) keyMode() string {
 	if a.mode != modeNormal {
-		return keys.Typing
+		return keys.Insert
 	}
 	if view := a.keyView(); view != nil {
 		if _, ok := a.uiEditTarget(); ok || view.searching {
-			return keys.Typing
+			return keys.Insert
 		}
-		return ""
+		return keys.Normal
 	}
 	if a.caret != nil {
-		return keys.Selecting
+		return keys.Visual
 	}
-	return ""
+	return keys.Normal
 }
 
-// boundAction is the action sequence is bound to now: in the situation the
-// keys are used in, or else in any.
+// boundAction is the action sequence is bound to now: in the mode the keys are
+// used in, or else in every one.
 func (a *App) boundAction(sequence string) (string, bool) {
-	if when := a.keySituation(); when != "" {
-		if action, ok := a.sequenceLookup[keys.BindingName(when, sequence)]; ok {
-			return action, true
-		}
+	if action, ok := a.sequenceLookup[keys.BindingName(a.keyMode(), sequence)]; ok {
+		return action, true
 	}
 	action, ok := a.sequenceLookup[sequence]
 	return action, ok
@@ -102,19 +99,17 @@ func (a *App) boundTo(sequence, action string) bool {
 	return ok && bound == action
 }
 
-// boundForTyping reports whether key has a binding for typing alone, which
+// boundForInsert reports whether key has a binding for insert mode alone, which
 // comes before what the key does to the text.
-func (a *App) boundForTyping(key string) bool {
-	_, ok := a.sequenceLookup[keys.BindingName(keys.Typing, key)]
+func (a *App) boundForInsert(key string) bool {
+	_, ok := a.sequenceLookup[keys.BindingName(keys.Insert, key)]
 	return ok
 }
 
 // hasPrefix reports whether a longer sequence bound now starts with joined.
 func (a *App) hasPrefix(joined string) bool {
-	if when := a.keySituation(); when != "" {
-		if _, ok := a.sequencePrefixes[keys.BindingName(when, joined)]; ok {
-			return true
-		}
+	if _, ok := a.sequencePrefixes[keys.BindingName(a.keyMode(), joined)]; ok {
+		return true
 	}
 	_, ok := a.sequencePrefixes[joined]
 	return ok

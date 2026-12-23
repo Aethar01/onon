@@ -3,22 +3,23 @@ package keys
 import "testing"
 
 func TestBindingNames(t *testing.T) {
-	for _, tt := range []struct{ when, key, name, label string }{
+	for _, tt := range []struct{ mode, key, name, label string }{
 		{"", "<c-G>", "<C-g>", "<C-g>"},
 		{"", "g g", "g<Space>g", "g<Space>g"},
-		{Typing, "<c-G>", "typing <C-g>", "<C-g> (typing)"},
-		{Selecting, "gg", "selecting gg", "gg (selecting)"},
+		{Insert, "<c-G>", "insert <C-g>", "<C-g> (insert)"},
+		{"n", "gg", "normal gg", "gg (normal)"},
+		{"v", "gg", "visual gg", "gg (visual)"},
 	} {
-		name, err := NewBinding(tt.when, tt.key)
+		name, err := NewBinding(tt.mode, tt.key)
 		if err != nil || name != tt.name || BindingLabel(name) != tt.label {
-			t.Errorf("NewBinding(%q, %q) = %q, %v, label %q", tt.when, tt.key, name, err, BindingLabel(name))
+			t.Errorf("NewBinding(%q, %q) = %q, %v, label %q", tt.mode, tt.key, name, err, BindingLabel(name))
 		}
 		if again, err := NewBinding(SplitBinding(name)); err != nil || again != name {
 			t.Errorf("%q comes back as %q, %v", name, again, err)
 		}
 	}
 	if _, err := NewBinding("sleeping", "a"); err == nil {
-		t.Error("an unknown situation was taken")
+		t.Error("an unknown mode was taken")
 	}
 }
 

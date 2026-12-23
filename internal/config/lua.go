@@ -798,10 +798,10 @@ func (r *Runtime) registerCallback(fn *lua.LFunction) string {
 }
 
 // setKeyBinding stores a binding under the key's canonical name, so every
-// spelling of a key replaces, and unbindKey removes, the same entry. when is
-// the situation it is for, as keys.Situations has them, or "" for any.
-func (r *Runtime) setKeyBinding(when, key, action string) error {
-	name, err := checkBinding(when, key)
+// spelling of a key replaces, and unbindKey removes, the same entry. mode is the
+// one it is for, as keys.Modes has them, or "" for every one.
+func (r *Runtime) setKeyBinding(mode, key, action string) error {
+	name, err := checkBinding(mode, key)
 	if err != nil {
 		return err
 	}
@@ -812,8 +812,8 @@ func (r *Runtime) setKeyBinding(when, key, action string) error {
 
 // checkBinding is the name of a binding, or an error for one that could never
 // run.
-func checkBinding(when, key string) (string, error) {
-	name, err := keys.NewBinding(when, key)
+func checkBinding(mode, key string) (string, error) {
+	name, err := keys.NewBinding(mode, key)
 	if err != nil {
 		return "", err
 	}
@@ -821,11 +821,11 @@ func checkBinding(when, key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if when != keys.Typing {
+	if mode, _ := keys.SplitBinding(name); mode != keys.Insert {
 		return name, checkFirstKey(seq[0])
 	}
 	if len(seq) > 1 || seq[0].Types() {
-		return "", fmt.Errorf("a binding for typing takes one key that types nothing, such as <C-g>")
+		return "", fmt.Errorf("a binding for insert mode takes one key that types nothing, such as <C-g>")
 	}
 	return name, nil
 }
@@ -839,8 +839,8 @@ func checkFirstKey(key keys.Key) error {
 	return nil
 }
 
-func (r *Runtime) unbindKey(when, key string) error {
-	name, err := keys.NewBinding(when, key)
+func (r *Runtime) unbindKey(mode, key string) error {
+	name, err := keys.NewBinding(mode, key)
 	if err != nil {
 		return err
 	}

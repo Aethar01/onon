@@ -18,25 +18,25 @@ import (
 //     sequence, such as `j`, `<PgDn>`, `<C-p>`, or `gg`. See
 //     [Key and mouse names](#key-and-mouse-names).
 //   - action: A bindable action such as onon.next_page, or a Lua callback.
-//   - opts: Optional table. `when` is the situation the binding is for:
-//     `"typing"` or `"selecting"`; see [When a key applies](#when-a-key-applies).
-//     Left out, it is for any.
+//   - opts: Optional table. `mode` is the mode the binding is for, `"n"`, `"v"`
+//     or `"i"` as in Vim, or a list of them; see [Modes](#modes). Left out, it
+//     is for every mode.
 //
 // # Returns
 //
 // Nothing. A later binding replaces an earlier binding for the same key and
-// situation.
+// mode.
 //
 // # Errors
 //
-// Raises an error when the key, action or situation is invalid.
+// Raises an error when the key, action or mode is invalid.
 //
 // # Example
 //
 //	onon.bind("<C-p>", function()
 //	  onon.page(1)
 //	end)
-//	onon.bind("<C-e>", onon.edit_in_editor, { when = "typing" })
+//	onon.bind("<C-e>", onon.edit_in_editor, { mode = "i" })
 func luaBind(rt *Runtime) lua.LGFunction {
 	return func(L *lua.LState) int {
 		key := L.CheckString(1)
@@ -45,8 +45,10 @@ func luaBind(rt *Runtime) lua.LGFunction {
 		if err != nil {
 			L.RaiseError("bind %q: %v", key, err)
 		}
-		if err := rt.setKeyBinding(luaWhen(L, "bind", 3), key, actionName); err != nil {
-			L.RaiseError("bind %q: %v", key, err)
+		for _, mode := range luaModes(L, "bind", 3) {
+			if err := rt.setKeyBinding(mode, key, actionName); err != nil {
+				L.RaiseError("bind %q: %v", key, err)
+			}
 		}
 		return 0
 	}
@@ -57,8 +59,8 @@ func luaBind(rt *Runtime) lua.LGFunction {
 // # Parameters
 //
 //   - key: The key or key sequence to remove.
-//   - opts: Optional table. `when` is the situation of the binding to remove,
-//     as in `onon.bind`; without it, the one for any situation is.
+//   - opts: Optional table. `mode` is the mode of the binding to remove, or a
+//     list, as in `onon.bind`; without it, the one for every mode is.
 //
 // # Returns
 //
@@ -66,33 +68,48 @@ func luaBind(rt *Runtime) lua.LGFunction {
 //
 // # Errors
 //
-// Raises an error when the key or situation is invalid.
+// Raises an error when the key or mode is invalid.
 //
 // # Example
 //
 //	onon.unbind("<C-p>")
-//	onon.unbind("<C-g>", { when = "typing" })
+//	onon.unbind("<C-g>", { mode = "i" })
 func luaUnbind(rt *Runtime) lua.LGFunction {
 	return func(L *lua.LState) int {
 		key := L.CheckString(1)
-		if err := rt.unbindKey(luaWhen(L, "unbind", 2), key); err != nil {
-			L.RaiseError("unbind %q: %v", key, err)
+		for _, mode := range luaModes(L, "unbind", 2) {
+			if err := rt.unbindKey(mode, key); err != nil {
+				L.RaiseError("unbind %q: %v", key, err)
+			}
 		}
 		return 0
 	}
 }
 
-// luaWhen is the when of the options of bind or unbind, argument n.
-func luaWhen(L *lua.LState, name string, n int) string {
-	when := L.OptTable(n, L.NewTable()).RawGetString("when")
-	if when == lua.LNil {
-		return ""
+// luaModes is the modes the options of bind or unbind, argument n, name, or ""
+// for every one.
+func luaModes(L *lua.LState, name string, n int) []string {
+	value := L.OptTable(n, L.NewTable()).RawGetString("mode")
+	if value == lua.LNil {
+		return []string{""}
 	}
-	text, ok := when.(lua.LString)
-	if !ok || text == "" {
-		L.RaiseError("%s: when must be one of %s", name, strings.Join(keys.Situations, ", "))
+	list, ok := value.(*lua.LTable)
+	if !ok {
+		list = L.NewTable()
+		list.Append(value)
 	}
-	return string(text)
+	var modes []string
+	list.ForEach(func(_, value lua.LValue) {
+		mode, err := keys.ParseMode(value.String())
+		if err != nil {
+			L.RaiseError("%s: %v", name, err)
+		}
+		modes = append(modes, mode)
+	})
+	if len(modes) == 0 {
+		L.RaiseError("%s: mode is an empty list", name)
+	}
+	return modes
 }
 
 // luaBindMouse binds a mouse event to an action or Lua callback.
@@ -511,7 +528,9 @@ func luaVersion(L *lua.LState) int {
 //
 // # Returns
 //
-// The current input mode: normal, command, goto, or search; nil without a viewer host.
+// The current input mode: normal; visual, with `select_text`'s cursor on the
+// page; command, goto or search, in those prompts; or insert, where any other
+// text is typed. nil without a viewer host.
 //
 // # Example
 //

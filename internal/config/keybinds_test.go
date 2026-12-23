@@ -121,23 +121,25 @@ print("not written by onon")
 	}
 }
 
-func TestBindingsForASituation(t *testing.T) {
+func TestBindingsForAMode(t *testing.T) {
 	setTestDataDir(t)
 	dir := t.TempDir()
 	config := `
-onon.bind("<c-e>", onon.edit_in_editor, { when = "typing" })
+onon.bind("<c-e>", onon.edit_in_editor, { mode = "i" })
 onon.bind("<C-e>", onon.quit)
-onon.unbind("<C-g>", { when = "typing" })
+onon.unbind("<C-g>", { mode = "insert" })
 onon.unbind("0")
+onon.bind("t", onon.next_word, { mode = { "n", "visual" } })
 `
 	if err := os.WriteFile(filepath.Join(dir, "config.lua"), []byte(config), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	rt := openKeybindRuntime(t, dir, OpenOptions{})
 	want := map[string]string{
-		"typing <C-e>": "edit_in_editor", "<C-e>": "quit",
-		"typing <C-g>": "", "<C-g>": "goto_page_prompt",
-		"0": "", "selecting 0": "line_start",
+		"insert <C-e>": "edit_in_editor", "<C-e>": "quit",
+		"insert <C-g>": "", "<C-g>": "goto_page_prompt",
+		"0": "", "visual 0": "line_start",
+		"t": "", "normal t": "next_word", "visual t": "next_word", "insert t": "",
 	}
 	for name, action := range want {
 		if got := rt.Config().KeyBindings[name]; got != action {
@@ -145,27 +147,27 @@ onon.unbind("0")
 		}
 	}
 	for _, code := range []string{
-		`onon.bind("a", onon.quit, { when = "typing" })`, `onon.bind("<A-a>", onon.quit, { when = "typing" })`,
-		`onon.bind("<C-a><C-b>", onon.quit, { when = "typing" })`, `onon.bind("5a", onon.quit, { when = "selecting" })`,
-		`onon.bind("a", onon.quit, { when = "sleeping" })`, `onon.bind("a", onon.quit, { when = true })`,
-		`onon.unbind("a", { when = "" })`,
+		`onon.bind("a", onon.quit, { mode = "insert" })`, `onon.bind("<A-a>", onon.quit, { mode = "insert" })`,
+		`onon.bind("<C-a><C-b>", onon.quit, { mode = "insert" })`, `onon.bind("5a", onon.quit, { mode = "v" })`,
+		`onon.bind("a", onon.quit, { mode = "sleeping" })`, `onon.bind("a", onon.quit, { mode = true })`,
+		`onon.unbind("a", { mode = {} })`,
 	} {
 		if _, err := rt.Eval(code); err == nil {
 			t.Errorf("%s was taken", code)
 		}
 	}
 	// Changed in the viewer, one is kept as it was bound.
-	if err := rt.RebindKey("selecting o", "selecting <C-l>", "swap_ends"); err != nil {
+	if err := rt.RebindKey("visual o", "visual <C-l>", "swap_ends"); err != nil {
 		t.Fatal(err)
 	}
-	if err := rt.RebindKey("typing <C-e>", "typing x", "edit_in_editor"); err == nil || rt.Config().KeyBindings["typing <C-e>"] == "" {
+	if err := rt.RebindKey("insert <C-e>", "insert x", "edit_in_editor"); err == nil || rt.Config().KeyBindings["insert <C-e>"] == "" {
 		t.Errorf("a key that cannot be bound replaced one: %v", err)
 	}
 	if err := rt.Reload(); err != nil {
 		t.Fatal(err)
 	}
 	bindings := rt.Config().KeyBindings
-	if _, kept := bindings["selecting o"]; kept || bindings["selecting <C-l>"] != "swap_ends" || bindings["o"] != "outline" {
-		t.Errorf("rebound, selecting has o = %q and <C-l> = %q, and o is %q", bindings["selecting o"], bindings["selecting <C-l>"], bindings["o"])
+	if _, kept := bindings["visual o"]; kept || bindings["visual <C-l>"] != "swap_ends" || bindings["o"] != "outline" {
+		t.Errorf("rebound, visual mode has o = %q and <C-l> = %q, and o is %q", bindings["visual o"], bindings["visual <C-l>"], bindings["o"])
 	}
 }

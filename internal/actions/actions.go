@@ -6,9 +6,8 @@ type Action struct {
 	Name      string
 	Countable bool
 	Keys      []string
-	// When are its keys for one situation alone, by its name in the keys
-	// package.
-	When map[string][]string
+	// Modes are its keys for one mode alone, by its name in the keys package.
+	Modes map[string][]string
 }
 
 var registry = []Action{
@@ -43,7 +42,7 @@ var registry = []Action{
 	{Name: "confirm", Keys: []string{"<CR>"}},
 	{Name: "new_line", Keys: []string{"<S-CR>"}},
 	{Name: "expand_prompt"},
-	{Name: "edit_in_editor", When: map[string][]string{keys.Typing: {"<C-g>"}}},
+	{Name: "edit_in_editor", Modes: map[string][]string{keys.Insert: {"<C-g>"}}},
 	{Name: "zoom_in", Countable: true, Keys: []string{"+", "="}},
 	{Name: "zoom_out", Countable: true, Keys: []string{"-"}},
 	{Name: "reset_zoom", Keys: []string{"0"}},
@@ -60,15 +59,15 @@ var registry = []Action{
 	{Name: "clear_search"},
 	{Name: "select_text", Keys: []string{"v"}},
 	{Name: "select_lines", Keys: []string{"V"}},
-	{Name: "select_block", When: map[string][]string{keys.Selecting: {"<C-v>"}}},
+	{Name: "select_block", Modes: map[string][]string{keys.Visual: {"<C-v>"}}},
 	{Name: "next_word", Countable: true, Keys: []string{"w"}},
 	{Name: "prev_word", Countable: true, Keys: []string{"b"}},
 	{Name: "word_end", Countable: true, Keys: []string{"e"}},
-	{Name: "line_start", Keys: []string{"^"}, When: map[string][]string{keys.Selecting: {"0"}}},
+	{Name: "line_start", Keys: []string{"^"}, Modes: map[string][]string{keys.Visual: {"0"}}},
 	{Name: "line_end", Keys: []string{"$"}},
 	{Name: "next_paragraph", Countable: true, Keys: []string{"}"}},
 	{Name: "prev_paragraph", Countable: true, Keys: []string{"{"}},
-	{Name: "swap_ends", When: map[string][]string{keys.Selecting: {"o"}}},
+	{Name: "swap_ends", Modes: map[string][]string{keys.Visual: {"o"}}},
 	{Name: "highlight_selection", Keys: []string{"H"}},
 	{Name: "annotate", Keys: []string{"i"}},
 	{Name: "add_note", Keys: []string{"gn"}},
@@ -138,8 +137,7 @@ func IsCountable(name string) bool {
 	return ok && action.Countable
 }
 
-// HasKeysFor reports whether the action name comes with keys for the situation
-// when alone.
-func HasKeysFor(name, when string) bool {
-	return len(byName[name].When[when]) > 0
+// HasKeysFor reports whether the action name comes with keys for mode alone.
+func HasKeysFor(name, mode string) bool {
+	return len(byName[name].Modes[mode]) > 0
 }
