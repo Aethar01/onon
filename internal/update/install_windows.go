@@ -117,8 +117,10 @@ func (s staging) Install(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Kept until this process quits, unless the installer gives up.
-	cmd := exec.Command(s.setup, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL",
+	// Kept until this process quits, unless the installer gives up. It may
+	// show message boxes, which only errors do: onon has quit by then, so
+	// nothing else could tell of them.
+	cmd := exec.Command(s.setup, "/SILENT", "/NORESTART", "/NOCANCEL",
 		s.scope, "/DIR="+s.dir, "/WAITFOR="+name)
 	if err := cmd.Start(); err != nil {
 		windows.CloseHandle(mutex)
