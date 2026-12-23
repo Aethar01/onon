@@ -300,8 +300,8 @@ onon.ui.create({
 			tb.Fatal(err)
 		}
 		return app, func(int) {
-			app.pendingRedraw = true
-			if err := app.drawFrame(); err != nil {
+			app.beginMotionFrame()
+			if err := app.drawUIViews(app.renderer); err != nil {
 				tb.Fatal(err)
 			}
 		}
