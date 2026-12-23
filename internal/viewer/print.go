@@ -166,7 +166,7 @@ func (a *App) choosePrintRow(view *uiView, row uiRow) {
 		a.pickPrinter(a.printers.names, a.refreshPrintDialog)
 	case "pages":
 		a.editRow(view, row.index, s.pages, uiRowEdit{
-			placeholder: "all", change: refresh, cancel: (*App).refreshPrintDialog,
+			hint: "such as 1-3,5", placeholder: "all", change: refresh, cancel: (*App).refreshPrintDialog,
 			done: func(a *App, text string) {
 				s.pages = strings.ReplaceAll(text, " ", "")
 				a.refreshPrintDialog()
