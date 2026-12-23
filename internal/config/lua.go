@@ -615,6 +615,7 @@ func newLuaView(L *lua.LState, rt *Runtime, overlay UIOverlay) *lua.LTable {
 		}
 		return 1
 	}))
+	rt.watchLua(view)
 	return view
 }
 

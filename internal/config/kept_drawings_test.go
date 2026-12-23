@@ -185,3 +185,60 @@ func TestFunctionsWithHiddenStateAreNotKept(t *testing.T) {
 		t.Fatalf("ran %d times in 50 draws", got)
 	}
 }
+
+func TestDrawFunctionsReadingAViewRun(t *testing.T) {
+	for name, body := range map[string]string{
+		"a view":   `if view:focused() then canvas:rect(0, 0, 1, 1, "accent") end`,
+		"a handle": `if timer:active() then canvas:rect(0, 0, 1, 1, "accent") end`,
+	} {
+		d := newDrawTester(t, body)
+		if err := d.rt.state.DoString(`
+view = onon.ui.create({ rows = { "a" } })
+timer = onon.config.timer:after(60000, function() end)`); err != nil {
+			t.Fatal(err)
+		}
+		for range 5 {
+			d.draw(&sizedCanvas{})
+		}
+		if got := d.runs(); got != 5 {
+			t.Errorf("one reading %s ran %d times in 5", name, got)
+		}
+	}
+}
+
+// viewCanvas draws a row where a view's draw function calls default, as the
+// viewer does.
+type viewCanvas struct {
+	sizedCanvas
+	d   *drawTester
+	row string
+}
+
+func (c *viewCanvas) Default() { c.row = c.d.draw(&sizedCanvas{}) }
+
+func TestElementsInAViewFollowWhatItsDrawingChanges(t *testing.T) {
+	// The view is the first to draw at all, so nothing is kept for its depth.
+	d := newDrawTester(t, `canvas:text(0, 0, label, "muted")`)
+	fn, err := d.rt.state.LoadString(`
+local canvas = ...
+frames = (frames or 0) + 1
+label = frames < 5 and "before" or "after"
+canvas:default()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.rt.callbacks["view"] = fn
+	for frame := 1; frame <= 6; frame++ {
+		want := "before"
+		if frame >= 5 {
+			want = "after"
+		}
+		canvas := &viewCanvas{d: d}
+		if _, err := d.rt.RunUIDraw("view", canvas, d.state); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(canvas.row, want) {
+			t.Fatalf("frame %d drew\n%s\nwant %q in it", frame, canvas.row, want)
+		}
+	}
+}

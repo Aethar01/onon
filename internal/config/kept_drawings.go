@@ -157,7 +157,7 @@ func (r *Runtime) drawKept(fn *lua.LFunction, canvas Canvas, state DrawState) er
 		}
 	}
 
-	if r.draw.depth == len(r.draw.recorders) {
+	for len(r.draw.recorders) <= r.draw.depth { // a view's own drawing has none
 		r.draw.recorders = append(r.draw.recorders, &recorder{})
 	}
 	rec := r.draw.recorders[r.draw.depth]
