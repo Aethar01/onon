@@ -19,6 +19,10 @@ import (
 // install, under its AppId.
 const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\{A0D76E2B-6B7D-4E84-A93A-8C4F8C05F513}_is1`
 
+// setupCancelled is the installer's exit code when it is cancelled before
+// it installs anything, which only declining an administrator does here.
+const setupCancelled = 2
+
 // staging is the new version's installer.
 type staging struct {
 	setup string
@@ -97,6 +101,9 @@ func (s staging) Install(ctx context.Context) error {
 		select {
 		case err := <-exited:
 			windows.CloseHandle(mutex)
+			if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == setupCancelled {
+				return errors.New("administrator access was declined")
+			}
 			if err == nil {
 				err = errors.New("it ended early")
 			}
