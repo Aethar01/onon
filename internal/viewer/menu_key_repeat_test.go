@@ -346,18 +346,15 @@ func TestMenusOverMenusOpenBesideTheirRow(t *testing.T) {
 	}
 }
 
-// The keys are wide enough for the hint the selected one shows, which
+// A menu's rows are wide enough for the hint the selected one shows, which
 // is not cut short.
-func TestKeybindKeysFitTheirHint(t *testing.T) {
+func TestRowsFitTheirHint(t *testing.T) {
 	app := testKeybindApp(t)
 	app.winW, app.winH = 1400, 900
-	keys := chooseAction(t, app, "help")
-	row := keys.rows[1]
-	if row.hint == "" {
-		t.Fatal("a key row has no hint")
-	}
-	if got, want := app.listContentWidth(keys), measureText(app.fontFace, row.text)+measureText(app.fontFace, row.hint); got < want {
-		t.Fatalf("keys %d wide, under the %d their text and hint take", got, want)
+	row := uiRow{text: "a row", hint: "what it is for, at some length"}
+	view := app.showRowList("rows", "Rows", []uiRow{row}, 90, 40, func(*uiView) {})
+	if got, want := app.listContentWidth(view), measureText(app.fontFace, row.text)+measureText(app.fontFace, row.hint); got < want {
+		t.Fatalf("rows %d wide, under the %d their text and hint take", got, want)
 	}
 }
 

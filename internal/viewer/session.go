@@ -329,9 +329,9 @@ func (a *App) awaitMark(mode string) {
 	// for the place before the last jump, which needs no marks.
 	a.pendingMark = mode
 	if mode == "set" {
-		a.message = "mark: choose letter"
+		a.message = "set mark"
 	} else {
-		a.message = "jump mark: choose letter, or ' for the place before the last jump"
+		a.message = "jump to mark"
 	}
 }
 

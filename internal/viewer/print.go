@@ -166,7 +166,7 @@ func (a *App) choosePrintRow(view *uiView, row uiRow) {
 		a.pickPrinter(a.printers.names, a.refreshPrintDialog)
 	case "pages":
 		a.editRow(view, row.index, s.pages, uiRowEdit{
-			hint: "such as 1-3,5", placeholder: "all", change: refresh, cancel: (*App).refreshPrintDialog,
+			placeholder: "all", change: refresh, cancel: (*App).refreshPrintDialog,
 			done: func(a *App, text string) {
 				s.pages = strings.ReplaceAll(text, " ", "")
 				a.refreshPrintDialog()
@@ -179,7 +179,7 @@ func (a *App) choosePrintRow(view *uiView, row uiRow) {
 				if n, err := strconv.Atoi(strings.TrimSpace(text)); err == nil && n >= 1 {
 					s.copies = n
 				} else {
-					a.message = fmt.Sprintf("copies must be a whole number from 1, not %q", text)
+					a.message = fmt.Sprintf("invalid number of copies: %q", text)
 				}
 				a.refreshPrintDialog()
 			},

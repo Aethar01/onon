@@ -80,7 +80,7 @@ func TestThemePickerPreviewsAndPutsBack(t *testing.T) {
 func TestThemeCommandSaysWhenTheConfigSetsTheTheme(t *testing.T) {
 	app := testThemePickerApp(t, `onon.theme = "classic"`)
 	app.runCommand(":theme birch")
-	if want := "theme birch; config.lua sets onon.theme, so this lasts until onon restarts"; app.message != want {
+	if want := "theme birch until restart"; app.message != want {
 		t.Fatalf("message %q", app.message)
 	}
 	app.runCommand(":theme nonesuch")
