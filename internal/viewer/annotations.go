@@ -364,7 +364,7 @@ func (a *App) visitAnnotation(step int) {
 		}
 		i := a.annotationFrom(all, step)
 		if i < 0 || i >= len(all) {
-			a.message = boolWord(step > 0, "no annotations further on", "no annotations further back")
+			a.message = boolWord(step > 0, "no next annotation", "no previous annotation")
 			return
 		}
 		a.focusAnnotation(all[i])

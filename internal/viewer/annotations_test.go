@@ -431,10 +431,10 @@ func TestNextAndPreviousAnnotation(t *testing.T) {
 			if app.page != 2 {
 				t.Fatalf("on page %d, want 3", app.page+1)
 			}
-			visit("]", "no annotations further on")
+			visit("]", "no next annotation")
 			visit("[", "2/3  note 1")
 			visit("[", "1/3  note 0")
-			visit("[", "no annotations further back")
+			visit("[", "no previous annotation")
 		})
 	}
 }

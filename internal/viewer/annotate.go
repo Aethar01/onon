@@ -226,7 +226,7 @@ func (a *App) useAnnotationColor(mark annotationMark) {
 func (a *App) newNote(mark annotationMark) {
 	page, at, ok := a.newNotePlace()
 	if !ok {
-		a.message = "point at a page to put a note on it"
+		a.message = "no page under the pointer"
 		return
 	}
 	a.openNote(page, at, "Note", "", false, func(a *App, text string) error {
