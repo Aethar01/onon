@@ -446,4 +446,7 @@ func (a *App) editInput(edit func(*textInput)) {
 	}
 	a.closeCompletion()
 	edit(&a.input)
+	if !a.promptPopped && a.promptTakesLines() && strings.Contains(a.input.Value, "\n") {
+		a.setPrompt(a.mode, true)
+	}
 }

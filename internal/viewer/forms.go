@@ -32,9 +32,10 @@ func (a *App) clickFormField(sx, sy float64) bool {
 	}
 	switch w.Kind {
 	case mupdf.WidgetText:
-		a.askPrompt("Field", w.Value, func(value string) {
+		a.closeAllUI()
+		a.ask(promptState{name: "field", label: "Field", lines: w.Multiline, answer: func(value string) {
 			a.editPage(-1, func() error { return a.doc.SetWidgetValue(page, w.Index, value) })
-		})
+		}}, w.Value)
 	case mupdf.WidgetCheckbox, mupdf.WidgetRadio:
 		a.editPage(-1, func() error { return a.doc.ToggleWidget(page, w.Index) })
 	case mupdf.WidgetChoice:

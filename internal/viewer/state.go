@@ -266,6 +266,9 @@ type inputState struct {
 	annotatedAs      string              // the entry of the annotations option last picked for text
 	annotationColors map[string][3]uint8 // the colour last used for each style
 	promptState      promptState         // the question asked in modePrompt
+	promptPopped     bool                // the prompt has left the status bar for a box
+	promptText       textLayout          // the text of a prompt of lines, as laid out
+	promptScroll     [2]int              // and how far down it is scrolled, in lines
 	printSettings    printSettings
 	printResult      chan string // delivers the outcome of a print in progress
 	printers         printerList

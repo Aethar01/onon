@@ -36,6 +36,8 @@ var registry = []Action{
 	{Name: "outline", Keys: []string{"o"}},
 	{Name: "overview", Keys: []string{"O"}},
 	{Name: "confirm", Keys: []string{"<CR>"}},
+	{Name: "new_line", Keys: []string{"<S-CR>"}},
+	{Name: "expand_prompt"},
 	{Name: "zoom_in", Countable: true, Keys: []string{"+", "="}},
 	{Name: "zoom_out", Countable: true, Keys: []string{"-"}},
 	{Name: "reset_zoom", Keys: []string{"0"}},

@@ -157,6 +157,12 @@ func (a *App) handleInputEditKey(e *sdl.KeyboardEvent) bool {
 	if !ok {
 		return false
 	}
+	if a.promptOfLines() {
+		a.promptLayout() // its lines, as the text is now
+		if a.moveByLine(&a.promptText, a.input.Cursor, key) {
+			return true
+		}
+	}
 	edit, ok := textEditFor(runtime.GOOS, key.String())
 	if ok {
 		edit(a)

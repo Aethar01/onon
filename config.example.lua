@@ -46,7 +46,7 @@ onon.options.page_gap_horizontal = 0 -- Horizontal gap between pages in a spread
 onon.options.page_gap_vertical = 0 -- Vertical gap between page rows.
 onon.options.pinch_sensitivity = 1 -- Trackpad pinch zoom sensitivity; 1 preserves the gesture scale.
 onon.options.prompt_history_max = 100 -- Maximum entries kept in each of the command and search prompt histories; 0 keeps none.
-onon.options.prompts = {} -- Where prompts sit, by name, such as { command = { anchor = "center", width = "50%" } }: each is "bar", in the status bar as by default, or a box of its own with an anchor, as views take, centred if not given, and a width in logical pixels or a percentage, half the window if not given. Prompts: command, go_to, password, prompt, search.
+onon.options.prompts = {} -- Where prompts sit, by name, such as { command = { anchor = "center", width = "50%" } }: each is "bar", in the status bar as by default, or a box of its own with an anchor, as views take, centred if not given, and a width in logical pixels or a percentage, half the window if not given. note and field, a form's, sit where prompt does unless given, and in a box they take more than one line. Prompts: command, field, go_to, note, password, prompt, search.
 onon.options.recent_files_max = 20 -- Maximum recent files retained and displayed.
 onon.options.render_mode = "continuous" -- Initial render mode: continuous or single.
 onon.options.render_oversample = 1 -- Render scale multiplier; values above 1 supersample.
@@ -186,6 +186,7 @@ onon.bind("f", onon.follow_link)
 onon.bind("o", onon.outline)
 onon.bind("O", onon.overview)
 onon.bind("<CR>", onon.confirm)
+onon.bind("<S-CR>", onon.new_line)
 onon.bind("+", onon.zoom_in)
 onon.bind("=", onon.zoom_in)
 onon.bind("-", onon.zoom_out)
