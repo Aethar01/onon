@@ -68,7 +68,7 @@ func TestCaretKeysAreBindings(t *testing.T) {
 	app := caretApp(t, []string{"one two three four"})
 	bindings := maps.Clone(app.config.KeyBindings)
 	bindings["<C-Right>"], bindings["zo"] = "next_word", "swap_ends"
-	bindings["W"], bindings["w"] = "next_word", "word_end"
+	bindings["W"], bindings["visual w"] = "next_word", "word_end"
 	bindings["bf"] = "help"
 	app.setKeyBindings(bindings)
 	tokens(app, "<C-Right>")

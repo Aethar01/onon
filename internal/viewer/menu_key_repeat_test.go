@@ -417,7 +417,7 @@ func TestSelectionMovedByKeysUsesKeysMoment(t *testing.T) {
 func TestKeybindEditorKeepsAKeysMode(t *testing.T) {
 	app := testKeybindApp(t)
 	view := chooseAction(t, app, "edit_in_editor")
-	if len(view.rows) != 3 || view.rows[1].text != addKeyModeLabel("insert") || view.rows[2].text != "<C-g> (insert)" {
+	if len(view.rows) != 2 || view.rows[0].text != "Add a key for insert mode…" || view.rows[1].text != "<C-g> (insert)" {
 		t.Fatalf("edit_in_editor's keys = %+v", view.rows)
 	}
 	press := func(row int, key sdl.Keycode) {
@@ -427,18 +427,18 @@ func TestKeybindEditorKeepsAKeysMode(t *testing.T) {
 		app.viewKey(view, &sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: key, Mod: sdl.KeymodCtrl})
 		app.finishKeybindCapture(app.captureDeadline())
 	}
-	press(2, sdl.KeycodeY)
+	press(1, sdl.KeycodeY)
 	if _, kept := app.config.KeyBindings["insert <C-g>"]; kept || app.config.KeyBindings["insert <C-y>"] != "edit_in_editor" {
 		t.Fatalf("rebound to %q, message %q", app.keybindMenu.keys, app.message)
 	}
 	if app.config.KeyBindings["<C-g>"] != "goto_page_prompt" {
 		t.Fatal("rebinding a key for insert mode changed it elsewhere")
 	}
-	press(1, sdl.KeycodeK)
+	press(0, sdl.KeycodeK)
 	if app.config.KeyBindings["insert <C-k>"] != "edit_in_editor" || app.config.KeyBindings["<C-k>"] != "" {
 		t.Fatalf("a key for insert mode was added as %q", app.keybindMenu.keys)
 	}
-	view.selected = 2
+	view.selected = 1
 	app.deleteSelectedKeybind()
 	if slices.Contains(app.keybindMenu.keys, "insert <C-k>") || app.message != "unbound <C-k> (insert)" {
 		t.Fatalf("deleting left %q, message %q", app.keybindMenu.keys, app.message)

@@ -217,7 +217,7 @@ func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 			a.runAction(action)
 			return true
 		}
-	case action == "edit_in_editor":
+	case action == "edit_in_editor", action == "cut", action == "paste":
 		a.runAction(action)
 		return true
 	}

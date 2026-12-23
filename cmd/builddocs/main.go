@@ -141,16 +141,16 @@ func renderKeyBindings(b *strings.Builder) {
 	}
 	b.WriteString(" Countable |\n|---|---|" + strings.Repeat("---|", len(platforms)) + "---|\n")
 	for _, action := range actions.All() {
-		fmt.Fprintf(b, "| %s | %s |", markdownCode(action.Name), defaultKeys(action))
+		fmt.Fprintf(b, "| %s | %s |", markdownCode(action.Name), actionKeys(action, action.Keys))
 		for _, platform := range platforms {
-			fmt.Fprintf(b, " %s |", markdownCodeList(platform.Keys[action.Name]))
+			fmt.Fprintf(b, " %s |", actionKeys(action, platform.Keys[action.Name]))
 		}
 		fmt.Fprintf(b, " %t |\n", action.Countable)
 	}
 
 	b.WriteString("\n### Keys\n\n")
 	b.WriteString("A sequence is one or more keys written one after another, such as `gg`, `g?` or `<C-w>j`. Each key must follow the one before within `sequence_timeout_ms`. Digits 1 to 9 start a count, as in `5j`, so binding a sequence that begins with one is an error. `goto_page` goes to the page counted, as in `12g`, and does nothing without a count. `set_mark` and `jump_mark` take the next key as the mark's letter; after `jump_mark`, `'` or its own key again goes to the place before the last jump.\n\n")
-	b.WriteString("`select_text` puts a cursor on the page, at the current search match or where `select_text_start` says, and once it is there starts selecting from it, or stops; after selecting with the mouse, it goes on from that selection instead, with the cursor at the end the mouse was let go at; `select_lines` selects whole lines, and `select_block` the text in the rectangle between the two ends, on one page, which copies as a line for each row with a tab between columns. While the cursor is there, the scrolling, page, search, `copy`, `highlight_selection`, `annotate` and `close` actions move it or act on what it selected (marking the text goes back to the cursor, and `close` stops selecting, then takes the cursor away), whatever keys they are bound to, and it has actions of its own, which do nothing without it: `next_word`, `prev_word` and `word_end`, `line_start` and `line_end`, `next_paragraph` and `prev_paragraph`, and `swap_ends`, which takes it to the other end of the selection. Three of them have default keys that do something else without the cursor, [bound for visual mode](#modes): `0` is `line_start`, `o` is `swap_ends` and `<C-v>` is `select_block`. `annotate` lists the entries of the `annotations` option to mark the selection as one, `add_note` marks it with a note, as `:annotate note` does, and `highlight_selection` highlights it at once in the last colour used, as `:annotate highlight` does; bind a Lua callback that runs `onon.command(\"annotate underline\")` or the like for a key of its own. With nothing selected, `annotate`, `highlight_selection` and `delete_annotation` change or delete the annotation the cursor is on, and `add_note` opens its note, or puts a new one beside the line where there is none, or without the cursor at the pointer; `next_annotation` and `prev_annotation` take the cursor to the next and previous, showing its note; without the cursor they act on the one under the pointer, and scroll to it.\n\n")
+	b.WriteString("`select_text` puts a cursor on the page, at the current search match or where `select_text_start` says, and once it is there starts selecting from it, or stops; after selecting with the mouse, it goes on from that selection instead, with the cursor at the end the mouse was let go at; `select_lines` selects whole lines, and `select_block` the text in the rectangle between the two ends, on one page, which copies as a line for each row with a tab between columns. While the cursor is there, the scrolling, page, search, `copy`, `highlight_selection`, `annotate` and `close` actions move it or act on what it selected (marking the text goes back to the cursor, and `close` stops selecting, then takes the cursor away), whatever keys they are bound to, and it has actions of its own, which do nothing without it: `next_word`, `prev_word` and `word_end`, `line_start` and `line_end`, `next_paragraph` and `prev_paragraph`, and `swap_ends`, which takes it to the other end of the selection. Their keys are [bound for visual mode](#modes), so `0`, `o` and `<C-v>` do something else without the cursor. `annotate` lists the entries of the `annotations` option to mark the selection as one, `add_note` marks it with a note, as `:annotate note` does, and `highlight_selection` highlights it at once in the last colour used, as `:annotate highlight` does; bind a Lua callback that runs `onon.command(\"annotate underline\")` or the like for a key of its own. With nothing selected, `annotate`, `highlight_selection` and `delete_annotation` change or delete the annotation the cursor is on, and `add_note` opens its note, or puts a new one beside the line where there is none, or without the cursor at the pointer; `next_annotation` and `prev_annotation` take the cursor to the next and previous, showing its note; without the cursor they act on the one under the pointer, and scroll to it.\n\n")
 	b.WriteString("Printable keys are written as the character they type with the current keyboard layout, so on a US keyboard Shift+1 is `!`. Letters are case-sensitive: `J` is Shift+j, or j with Caps Lock on. On layouts without Latin letters, letter keys are read as their QWERTY letters. Write `<` as `<lt>`.\n\n")
 	b.WriteString("Other keys are written by name in angle brackets. Names are case-insensitive.\n\n")
 	b.WriteString("| Name | Key |\n|---|---|\n")
@@ -173,7 +173,7 @@ func renderKeyBindings(b *strings.Builder) {
 	}
 
 	b.WriteString("\n### Modes\n\n")
-	b.WriteString("As in Vim, a binding can be for a mode: `onon.bind(\"o\", onon.swap_ends, { mode = \"v\" })` has `o` go to the other end of the selection in visual mode, and leaves it for the outline elsewhere. `mode` is a mode's name or its first letter, or a list of them, as `{ \"n\", \"v\" }`. A binding made without one is for every mode, and one for the mode the keys are in is used in place of it. `onon.unbind(\"o\", { mode = \"v\" })` takes only that one away. `:keybinds` shows the mode after the key, as `o (visual)`, and `onon.mode()` gives the current one.\n\n")
+	b.WriteString("As in Vim, a binding can be for a mode: `onon.bind(\"o\", onon.swap_ends, { mode = \"v\" })` has `o` go to the other end of the selection in visual mode, and leaves it for the outline elsewhere. `mode` is a mode's name or its first letter, or a list of them, as `{ \"n\", \"v\" }`. A binding for the mode the keys are in is used in place of one for every mode. Without `mode`, a binding is for every mode, unless its action does nothing outside one, as `next_word` does outside visual mode: then it is for that one, as [the default keys](#bindable-actions) of such actions are, which leaves the key free in the others. `onon.unbind(\"o\", { mode = \"v\" })` takes only that binding away, and `onon.unbind(\"o\")` all the key's. `:keybinds` shows the mode after the key, as `o (visual)`, and `onon.mode()` gives the current one.\n\n")
 	b.WriteString("| Mode | Letter | While |\n|---|---|---|\n")
 	b.WriteString("| `visual` | `v` | `select_text`'s cursor is on the page, selecting or not, and no prompt or menu is over it. |\n")
 	b.WriteString("| `insert` | `i` | Text is typed: in any prompt, the command line and search included, a field of a view, or the search of a list. A binding for it takes one key that types nothing, such as `<C-g>` or `<F2>`. |\n")
@@ -210,18 +210,12 @@ func renderKeyBindings(b *strings.Builder) {
 	b.WriteString("On macOS, prompts also edit as Mac text fields do: Option with Left, Right, Backspace or Delete works by word, Cmd with Left or Right goes to the ends of the line, and with Up or Down of the text, Cmd-Backspace deletes to the start of the line, and `<C-a>`, `<C-e>`, `<C-b>`, `<C-f>`, `<C-h>`, `<C-d>` and `<C-k>` work as in Emacs.\n\n")
 }
 
-// defaultKeys lists action's keys everywhere, those for one mode saying so.
-func defaultKeys(action actions.Action) string {
-	var list []string
-	if len(action.Keys) > 0 {
-		list = append(list, markdownCodeList(action.Keys))
+// actionKeys lists keys of action, saying if they are for one mode.
+func actionKeys(action actions.Action, bound []string) string {
+	if action.Mode == "" || len(bound) == 0 {
+		return markdownCodeList(bound)
 	}
-	for _, mode := range keys.Modes {
-		if own := action.Modes[mode]; len(own) > 0 {
-			list = append(list, markdownCodeList(own)+" ("+mode+")")
-		}
-	}
-	return strings.Join(list, ", ")
+	return markdownCodeList(bound) + " (" + action.Mode + ")"
 }
 
 // nameRange lists names, shortening a numbered run such as F1 to F24 to
@@ -239,6 +233,14 @@ func joinWords(items []string, conjunction string) string {
 		return items[0]
 	}
 	return strings.Join(items[:len(items)-1], ", ") + " " + conjunction + " " + items[len(items)-1]
+}
+
+// exampleBinding is the line that binds key to action, as it is by default.
+func exampleBinding(action actions.Action, key string) string {
+	if action.Mode == "" {
+		return fmt.Sprintf("onon.bind(%q, onon.%s)\n", key, action.Name)
+	}
+	return fmt.Sprintf("onon.bind(%q, onon.%s, { mode = %q })\n", key, action.Name, action.Mode)
 }
 
 func renderExampleConfig() string {
@@ -266,12 +268,7 @@ func renderExampleConfig() string {
 	b.WriteString("\n-- Default key bindings.\n\n")
 	for _, action := range actions.All() {
 		for _, key := range action.Keys {
-			fmt.Fprintf(&b, "onon.bind(%q, onon.%s)\n", key, action.Name)
-		}
-		for _, mode := range keys.Modes {
-			for _, key := range action.Modes[mode] {
-				fmt.Fprintf(&b, "onon.bind(%q, onon.%s, { mode = %q })\n", key, action.Name, mode)
-			}
+			b.WriteString(exampleBinding(action, key))
 		}
 	}
 	for _, platform := range actions.Platforms() {
@@ -279,7 +276,7 @@ func renderExampleConfig() string {
 		fmt.Fprintf(&b, "if onon.platform.os == %q then\n", config.LuaOSName(platform.GOOS))
 		for _, action := range actions.All() {
 			for _, key := range platform.Keys[action.Name] {
-				fmt.Fprintf(&b, "  onon.bind(%q, onon.%s)\n", key, action.Name)
+				b.WriteString("  " + exampleBinding(action, key))
 			}
 		}
 		b.WriteString("end\n")

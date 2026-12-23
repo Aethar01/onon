@@ -5,6 +5,7 @@ import (
 	"log"
 	"strings"
 
+	"onon/internal/actions"
 	"onon/internal/keys"
 
 	lua "github.com/yuin/gopher-lua"
@@ -20,7 +21,7 @@ import (
 //   - action: A bindable action such as onon.next_page, or a Lua callback.
 //   - opts: Optional table. `mode` is the mode the binding is for, `"n"`, `"v"`
 //     or `"i"` as in Vim, or a list of them; see [Modes](#modes). Left out, it
-//     is for every mode.
+//     is for every mode, or the one its action does anything in.
 //
 // # Returns
 //
@@ -45,7 +46,7 @@ func luaBind(rt *Runtime) lua.LGFunction {
 		if err != nil {
 			L.RaiseError("bind %q: %v", key, err)
 		}
-		for _, mode := range luaModes(L, "bind", 3) {
+		for _, mode := range luaModes(L, "bind", 3, actions.ModeOf(actionName)) {
 			if err := rt.setKeyBinding(mode, key, actionName); err != nil {
 				L.RaiseError("bind %q: %v", key, err)
 			}
@@ -60,7 +61,7 @@ func luaBind(rt *Runtime) lua.LGFunction {
 //
 //   - key: The key or key sequence to remove.
 //   - opts: Optional table. `mode` is the mode of the binding to remove, or a
-//     list, as in `onon.bind`; without it, the one for every mode is.
+//     list, as in `onon.bind`; without it, all the key's are.
 //
 // # Returns
 //
@@ -77,7 +78,7 @@ func luaBind(rt *Runtime) lua.LGFunction {
 func luaUnbind(rt *Runtime) lua.LGFunction {
 	return func(L *lua.LState) int {
 		key := L.CheckString(1)
-		for _, mode := range luaModes(L, "unbind", 2) {
+		for _, mode := range luaModes(L, "unbind", 2, append([]string{""}, keys.Modes...)...) {
 			if err := rt.unbindKey(mode, key); err != nil {
 				L.RaiseError("unbind %q: %v", key, err)
 			}
@@ -86,12 +87,12 @@ func luaUnbind(rt *Runtime) lua.LGFunction {
 	}
 }
 
-// luaModes is the modes the options of bind or unbind, argument n, name, or ""
-// for every one.
-func luaModes(L *lua.LState, name string, n int) []string {
+// luaModes is the modes the options of bind or unbind, argument n, name, or
+// without any, otherwise.
+func luaModes(L *lua.LState, name string, n int, otherwise ...string) []string {
 	value := L.OptTable(n, L.NewTable()).RawGetString("mode")
 	if value == lua.LNil {
-		return []string{""}
+		return otherwise
 	}
 	list, ok := value.(*lua.LTable)
 	if !ok {
