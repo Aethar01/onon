@@ -126,9 +126,8 @@ func (a *App) annotate(args string) {
 		a.annotateAs(mark, target, false)
 	case target != nil || !a.selection.empty():
 		a.pickAnnotation(target, false)
-	default: // with nothing to mark, only a note can be made
-		mark, _ := a.annotationMarkNamed("note")
-		a.newNote(mark)
+	default:
+		a.message = "select text to annotate"
 	}
 }
 
@@ -222,7 +221,8 @@ func (a *App) useAnnotationColor(mark annotationMark) {
 	a.annotationColors[mark.style] = mark.color
 }
 
-// newNote opens a note of its own, whose icon goes at the cursor or pointer.
+// newNote opens a note of its own, on a place rather than on text: the
+// cursor's line or the pointer.
 func (a *App) newNote(mark annotationMark) {
 	page, at, ok := a.newNotePlace()
 	if !ok {

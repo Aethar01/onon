@@ -2,6 +2,7 @@ package viewer
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -22,8 +23,8 @@ func annotationApp(t *testing.T, pages ...[]string) *App {
 	return app
 }
 
-// openNoteHere opens the note of what is selected or annotated here, or a new
-// one, by the annotate key and the list it opens.
+// openNoteHere opens the note of what is selected or annotated here, by the
+// annotate key and the list it opens.
 func openNoteHere(app *App) {
 	tokens(app, "i")
 	if view := app.activeUIView(); view != nil && view.id == annotateMenuID {
@@ -94,9 +95,13 @@ func TestAnnotateFromTheKeyboard(t *testing.T) {
 		t.Fatal("closing a note unchanged made an edit")
 	}
 
-	// Elsewhere it puts one in the margin, found again from its line.
-	tokens(app, "j", "$")
-	openNoteHere(app)
+	// Elsewhere there is nothing for it to annotate, but add_note puts one in
+	// the margin, found again from its line.
+	tokens(app, "j", "$", "i")
+	if app.message != "select text to annotate" || app.note != nil || app.activeUIView() != nil {
+		t.Fatalf("i on nothing: %q", app.message)
+	}
+	tokens(app, "g", "n")
 	typeNote(t, app, "margin")
 	wantNotes(t, app, 0, "Highlight:about two!", "Text:margin")
 	openNoteHere(app)
@@ -134,12 +139,126 @@ func TestTheKeyThatOpensANoteIsNotTyped(t *testing.T) {
 	app.endCaret()
 	app.clearSelection()
 	x, y, _ := app.pageScreenOrigin(0)
-	app.pointer = sdl.FPoint{X: float32(x) + 50, Y: float32(y) + 50} // on nothing: a new note at once
+	app.pointer = sdl.FPoint{X: float32(x) + 50, Y: float32(y) + 50}
 	app.ignoreText = ""
-	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeI})
-	if app.note == nil || app.ignoreText != "i" {
+	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeG})
+	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeN})
+	if app.note == nil || app.ignoreText != "n" {
 		t.Fatalf("note %v, ignoring %q", app.note, app.ignoreText)
 	}
+}
+
+func TestANoteGoesWhereThereIsNoText(t *testing.T) {
+	app := annotationApp(t, []string{"one two three", "four five"})
+	noteAt := func() mupdf.Rect {
+		t.Helper()
+		tokens(app, "g", "n")
+		typeNote(t, app, "here")
+		annots := app.annotationsOn(0)
+		return annots[len(annots)-1].Bounds
+	}
+	middle := func(r mupdf.Rect) (float64, float64) { return float64(r.X0+r.X1) / 2, float64(r.Y0+r.Y1) / 2 }
+
+	// With the pointer it is centred there, even over text.
+	x, y, _ := app.pageScreenOrigin(0)
+	app.pointer = sdl.FPoint{X: float32(x) + 300, Y: float32(y) + 200}
+	_, want, _ := app.pagePointAtScreen(float64(app.pointer.X), float64(app.pointer.Y))
+	if gotX, gotY := middle(noteAt()); math.Abs(gotX-want.X) > 0.01 || math.Abs(gotY-want.Y) > 0.01 {
+		t.Fatalf("a note at %v,%v, want the pointer's %v", gotX, gotY, want)
+	}
+
+	// With the cursor it is left of the line, or right of it where the left
+	// has text.
+	tokens(app, "v")
+	app.placeCaret(caretPos{0, 0})
+	line := app.lineAt(app.caret.at).box
+	if at := noteAt(); at.X1 > line.X0 || app.textIn(0, at) {
+		t.Fatalf("a note at %+v, want it left of %+v", at, line)
+	}
+	app.runAction("undo")
+	page := app.caretPage(0)
+	page.lines = append(page.lines, caretLine{box: mupdf.Rect{X0: 0, Y0: line.Y0, X1: line.X0 - 5, Y1: line.Y1}})
+	if at := noteAt(); at.X0 < line.X1 {
+		t.Fatalf("a note at %+v, want it right of %+v", at, line)
+	}
+}
+
+func TestNoteMarks(t *testing.T) {
+	app := annotationApp(t, []string{"one two"})
+	tokens(app, "v", "v", "e")
+	app.runCommand(":annotate underline")
+	if mark, ok := app.noteMark(&app.annotationsOn(0)[0]); ok {
+		t.Fatalf("one without a note is marked at %+v", mark)
+	}
+	openNoteHere(app)
+	typeNote(t, app, "about it")
+	annot := app.annotationsOn(0)[0]
+	mark, ok := app.noteMark(&annot)
+	end := annot.Quads[0].Bounds()
+	if !ok || mark.X0 >= end.X1 || mark.X1 <= end.X1 {
+		t.Fatalf("mark at %+v, want it at the end of %+v", mark, end)
+	}
+	// The part of the mark off the text is the annotation's too.
+	if at := (mupdf.Point{X: float64(mark.X1) - 0.5, Y: float64(mark.Y0) + 0.5}); annot.Contains(at) || !app.annotationAt(&annot, at) {
+		t.Fatalf("the mark at %v is not of the annotation", at)
+	}
+	annot.Hidden = true
+	if _, ok := app.noteMark(&annot); ok {
+		t.Fatal("one not to be shown is marked")
+	}
+}
+
+func TestGoingToANoteShowsIt(t *testing.T) {
+	app := annotationApp(t, []string{"one two three", "four five"}, []string{"six"})
+	tokens(app, "v")
+	for _, at := range []caretPos{{0, 14}, {1, 0}} {
+		app.placeCaret(at)
+		tokens(app, "v", "e")
+		openNoteHere(app)
+		typeNote(t, app, fmt.Sprintf("on page %d", at.page+1))
+	}
+	shown := func(want string) {
+		t.Helper()
+		app.revealNotePreview() // as each frame does
+		got := ""
+		if p := app.notePreview; p != nil && p.view != nil && p.view.visible {
+			got = p.target.Note
+		}
+		if got != want {
+			t.Fatalf("shows %q, want %q (%s)", got, want, app.message)
+		}
+	}
+	for _, withCursor := range []bool{true, false} {
+		if app.placeCaret(caretPos{0, 0}); withCursor {
+			tokens(app, "]")
+		} else { // from the middle of the page, below the note
+			app.endCaret()
+			app.page, app.scrollY = 0, 0
+			app.annots.hasVisited = false
+			tokens(app, "[")
+		}
+		shown("on page 1")
+		app.hoverNote(1, 1, false) // the pointer moving elsewhere leaves it
+		shown("on page 1")
+		tokens(app, "]")
+		shown("on page 2")
+		tokens(app, "<Esc>")
+		shown("")
+		if withCursor && app.caret == nil {
+			t.Fatal("closing the note took the cursor away as well")
+		}
+		tokens(app, "[")
+		shown("on page 1")
+		if withCursor {
+			tokens(app, "l")
+		} else {
+			tokens(app, "J")
+		}
+		shown("")
+	}
+	app.config.NotePreview = false
+	tokens(app, "[")
+	shown("")
 }
 
 func TestANoteTakesSeveralLines(t *testing.T) {
@@ -328,7 +447,7 @@ func TestAnnotationList(t *testing.T) {
 	tokens(app, "j", "0", "v", "e")
 	app.runCommand(":annotate underline")
 	app.placeCaret(caretPos{1, 0})
-	openNoteHere(app)
+	tokens(app, "g", "n")
 	typeNote(t, app, "icon")
 	app.endCaret()
 

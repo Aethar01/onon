@@ -128,6 +128,7 @@ func (a *App) annotationsChanged(page int) {
 		}
 		a.storeAnnotations(p, annots)
 	}
+	a.closeNotePreview() // it may be of one gone or changed
 	a.refreshAnnotationList()
 	if a.runtime != nil && a.runtime.HasPluginEventSubscribers("annotations_changed") {
 		a.emitPluginEvent("annotations_changed", map[string]any{"page": max(0, page+1)})
@@ -235,7 +236,7 @@ func (a *App) annotationAtScreen(sx, sy float64) (annotationTarget, bool) {
 	if !ok {
 		return annotationTarget{}, false
 	}
-	return topmostAnnotation(page, a.annotationsOn(page), func(annot *mupdf.Annotation) bool { return annot.Contains(point) })
+	return topmostAnnotation(page, a.annotationsOn(page), func(annot *mupdf.Annotation) bool { return a.annotationAt(annot, point) })
 }
 
 func topmostAnnotation(page int, annots []mupdf.Annotation, on func(*mupdf.Annotation) bool) (annotationTarget, bool) {
@@ -370,6 +371,7 @@ func (a *App) visitAnnotation(step int) {
 		a.message = fmt.Sprintf("%d/%d", i+1, len(all))
 		if note := firstLine(all[i].Note); note != "" {
 			a.message += "  " + note
+			a.previewVisited()
 		}
 	})
 }

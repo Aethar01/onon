@@ -143,6 +143,7 @@ int onon_page_annots(onon_doc *handle, int page_number, onon_annot_result *out, 
 				item->author = onon_dup_string_or_throw(ctx, pdf_annot_author(ctx, a));
 			}
 			item->modified = pdf_annot_modification_date(ctx, a);
+			item->hidden = (pdf_annot_flags(ctx, a) & (PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW)) != 0;
 			onon_annot_rgb(ctx, a, item);
 			if (pdf_annot_has_quad_points(ctx, a)) {
 				int n = pdf_annot_quad_point_count(ctx, a);

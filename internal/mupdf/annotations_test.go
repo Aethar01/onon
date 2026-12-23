@@ -1,6 +1,7 @@
 package mupdf
 
 import (
+	"bytes"
 	"image"
 	"path/filepath"
 	"testing"
@@ -174,5 +175,61 @@ func TestAnnotationsChangeKind(t *testing.T) {
 	}
 	if a := annotationsOf(t, doc, 0)[0]; a.Kind != AnnotationHighlight || a.Note != "kept" || !lit() {
 		t.Fatalf("undone to %+v", a)
+	}
+}
+
+func TestNotesIconsCanBeLeftOut(t *testing.T) {
+	path := testpdf.Write(t, "hello")
+	doc := mustOpen(t, path)
+	for i, kind := range []AnnotationKind{AnnotationNote, AnnotationHighlight} {
+		if _, err := doc.AddAnnotation(0, kind, []Quad{lineQuad(float64(200 + 100*i))}, [3]uint8{255, 0, 0}, "note"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := doc.Save(path, path); err != nil {
+		t.Fatal(err)
+	}
+	drawn := func(opts OpenOptions) (pages [3][]byte, content Rect) {
+		t.Helper()
+		doc, err := Open(path, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer doc.Close()
+		renderer, err := doc.NewRenderer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer renderer.Close()
+		for i, y := range []int{80, 190, 290} { // the text, the icon and the highlight
+			part, err := renderer.Render(0, 1, image.Rect(60, y, 300, y+40), 8)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := part.Image.Bounds()
+			for y := b.Min.Y; y < b.Max.Y; y++ {
+				for x := b.Min.X; x < b.Max.X; x++ {
+					r, g, bl, _ := part.Image.At(x, y).RGBA()
+					pages[i] = append(pages[i], byte(r>>8), byte(g>>8), byte(bl>>8))
+				}
+			}
+			part.Close()
+		}
+		if content, err = doc.ContentBounds(0); err != nil {
+			t.Fatal(err)
+		}
+		return pages, content
+	}
+	with, all := drawn(OpenOptions{})
+	without, kept := drawn(OpenOptions{HideNotes: true})
+	if !bytes.Equal(with[0], without[0]) || !bytes.Equal(with[2], without[2]) {
+		t.Fatal("leaving out notes changed the rest of the page")
+	}
+	blank := bytes.Repeat([]byte{255}, len(without[1]))
+	if bytes.Equal(with[1], blank) || !bytes.Equal(without[1], blank) {
+		t.Fatal("the icon is not left out only when asked")
+	}
+	if all != kept {
+		t.Fatalf("the page's content is %+v without notes, %+v with", kept, all)
 	}
 }

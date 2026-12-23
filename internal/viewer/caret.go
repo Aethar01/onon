@@ -315,6 +315,9 @@ func (a *App) runCaretAction(action string) bool {
 		a.endCaret()
 		a.clearSelection()
 	case "close":
+		if a.closeVisitedNote() {
+			return true
+		}
 		// Out of selecting first, as in Vim, then away.
 		if a.caret.mode == caretMoving {
 			a.endCaret()

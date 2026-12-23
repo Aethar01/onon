@@ -82,6 +82,7 @@ func init() {
 		"swap_ends":           caretOnly("swap_ends"),
 		"highlight_selection": do(func(a *App) { a.annotate("highlight") }),
 		"annotate":            do(func(a *App) { a.annotate("") }),
+		"add_note":            do(func(a *App) { a.annotate("note") }),
 		"annotations":         do((*App).showAnnotations),
 		"next_annotation":     do(func(a *App) { a.visitAnnotation(1) }),
 		"prev_annotation":     do(func(a *App) { a.visitAnnotation(-1) }),

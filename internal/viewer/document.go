@@ -178,7 +178,7 @@ func (a *App) openDocumentWithPassword(path string, opts openDocumentOptions, pa
 	a.message = "opening " + remote.Display(path)
 	a.logf("opening document path=%q file=%q startPage=%d reloadConfig=%t", remote.Display(path), file, opts.startPage+1, opts.reloadConfig)
 	a.emitPluginEvent("document_open_pre", map[string]any{"document": map[string]any{"path": path, "name": config.DocumentName(path)}})
-	doc, err := mupdf.Open(file, a.openOptions(password))
+	doc, err := a.openForViewing(file, password)
 	if err != nil {
 		a.logf("open document failed path=%q err=%v", remote.Display(path), err)
 		if mupdf.IsPasswordError(err) {
@@ -285,6 +285,13 @@ func (a *App) openDocumentWithPassword(path string, opts openDocumentOptions, pa
 
 func (a *App) openOptions(password string) mupdf.OpenOptions {
 	return mupdf.OpenOptions{Password: password, StoreBytes: int64(a.config.MuPDFStoreMB) << 20}
+}
+
+// openForViewing opens a document whose notes the viewer marks itself.
+func (a *App) openForViewing(file, password string) (*mupdf.Document, error) {
+	opts := a.openOptions(password)
+	opts.HideNotes = true
+	return mupdf.Open(file, opts)
 }
 
 func (a *App) resetForNewDocument(password string) {
@@ -445,7 +452,7 @@ func (a *App) reloadUpdatedDocument(change documentChange) error {
 // softReloadDocument reads path again, from file, keeping the view state.
 func (a *App) softReloadDocument(path, file string, state viewState) error {
 	a.logf("soft reload document path=%q file=%q", remote.Display(path), file)
-	doc, err := mupdf.Open(file, a.openOptions(a.docPassword))
+	doc, err := a.openForViewing(file, a.docPassword)
 	if err != nil {
 		return err
 	}

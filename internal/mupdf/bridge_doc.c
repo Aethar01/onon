@@ -331,6 +331,12 @@ int onon_page_content_bounds(onon_doc *handle, int page_number, onon_rect *out, 
 		dev = fz_new_bbox_device(handle->ctx, &rect);
 		if (cached != NULL && cached->list != NULL) {
 			fz_run_display_list(handle->ctx, cached->list, dev, fz_identity, fz_infinite_rect, NULL);
+			pdf_page *pdf = handle->hide_notes ? pdf_page_from_fz_page(handle->ctx, cached->page) : NULL;
+			for (pdf_annot *a = pdf ? pdf_first_annot(handle->ctx, pdf) : NULL; a != NULL; a = pdf_next_annot(handle->ctx, a)) {
+				if (pdf_annot_type(handle->ctx, a) == PDF_ANNOT_TEXT) {
+					pdf_run_annot(handle->ctx, a, dev, fz_identity, NULL);
+				}
+			}
 		} else {
 			page = fz_load_page(handle->ctx, handle->doc, page_number);
 			fz_run_page(handle->ctx, page, dev, fz_identity, NULL);
@@ -379,21 +385,53 @@ void onon_free_string(char *value) {
 	free(value);
 }
 
-fz_display_list *onon_entry_display_list(fz_context *ctx, onon_page_entry *entry) {
-	if (entry->list == NULL) {
+/* Draws a page as fz_run_page does, but for the icons of its notes. */
+static void onon_run_page_without_notes(fz_context *ctx, pdf_page *page, fz_device *dev) {
+	pdf_run_page_contents(ctx, page, dev, fz_identity, NULL);
+	for (pdf_annot *a = pdf_first_annot(ctx, page); a != NULL; a = pdf_next_annot(ctx, a)) {
+		if (pdf_annot_type(ctx, a) != PDF_ANNOT_TEXT) {
+			pdf_run_annot(ctx, a, dev, fz_identity, NULL);
+		}
+	}
+	pdf_run_page_widgets(ctx, page, dev, fz_identity, NULL);
+}
+
+fz_display_list *onon_entry_display_list(onon_doc *handle, onon_page_entry *entry) {
+	fz_context *ctx = handle->ctx;
+	pdf_page *page = handle->hide_notes ? pdf_page_from_fz_page(ctx, entry->page) : NULL;
+	fz_display_list *list = NULL;
+	fz_device *dev = NULL;
+	if (entry->list == NULL && page == NULL) {
 		entry->list = fz_new_display_list_from_page(ctx, entry->page);
 	}
-	return entry->list;
+	if (entry->list != NULL) {
+		return entry->list;
+	}
+	fz_var(list);
+	fz_var(dev);
+	fz_try(ctx) {
+		list = fz_new_display_list(ctx, fz_bound_page(ctx, entry->page));
+		dev = fz_new_list_device(ctx, list);
+		onon_run_page_without_notes(ctx, page, dev);
+		fz_close_device(ctx, dev);
+	} fz_always(ctx) {
+		fz_drop_device(ctx, dev);
+	} fz_catch(ctx) {
+		fz_drop_display_list(ctx, list);
+		fz_rethrow(ctx);
+	}
+	return entry->list = list;
 }
 
 /* The cached text keeps image blocks so their bounds are known; text
  * lookups skip them by block type. */
-fz_stext_page *onon_entry_text(fz_context *ctx, onon_page_entry *entry) {
+fz_stext_page *onon_entry_text(onon_doc *handle, onon_page_entry *entry) {
+	fz_context *ctx = handle->ctx;
 	if (entry->text == NULL) {
 		fz_stext_options opts;
 		memset(&opts, 0, sizeof(opts));
 		opts.flags = FZ_STEXT_PRESERVE_IMAGES;
-		entry->text = fz_new_stext_page_from_display_list(ctx, onon_entry_display_list(ctx, entry), &opts);
+		entry->text = fz_new_stext_page_from_display_list(ctx, onon_entry_display_list(handle, entry), &opts);
 	}
 	return entry->text;
 }
@@ -403,7 +441,7 @@ int onon_page_image_bounds(onon_doc *handle, int page_number, onon_rect **out, i
 	*count = 0;
 	*err = NULL;
 	fz_try(handle->ctx) {
-		fz_stext_page *text = onon_entry_text(handle->ctx, onon_page_entry_for(handle, page_number));
+		fz_stext_page *text = onon_entry_text(handle, onon_page_entry_for(handle, page_number));
 		int n = 0;
 		for (fz_stext_block *block = text->first_block; block != NULL; block = block->next) {
 			n += block->type == FZ_STEXT_BLOCK_IMAGE;

@@ -65,6 +65,7 @@ var registry = []Action{
 	{Name: "swap_ends"},
 	{Name: "highlight_selection", Keys: []string{"H"}},
 	{Name: "annotate", Keys: []string{"i"}},
+	{Name: "add_note", Keys: []string{"gn"}},
 	{Name: "annotations", Keys: []string{"ga"}},
 	{Name: "next_annotation", Countable: true, Keys: []string{"]"}},
 	{Name: "prev_annotation", Countable: true, Keys: []string{"["}},

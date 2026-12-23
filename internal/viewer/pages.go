@@ -111,6 +111,7 @@ func (a *App) drawPage(renderer *sdl.Renderer, page int, x, y, width, height flo
 		a.loaderVisible = true
 	}
 	a.drawFreshHighlights(renderer, page, x, y)
+	a.drawNoteMarks(renderer, page, x, y)
 	a.drawSearchHighlightsForPage(renderer, page, x, y)
 	a.drawAnnotationOutline(renderer, page, x, y)
 }

@@ -168,6 +168,7 @@ Counts work as in Vim (`10j`, `3J`). System shortcuts (`Cmd`/`Ctrl` + `F`, `Z`, 
 | `Ctrl-R` | Toggle alternate (dark) colours |
 | `v` / `y` | Select text from the keyboard / copy it |
 | `i` | Annotate the selection, or change the annotation there: highlights, underline, strike out, note |
+| `gn` | Add a note: on the selection, or beside the line or at the pointer |
 | `H` | Highlight the selection in the last colour used |
 | `]` / `[` / `ga` | Next / previous annotation / list of annotations |
 | `x` / `u` / `U` | Delete annotation / undo / redo |

@@ -222,7 +222,7 @@ int onon_extract_selection(onon_doc *handle, int page_number, float ax, float ay
 	fz_var(heap_quads);
 	fz_try(handle->ctx) {
 		/* Cached, since selection is re-extracted on every pointer move. */
-		text = onon_entry_text(handle->ctx, onon_page_entry_for(handle, page_number));
+		text = onon_entry_text(handle, onon_page_entry_for(handle, page_number));
 		a = onon_selection_normalize_point(text, a);
 		b = onon_selection_normalize_point(text, b);
 		if (mode != FZ_SELECT_CHARS) {
@@ -288,7 +288,7 @@ int onon_page_text_ends(onon_doc *handle, int page_number, onon_point *start, on
 	*found = 0;
 	*err = NULL;
 	fz_try(handle->ctx) {
-		fz_stext_page *text = onon_entry_text(handle->ctx, onon_page_entry_for(handle, page_number));
+		fz_stext_page *text = onon_entry_text(handle, onon_page_entry_for(handle, page_number));
 		for (fz_stext_block *block = text->first_block; block != NULL; block = block->next) {
 			if (block->type != FZ_STEXT_BLOCK_TEXT) {
 				continue;

@@ -47,6 +47,7 @@ type Annotation struct {
 	Quads    []Quad // the text it marks, if it marks any
 	Bounds   Rect
 	Modified time.Time // zero when it does not say
+	Hidden   bool      // not to be shown on screen
 }
 
 // Contains reports whether p is on the annotation.
@@ -97,8 +98,8 @@ func (d *Document) Annotations(page int) ([]Annotation, error) {
 			ID: int(raw.id), Type: goString(raw.type_name), Author: goString(raw.author),
 			// PDF ends lines with a carriage return, and apps with either.
 			Note:     strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(goString(raw.contents)),
-			HasColor: raw.has_color != 0,
-			Bounds:   Rect{X0: float32(raw.rect.x0), Y0: float32(raw.rect.y0), X1: float32(raw.rect.x1), Y1: float32(raw.rect.y1)},
+			HasColor: raw.has_color != 0, Hidden: raw.hidden != 0,
+			Bounds: Rect{X0: float32(raw.rect.x0), Y0: float32(raw.rect.y0), X1: float32(raw.rect.x1), Y1: float32(raw.rect.y1)},
 		}
 		for kind, t := range annotationTypes {
 			if C.enum_pdf_annot_type(raw._type) == t {

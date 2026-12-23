@@ -18,6 +18,7 @@ typedef struct {
 	fz_context *ctx;
 	fz_document *doc;
 	int page_count;
+	int hide_notes; /* leave out notes' icons, for the viewer to draw */
 	unsigned long clock;
 	onon_page_entry pages[ONON_PAGE_CACHE_SIZE];
 } onon_doc;
@@ -114,6 +115,7 @@ typedef struct {
 	int quad_count;
 	float rgb[3];
 	int has_color;
+	int hidden;          /* not to be shown on screen */
 	long long modified; /* seconds since 1970, or 0 */
 } onon_annot;
 

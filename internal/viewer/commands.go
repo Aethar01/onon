@@ -49,6 +49,9 @@ func (a *App) closeActiveUI() {
 		a.ignoreText = ""
 		return
 	}
+	if a.closeVisitedNote() {
+		return
+	}
 	if a.cancelRemoteTask() {
 		a.message = "cancelled"
 		return
