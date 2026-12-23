@@ -177,11 +177,12 @@ func TestCheckOnStartOnlySpeaksOfUpdates(t *testing.T) {
 	setUpdate(t, nil, nil)
 	previous := updateCheckDue
 	t.Cleanup(func() { updateCheckDue = previous })
-	due := true
+	due, keys := true, config.Default().KeyBindings
 	updateCheckDue = func() bool { return due }
 	start := func(on bool) string {
 		app := testLayoutApp(1)
 		app.config.CheckUpdates = on
+		app.config.KeyBindings = keys
 		app.message = ""
 		app.checkUpdatesOnStart()
 		pollUntil(t, app, func() bool { app.pollUpdateCheck(); return app.updateResult == nil })
@@ -193,8 +194,12 @@ func TestCheckOnStartOnlySpeaksOfUpdates(t *testing.T) {
 	if got := start(false); got != "" {
 		t.Errorf("checked though it is off: %q", got)
 	}
-	if got, want := start(true), "onon 1.1.0 is available: :install-update installs it"; got != want {
+	if got, want := start(true), "onon 1.1.0 is available: gu to install"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+	keys = nil
+	if got, want := start(true), "onon 1.1.0 is available: :install-update to install"; got != want {
+		t.Errorf("with no key bound, got %q, want %q", got, want)
 	}
 	due = false
 	if got := start(true); got != "" {

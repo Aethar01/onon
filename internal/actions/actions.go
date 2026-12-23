@@ -44,6 +44,7 @@ var registry = []Action{
 	{Name: "fit_height", Keys: []string{"S"}},
 	{Name: "reload_config", Keys: []string{"<C-S-r>"}},
 	{Name: "open_config"},
+	{Name: "install_update", Keys: []string{"gu"}},
 	{Name: "rotate_cw", Countable: true, Keys: []string{"r"}},
 	{Name: "rotate_ccw", Countable: true, Keys: []string{"R"}},
 	{Name: "goto_page", Keys: []string{"g"}}, // the page counted

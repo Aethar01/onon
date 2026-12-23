@@ -137,7 +137,7 @@ Download the installer (with optional PDF file association) or the portable `.zi
 
 ### Updating
 
-`:install-update` installs the latest release and restarts into it, with your windows and tabs as they were, on macOS when you downloaded the app and on Windows when you used the installer. Installed any other way, update onon the way you installed it; `:check-updates` says how.
+`gu`, or `:install-update`, installs the latest release and restarts into it, with your windows and tabs as they were, on macOS when you downloaded the app and on Windows when you used the installer. Installed any other way, update onon the way you installed it; `:check-updates` says how.
 
 onon only looks for a newer release when you ask. To have it look once a day as it starts, set `onon.options.check_updates = true`.
 
@@ -176,6 +176,7 @@ Counts work as in Vim (`10j`, `3J`). System shortcuts (`Cmd`/`Ctrl` + `F`, `Z`, 
 | `H` / `x` / `u` / `U` | Highlight selection / delete annotation / undo / redo |
 | `gt` / `gT` | Next / previous tab (`Ctrl-T` / `Cmd-T` for new tab) |
 | `gr` | Recent files |
+| `gu` | Install the latest release (macOS app and Windows installer) |
 | `F5` | Presentation mode |
 | `:` | Command prompt (`:w`, `:theme`, `:options`, `:keybinds`, `:open`, …) |
 | `F1` / `g?` | Interactive help: every command, key, search modifier and option |
