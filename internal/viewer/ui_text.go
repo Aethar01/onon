@@ -44,6 +44,21 @@ type textLayout struct {
 	lines      []textLine
 	x, y       float32
 	lineHeight int
+	of         string // the text laid out, and what for, to lay it out once
+	width      int
+	multiline  bool
+}
+
+// relaid is s laid out as layoutLines does, or l where that is the same,
+// whose memory it has.
+func (l textLayout) relaid(face font.Face, s string, width int, multiline bool) textLayout {
+	if len(l.lines) > 0 && l.face == face && l.of == s && l.width == width && l.multiline == multiline {
+		return l
+	}
+	return textLayout{
+		face: face, lines: layoutLines(l.lines, face, s, width, multiline), lineHeight: faceLineHeight(face),
+		of: s, width: width, multiline: multiline,
+	}
 }
 
 // layoutLines lays s out: on one line, or broken at newlines and between

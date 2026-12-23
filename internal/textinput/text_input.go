@@ -1,11 +1,12 @@
 package textinput
 
 import (
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
-// Input holds single-line editable text, its rune cursor, and optional selection.
+// Input holds editable text, its rune cursor, and optional selection.
 type Input struct {
 	Value           string
 	Cursor          int
@@ -111,20 +112,48 @@ func (t *Input) DeleteWordRight() {
 	t.deleteRange(start, wordRightPosition(runes, start))
 }
 
-// DeleteToStart deletes from the start of the input to the cursor.
-func (t *Input) DeleteToStart() {
-	if t.DeleteSelection() {
+// DeleteToLineStart deletes from the start of the cursor's line to the
+// cursor, or there, the line break before it.
+func (t *Input) DeleteToLineStart() {
+	if start, _ := t.line(); start < t.Cursor && !t.HasSelection() {
+		t.deleteRange(start, t.Cursor)
 		return
 	}
-	t.deleteRange(0, t.Cursor)
+	t.Backspace()
 }
 
-// DeleteToEnd deletes from the cursor to the end of the input.
-func (t *Input) DeleteToEnd() {
-	if t.DeleteSelection() {
+// DeleteToLineEnd deletes from the cursor to the end of its line, or there,
+// the line break after it.
+func (t *Input) DeleteToLineEnd() {
+	if _, end := t.line(); end > t.Cursor && !t.HasSelection() {
+		t.deleteRange(t.Cursor, end)
 		return
 	}
-	t.deleteRange(t.Cursor, utf8.RuneCountInString(t.Value))
+	t.Delete()
+}
+
+// line is where the line the cursor is on starts and ends.
+func (t *Input) line() (start, end int) {
+	left, right := SplitAtRune(t.Value, t.Cursor)
+	if i := strings.IndexByte(right, '\n'); i >= 0 {
+		right = right[:i]
+	}
+	left = left[strings.LastIndexByte(left, '\n')+1:]
+	return t.Cursor - utf8.RuneCountInString(left), t.Cursor + utf8.RuneCountInString(right)
+}
+
+// MoveToLineStart moves the cursor to the start of its line, selecting the
+// text it passes when extend is set.
+func (t *Input) MoveToLineStart(extend bool) {
+	start, _ := t.line()
+	t.SetCursor(start, extend)
+}
+
+// MoveToLineEnd moves the cursor to the end of its line, selecting the text
+// it passes when extend is set.
+func (t *Input) MoveToLineEnd(extend bool) {
+	_, end := t.line()
+	t.SetCursor(end, extend)
 }
 
 func (t *Input) deleteRange(start, end int) {

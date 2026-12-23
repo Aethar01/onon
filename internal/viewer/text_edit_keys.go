@@ -3,6 +3,8 @@ package viewer
 import (
 	"runtime"
 
+	"onon/internal/keys"
+
 	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
@@ -35,8 +37,12 @@ var (
 	deleteRight     = editing((*textInput).Delete)
 	deleteWordLeft  = editing((*textInput).DeleteWordLeft)
 	deleteWordRight = editing((*textInput).DeleteWordRight)
-	deleteToStart   = editing((*textInput).DeleteToStart)
-	deleteToEnd     = editing((*textInput).DeleteToEnd)
+	lineStart       = editing(func(t *textInput) { t.MoveToLineStart(false) })
+	lineEnd         = editing(func(t *textInput) { t.MoveToLineEnd(false) })
+	selectLineStart = editing(func(t *textInput) { t.MoveToLineStart(true) })
+	selectLineEnd   = editing(func(t *textInput) { t.MoveToLineEnd(true) })
+	deleteLineStart = editing((*textInput).DeleteToLineStart)
+	deleteLineEnd   = editing((*textInput).DeleteToLineEnd)
 	selectAll       = editing((*textInput).SelectAll)
 	pasteClipboard  = textEdit(func(a *App) {
 		a.editInput(func(t *textInput) { t.InsertText(a.GetClipboard()) })
@@ -53,10 +59,14 @@ var textEditKeys = map[string]textEdit{
 	"<C-Right>":   moveWordRight,
 	"<C-S-Left>":  selectWordLeft,
 	"<C-S-Right>": selectWordRight,
-	"<Home>":      moveToStart,
-	"<End>":       moveToEnd,
-	"<S-Home>":    selectToStart,
-	"<S-End>":     selectToEnd,
+	"<Home>":      lineStart,
+	"<End>":       lineEnd,
+	"<S-Home>":    selectLineStart,
+	"<S-End>":     selectLineEnd,
+	"<C-Home>":    moveToStart,
+	"<C-End>":     moveToEnd,
+	"<C-S-Home>":  selectToStart,
+	"<C-S-End>":   selectToEnd,
 	"<BS>":        deleteLeft,
 	"<S-BS>":      deleteLeft,
 	"<Del>":       deleteRight,
@@ -87,23 +97,25 @@ var macOSTextEditKeys = map[string]textEdit{
 	"<A-Right>":   moveWordRight,
 	"<A-S-Left>":  selectWordLeft,
 	"<A-S-Right>": selectWordRight,
-	"<D-Left>":    moveToStart,
-	"<D-Right>":   moveToEnd,
-	"<D-S-Left>":  selectToStart,
-	"<D-S-Right>": selectToEnd,
+	"<D-Left>":    lineStart,
+	"<D-Right>":   lineEnd,
+	"<D-S-Left>":  selectLineStart,
+	"<D-S-Right>": selectLineEnd,
 	"<D-Up>":      moveToStart,
 	"<D-Down>":    moveToEnd,
+	"<D-S-Up>":    selectToStart,
+	"<D-S-Down>":  selectToEnd,
 	"<A-BS>":      deleteWordLeft,
 	"<A-Del>":     deleteWordRight,
-	"<D-BS>":      deleteToStart,
+	"<D-BS>":      deleteLineStart,
 	"<D-a>":       selectAll,
-	"<C-a>":       moveToStart,
-	"<C-e>":       moveToEnd,
+	"<C-a>":       lineStart,
+	"<C-e>":       lineEnd,
 	"<C-b>":       moveLeft,
 	"<C-f>":       moveRight,
 	"<C-h>":       deleteLeft,
 	"<C-d>":       deleteRight,
-	"<C-k>":       deleteToEnd,
+	"<C-k>":       deleteLineEnd,
 }
 
 // textEditFor returns the edit key makes in a prompt on goos.
@@ -113,6 +125,29 @@ func textEditFor(goos, key string) (textEdit, bool) {
 	}
 	edit, ok := textEditKeys[key]
 	return edit, ok
+}
+
+// moveByLine moves the cursor of text of more than one line, laid out as
+// l, as the arrows, Home and End do there, reporting whether key is one.
+func (a *App) moveByLine(l *textLayout, cursor int, key keys.Key) bool {
+	if key.Mod&^keys.Shift != 0 || len(l.lines) == 0 {
+		return false
+	}
+	to := 0
+	switch key.Name {
+	case "Up":
+		to = l.moveLines(cursor, -1)
+	case "Down":
+		to = l.moveLines(cursor, 1)
+	case "Home":
+		to = l.lines[l.line(cursor)].start
+	case "End":
+		to = l.lines[l.line(cursor)].end
+	default:
+		return false
+	}
+	a.editInput(func(t *textInput) { t.SetCursor(to, key.Mod&keys.Shift != 0) })
+	return true
 }
 
 // handleInputEditKey makes the edit a key press makes in the prompt, if
