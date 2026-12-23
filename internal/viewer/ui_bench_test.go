@@ -98,23 +98,31 @@ func TestHotPathsDoNotAllocate(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, run := tt.prepare(t)
-			const cycle, times = 200, 100
-			for i := range cycle {
-				run(i)
+			const cycle = 200 // steps, after which each begins again
+			steps := func() uint64 {
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+				for i := range cycle {
+					run(i)
+				}
+				runtime.ReadMemStats(&after)
+				return after.Mallocs - before.Mallocs
 			}
+			steps()
 			// AllocsPerRun rounds down, which would let one in most of them by.
+			// The count is the whole process's, the runtime and what earlier
+			// tests left running included. A path that allocates does in every
+			// cycle, so one without is enough.
 			defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
-			var before, after runtime.MemStats
-			runtime.ReadMemStats(&before)
-			for i := range times {
-				run(cycle + i)
+			var counts []uint64
+			for range 5 {
+				n := steps()
+				if n <= cycle/20 {
+					return
+				}
+				counts = append(counts, n)
 			}
-			runtime.ReadMemStats(&after)
-			if n := after.Mallocs - before.Mallocs; n > times/10 {
-				t.Errorf("%d allocations in %d times", n, times)
-			} else if n > 0 {
-				t.Logf("%d allocations in %d times", n, times)
-			}
+			t.Errorf("%d allocations in cycles of %d", counts, cycle)
 		})
 	}
 }
