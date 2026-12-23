@@ -293,11 +293,25 @@ func (a *App) addAnnotation(page int, kind mupdf.AnnotationKind, quads []mupdf.Q
 	return id, nil
 }
 
-// pageEdited re-renders an edited page and marks the document unsaved.
+// pageEdited marks the document unsaved after an edit to page, or below zero
+// to a form, and re-renders what it changed.
 func (a *App) pageEdited(page int) {
-	a.bumpPageRevision(page)
 	a.markEdited()
-	a.annotationsChanged(page)
+	a.pageChanged(page)
+}
+
+// pageChanged re-renders page after an edit to its annotations was made or
+// undone, reading them again, or below zero every page after one to a form,
+// whose fields may be on any and are no annotations.
+func (a *App) pageChanged(page int) {
+	if page >= 0 {
+		a.bumpPageRevision(page)
+		a.annotationsChanged(page)
+	} else {
+		for page := range a.cache.byPage {
+			a.bumpPageRevision(page)
+		}
+	}
 	a.pendingRedraw = true
 }
 

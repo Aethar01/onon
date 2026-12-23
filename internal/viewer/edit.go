@@ -42,8 +42,7 @@ func (a *App) setUnsaved(unsaved bool) {
 	}
 }
 
-// undoEdit undoes (or redoes) an edit and re-renders the page it was to, or
-// where that is unknown every page kept.
+// undoEdit undoes (or redoes) an edit and re-renders what it was to.
 func (a *App) undoEdit(redo bool) {
 	if a.doc == nil {
 		a.message = "no document open"
@@ -59,16 +58,8 @@ func (a *App) undoEdit(redo bool) {
 		return
 	}
 	a.moveEditPos(delta)
-	if page >= 0 {
-		a.bumpPageRevision(page)
-	} else {
-		for page := range a.cache.byPage {
-			a.bumpPageRevision(page)
-		}
-	}
 	a.annots.fresh = nil
-	a.annotationsChanged(page)
-	a.pendingRedraw = true
+	a.pageChanged(page)
 	a.message = done
 }
 

@@ -316,8 +316,18 @@ void onon_free_strings(char **values, int count) {
 	free(values);
 }
 
+/* Reloads a page if it is kept, or every page kept when it is below zero. */
+static void onon_reload_pages(onon_doc *handle, int page_number) {
+	for (int i = 0; i < ONON_PAGE_CACHE_SIZE; i++) {
+		if (page_number < 0 || handle->pages[i].number == page_number) {
+			onon_clear_page_entry(handle->ctx, &handle->pages[i]);
+		}
+	}
+}
+
 /* Edits a form widget: sets a text or choice value, or toggles a check box
- * or radio button when value is NULL, then refreshes the page. */
+ * or radio button when value is NULL, then refreshes every page, as the field
+ * can be on others too, or have others worked out from it. */
 int onon_widget_edit(onon_doc *handle, int page_number, int index, const char *value, char **err) {
 	pdf_document *pdf = NULL;
 	*err = NULL;
@@ -348,7 +358,7 @@ int onon_widget_edit(onon_doc *handle, int page_number, int index, const char *v
 		pdf_update_page(handle->ctx, page);
 		pdf_end_operation(handle->ctx, pdf);
 		pdf = NULL;
-		onon_invalidate_page(handle, page_number);
+		onon_reload_pages(handle, -1);
 	} fz_catch(handle->ctx) {
 		onon_abandon_edit(handle, pdf);
 		*err = onon_dup_string(fz_caught_message(handle->ctx));
@@ -386,11 +396,7 @@ int onon_undo(onon_doc *handle, int redo, int page_number, char **err) {
 		} else {
 			pdf_undo(handle->ctx, pdf);
 		}
-		for (int i = 0; i < ONON_PAGE_CACHE_SIZE; i++) {
-			if (page_number < 0 || handle->pages[i].number == page_number) {
-				onon_clear_page_entry(handle->ctx, &handle->pages[i]);
-			}
-		}
+		onon_reload_pages(handle, page_number);
 	} fz_catch(handle->ctx) {
 		*err = onon_dup_string(fz_caught_message(handle->ctx));
 		return 0;

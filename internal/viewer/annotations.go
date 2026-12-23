@@ -105,33 +105,22 @@ func (a *App) storeAnnotations(page int, annots []mupdf.Annotation) {
 	a.annots.pages[page] = annots
 }
 
-// annotationsChanged reads page's annotations again after an edit, or those
-// of every page known when the page is below zero.
+// annotationsChanged reads page's annotations again after an edit.
 func (a *App) annotationsChanged(page int) {
-	pages := []int{page}
-	if page < 0 {
-		pages = pages[:0]
-		for p := range a.annots.pages {
-			pages = append(pages, p)
-		}
-	}
-	for _, p := range pages {
-		delete(a.annots.pages, p)
-		// Those named by their place on the page may have moved up it.
-		maps.DeleteFunc(a.annots.marked, func(key [2]int, _ string) bool { return key[0] == p && key[1] < 0 })
-		if a.doc == nil {
-			continue
-		}
-		annots, err := a.doc.Annotations(p)
+	delete(a.annots.pages, page)
+	// Those named by their place on the page may have moved up it.
+	maps.DeleteFunc(a.annots.marked, func(key [2]int, _ string) bool { return key[0] == page && key[1] < 0 })
+	if a.doc != nil {
+		annots, err := a.doc.Annotations(page)
 		if err != nil {
-			a.logf("read annotations page=%d err=%v", p+1, err)
+			a.logf("read annotations page=%d err=%v", page+1, err)
 		}
-		a.storeAnnotations(p, annots)
+		a.storeAnnotations(page, annots)
 	}
 	a.closeNotePreview() // it may be of one gone or changed
 	a.refreshAnnotationList()
 	if a.runtime != nil && a.runtime.HasPluginEventSubscribers("annotations_changed") {
-		a.emitPluginEvent("annotations_changed", map[string]any{"page": max(0, page+1)})
+		a.emitPluginEvent("annotations_changed", map[string]any{"page": page + 1})
 	}
 }
 
@@ -299,8 +288,9 @@ func (t *annotationTarget) kindName() string {
 	return strings.ToLower(t.Type)
 }
 
-// editPage applies an edit to page, then re-renders it and marks the
-// document unsaved, reporting whether it was made.
+// editPage applies an edit to page, or below zero to a form, then re-renders
+// what it changed and marks the document unsaved, reporting whether it was
+// made.
 func (a *App) editPage(page int, edit func() error) bool {
 	if err := edit(); err != nil {
 		a.message = err.Error()

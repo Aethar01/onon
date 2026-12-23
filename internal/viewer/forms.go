@@ -33,10 +33,10 @@ func (a *App) clickFormField(sx, sy float64) bool {
 	switch w.Kind {
 	case mupdf.WidgetText:
 		a.askPrompt("Field", w.Value, func(value string) {
-			a.editPage(page, func() error { return a.doc.SetWidgetValue(page, w.Index, value) })
+			a.editPage(-1, func() error { return a.doc.SetWidgetValue(page, w.Index, value) })
 		})
 	case mupdf.WidgetCheckbox, mupdf.WidgetRadio:
-		a.editPage(page, func() error { return a.doc.ToggleWidget(page, w.Index) })
+		a.editPage(-1, func() error { return a.doc.ToggleWidget(page, w.Index) })
 	case mupdf.WidgetChoice:
 		a.pickFormChoice(page, w)
 	}
@@ -64,7 +64,7 @@ func (a *App) pickFormChoice(page int, w mupdf.Widget) {
 		view.selected = selected
 		view.onSelect = func(a *App, row uiRow) {
 			a.closeUIView(view, false)
-			a.editPage(page, func() error { return a.doc.SetWidgetValue(page, w.Index, row.value) })
+			a.editPage(-1, func() error { return a.doc.SetWidgetValue(page, w.Index, row.value) })
 		}
 	})
 }

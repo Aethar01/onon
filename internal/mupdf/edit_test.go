@@ -2,6 +2,7 @@ package mupdf
 
 import (
 	"bytes"
+	"image"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -126,5 +127,50 @@ func TestSavingAgainKeepsWhatWasSavedBefore(t *testing.T) {
 		if n := len(annotationsOf(t, doc, 0)); n != step.want {
 			t.Fatalf("step %d left %d annotations, want %d", i, n, step.want)
 		}
+	}
+}
+
+func TestFieldOnTwoPagesChangesOnBoth(t *testing.T) {
+	doc, err := Open(testpdf.WriteObjects(t, []string{
+		"<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[5 0 R]/DA(/Helv 12 Tf 0 g)/DR<</Font<</Helv 8 0 R>>>>>>>>",
+		"<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>",
+		"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Annots[6 0 R]>>",
+		"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Annots[7 0 R]>>",
+		"<</FT/Tx/T(name)/V(Ada)/DA(/Helv 12 Tf 0 g)/Kids[6 0 R 7 0 R]>>",
+		"<</Type/Annot/Subtype/Widget/Parent 5 0 R/Rect[100 700 300 720]/P 3 0 R/F 4>>",
+		"<</Type/Annot/Subtype/Widget/Parent 5 0 R/Rect[100 700 300 720]/P 4 0 R/F 4>>",
+		"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+	}), OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer doc.Close()
+	renderer, err := doc.NewRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer renderer.Close()
+	render := func(page int) []byte {
+		t.Helper()
+		rendered, err := renderer.Render(page, 1, image.Rect(100, 70, 300, 95), 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rendered.Close()
+		return bytes.Clone(rendered.Image.Pix)
+	}
+	was := render(1)
+	render(0)
+	if err := doc.SetWidgetValue(0, 0, "Grace Hopper"); err != nil {
+		t.Fatal(err)
+	}
+	if now := render(1); bytes.Equal(now, was) || !bytes.Equal(now, render(0)) {
+		t.Fatal("the field still shows its old value on the other page")
+	}
+	if _, err := doc.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(render(1), was) {
+		t.Fatal("undo left the new value on the other page")
 	}
 }

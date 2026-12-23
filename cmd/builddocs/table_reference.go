@@ -313,7 +313,7 @@ var luaEventTables = luaTableGroup{
 			{"pages", "integer[]", "The 1-based pages the selection covers, in order. [`onon.document.selection()`](#selection) gives where on them."},
 		}},
 		{"Annotations event", "`annotations_changed`, when an annotation is added, edited or deleted, or that is undone or redone.", []luaField{
-			{"page", "integer", "The 1-based page it was on, or 0 when it may have been any. [`onon.document.annotations(page)`](#annotation) gives what is on it now."},
+			{"page", "integer", "The 1-based page it was on. [`onon.document.annotations(page)`](#annotation) gives what is on it now."},
 		}},
 		{"Page event", "`page_changed`.", []luaField{
 			{"page", "integer", "The 1-based page now current."},
