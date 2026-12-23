@@ -117,6 +117,7 @@ func init() {
 		"print":             do(func(a *App) { a.printDocument("") }),
 		"reload_config":     do((*App).reloadConfig),
 		"open_config":       do((*App).openConfig),
+		"install_update":    do((*App).startUpdate),
 		"next_tab":          do(func(a *App) { a.cycleTab(1) }),
 		"prev_tab":          do(func(a *App) { a.cycleTab(-1) }),
 		"new_tab":           do((*App).newEmptyTab),

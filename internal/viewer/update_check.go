@@ -81,7 +81,7 @@ func (a *App) reportUpdateCheck(check updateCheck) {
 		if check.err != nil {
 			a.logf("update check failed: %v", check.err)
 		} else if canInstallUpdate(info) {
-			a.message = update.Summary(info) + ": :install-update installs it"
+			a.message = update.Summary(info) + ": " + a.updateKey() + " to install"
 		} else if info.Available {
 			a.message = update.Summary(info) + ": " + update.Instruction(info)
 		}
@@ -92,7 +92,7 @@ func (a *App) reportUpdateCheck(check updateCheck) {
 	case !info.Available:
 		a.message = "onon " + info.Current + " is up to date"
 	case canInstallUpdate(info) && a.canAsk():
-		a.askYes(update.Summary(info)+", update to it? [Y/n]", func() { a.startUpdate("") })
+		a.askYes(update.Summary(info)+", update to it? [Y/n]", func() { a.startUpdate() })
 	case info.Method == "" && a.canAsk():
 		// A download is upgraded from the releases page, so offer to open
 		// it, or for a git build main's commits, unless that would

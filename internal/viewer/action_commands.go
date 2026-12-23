@@ -11,17 +11,18 @@ import (
 
 // actionCommands take no arguments and run an action.
 var actionCommands = map[string]string{
-	"present":  "presentation",
-	"overview": "overview",
-	"outline":  "outline",
-	"noh":      "clear_search",
-	"back":     "jump_backward",
-	"forward":  "jump_forward",
-	"copy":     "copy",
-	"hints":    "follow_link",
-	"next":     "search_next",
-	"prev":     "search_prev",
-	"config":   "open_config",
+	"present":        "presentation",
+	"overview":       "overview",
+	"outline":        "outline",
+	"noh":            "clear_search",
+	"back":           "jump_backward",
+	"forward":        "jump_forward",
+	"copy":           "copy",
+	"hints":          "follow_link",
+	"next":           "search_next",
+	"prev":           "search_prev",
+	"config":         "open_config",
+	"install-update": "install_update",
 }
 
 // toggleCommand switches a setting: on, off, or with no argument to the

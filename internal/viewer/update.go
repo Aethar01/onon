@@ -65,10 +65,19 @@ func (u *appUpdate) discard() {
 	u.discardStaged()
 }
 
+// updateKey is what to press to install an update: the key bound to that, or
+// without one the command.
+func (a *App) updateKey() string {
+	if keys := a.actionKeys()["install_update"]; len(keys) > 0 {
+		return keys[0]
+	}
+	return ":install-update"
+}
+
 // startUpdate installs the latest release, when this onon is an older one
 // that can replace itself, and otherwise says what :check-updates does. It
 // works in the background, and pollUpdate follows it.
-func (a *App) startUpdate(_ string) {
+func (a *App) startUpdate() {
 	g := a.windowGroup()
 	if u := g.update; u != nil {
 		if u.busy {
@@ -145,7 +154,7 @@ func (a *App) applyUpdateEvent(u *appUpdate, e updateEvent) {
 			a.offerRestart()
 			return
 		}
-		a.message = "onon " + u.version + " is ready: :install-update restarts into it"
+		a.message = "onon " + u.version + " is ready: " + a.updateKey() + " to restart into it"
 	default:
 		u.version = e.version
 		a.message = fmt.Sprintf("downloading onon %s: %d%%", e.version, e.percent)
@@ -174,10 +183,10 @@ func (a *App) installUpdate() {
 	switch n := otherWindows(); n {
 	case 0:
 	case 1:
-		a.message = "close the other onon window first, then :install-update"
+		a.message = "close the other onon window first, then " + a.updateKey()
 		return
 	default:
-		a.message = fmt.Sprintf("close the %d other onon windows first, then :install-update", n)
+		a.message = fmt.Sprintf("close the %d other onon windows first, then %s", n, a.updateKey())
 		return
 	}
 	u.busy, u.done = true, make(chan struct{})

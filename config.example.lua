@@ -11,7 +11,7 @@ onon.options.auto_reload = true -- Reload the document when its file changes on 
 onon.options.auto_reload_delay_ms = 200 -- Milliseconds a changed file must stay unwritten before it reloads, so a file being written reloads once.
 onon.options.autoscroll_max_speed = 20000 -- Fastest autoscroll speed in pixels per second, however far the pointer is from the anchor; 0 or less removes the limit.
 onon.options.autoscroll_speed_factor = 1 -- Multiplier for autoscroll speed at every pointer distance from the anchor, up to autoscroll_max_speed; clamped to at least 0.01.
-onon.options.check_updates = false -- Check GitHub for a newer release as onon starts, at most once a day, and say so if there is one. Off by default, when onon only checks for :check-updates and :install-update.
+onon.options.check_updates = true -- Check GitHub for a newer release as onon starts, at most once a day, and say so if there is one. With this off, onon only checks when asked to, as by :check-updates and :install-update.
 onon.options.completion_max_items = 10 -- Maximum command-completion rows.
 onon.options.copy_on_select = true -- Copy selected text to the clipboard when the mouse selection is released.
 onon.options.dual_page = false -- Start in dual-page mode.
@@ -192,6 +192,7 @@ onon.bind("a", onon.fit_width)
 onon.bind("s", onon.fit_page)
 onon.bind("S", onon.fit_height)
 onon.bind("<C-S-r>", onon.reload_config)
+onon.bind("gu", onon.install_update)
 onon.bind("r", onon.rotate_cw)
 onon.bind("R", onon.rotate_ccw)
 onon.bind("g", onon.goto_page)

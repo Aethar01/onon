@@ -52,6 +52,7 @@ func Default() Config {
 			"x2_down":        "jump_forward",
 		},
 		SelectTextStart:       "top",
+		CheckUpdates:          true,
 		MouseTextSelect:       true,
 		CopyOnSelect:          true,
 		SmoothScrollSources:   SmoothInputAll,
