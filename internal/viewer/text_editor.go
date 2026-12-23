@@ -143,6 +143,23 @@ func (a *App) closePromptEditor() {
 	}
 }
 
+// stillTyped reports whether target's text is still there to edit: a view
+// may have closed, or a row stopped being typed into and another begun.
+func (a *App) stillTyped(target uiEdit) bool {
+	view := target.view
+	if view == nil {
+		return a.mode != modeNormal
+	}
+	if !view.visible || a.views.views[view.id] != view {
+		return false
+	}
+	if target.id == "" {
+		return true
+	}
+	f := view.fields[target.id]
+	return f != nil && &f.input == target.input
+}
+
 // pollTextEditor starts an editor waiting for keys to be let go, and takes the
 // text one saved.
 func (a *App) pollTextEditor() {
@@ -151,35 +168,39 @@ func (a *App) pollTextEditor() {
 	if e == nil {
 		return
 	}
-	view := e.target.view
-	if view != nil && (!view.visible || a.views.views[view.id] != view) {
+	if !a.stillTyped(e.target) {
 		a.closeTextEditor()
 		return
 	}
 	_, changed := e.watch.WaitForChange(0)
 	ended := false
+	var failed error
 	select {
-	case err := <-e.done:
-		if err != nil {
-			a.message = "editor: " + err.Error()
-			a.pendingRedraw = true
-			a.closeTextEditor()
-			return
-		}
+	case failed = <-e.done:
 		ended = true
 	default:
 	}
 	if !changed && !ended {
 		return
 	}
+	// Read before a failure ends it, as it may have saved first.
 	if text, ok := e.read(); ok {
 		e.saved = true
-		if view != nil {
+		if !a.takesLines(e.target) {
+			text = strings.ReplaceAll(text, "\n", " ")
+		}
+		if e.target.view != nil {
 			a.editUIText(e.target, func(t *textInput) { t.Set(text) })
 		} else {
 			a.editInput(func(t *textInput) { t.Set(text) })
 		}
 		a.pendingRedraw = true
+	}
+	if failed != nil {
+		a.message = "editor: " + failed.Error()
+		a.pendingRedraw = true
+		a.closeTextEditor()
+		return
 	}
 	// Quitting the editor comes back here, but a command that only opened
 	// one ends before anything is saved.

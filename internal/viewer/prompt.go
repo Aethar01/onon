@@ -37,16 +37,21 @@ func (a *App) promptTakesLines() bool {
 	return a.mode == modePrompt && a.promptState.lines && !a.promptState.masked
 }
 
+// takesLines reports whether the text target is of, or the prompt's with no
+// view, may be of more than one line.
+func (a *App) takesLines(target uiEdit) bool {
+	if target.view == nil {
+		return a.promptTakesLines()
+	}
+	f := target.view.fields[target.id]
+	return f != nil && f.lines > 1
+}
+
 // newLine starts a new line in the text typed, where it takes them.
 func (a *App) newLine() {
-	if target, ok := a.uiEditTarget(); ok {
-		if f := target.view.fields[target.id]; f == nil || f.lines < 2 {
-			return
-		}
-	} else if !a.promptTakesLines() {
-		return
+	if target, _ := a.uiEditTarget(); a.takesLines(target) {
+		a.editInput(func(t *textInput) { t.InsertText("\n") })
 	}
-	a.editInput(func(t *textInput) { t.InsertText("\n") })
 }
 
 // expandPrompt takes a prompt of lines out of the status bar into a box, or

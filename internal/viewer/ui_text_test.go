@@ -179,3 +179,40 @@ func TestTextInputAreaIsInWindowCoordinates(t *testing.T) {
 		t.Fatalf("an unknown density is taken as 1: %+v", got)
 	}
 }
+
+func TestLinesThatWrapKeepTheCursorOnThem(t *testing.T) {
+	// Seven pixels a rune: "one two " and "three" on one line, "four" ended.
+	face := basicfont.Face7x13
+	l := textLayout{}.relaid(face, "one two three\nfour", 8*7, true)
+	if len(l.lines) != 3 || !l.wraps(0) || l.wraps(1) || l.wraps(2) {
+		t.Fatalf("laid out as %+v", l.lines)
+	}
+	for _, tt := range []struct{ name, got, want any }{
+		{"end of a line that wraps", l.lineEnd(0), 7},
+		{"end of one that ends", l.lineEnd(1), 13},
+		{"up from the end of three", l.moveLines(13, -1), 5},
+		{"a press past the first line", l.runeAt(500, 5), 7},
+		{"a press past the second", l.runeAt(500, float32(l.lineHeight)+5), 13},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("%v is %v, want %v", tt.name, tt.got, tt.want)
+		}
+	}
+	// Selected text covers all of a line it goes on past.
+	if x := l.xOn(0, l.lines[0].end); x != 8*7 {
+		t.Errorf("the first line ends at %v, want 56", x)
+	}
+}
+
+func TestShiftEnterInOneLineIsTheViews(t *testing.T) {
+	app := luaUITestApp(t, "")
+	app.fontFace = basicfont.Face7x13
+	evalLua(t, app, `
+onon.ui.create({ prompt = "Open", on_key = function(key) onon.message("key " .. key) return true end }):show()`)
+	view := app.activeUIView()
+	app.sequenceLookup = map[string]string{"<S-CR>": "new_line"}
+	app.viewKey(view, keyDown(sdl.KeycodeReturn, sdl.KeymodShift))
+	if app.message != "key <S-CR>" {
+		t.Fatalf("on_key heard %q", app.message)
+	}
+}

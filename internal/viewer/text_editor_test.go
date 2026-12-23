@@ -1,6 +1,7 @@
 package viewer
 
 import (
+	"flag"
 	"os"
 	"path/filepath"
 	"slices"
@@ -141,5 +142,89 @@ func TestEditorCommands(t *testing.T) {
 	t.Setenv("EDITOR", "vi")
 	if args := editorCommand("", "f").Args; args[0] == "vi" || args[len(args)-1] != "f" {
 		t.Errorf("no editor set runs %q", args)
+	}
+}
+
+// TestFailingEditor is not a test but the editor of the one below, which
+// saves and then fails.
+func TestFailingEditor(t *testing.T) {
+	if os.Getenv("ONON_TEST_EDITOR") == "" {
+		t.Skip("run as an editor")
+	}
+	_ = os.WriteFile(flag.Arg(0), []byte("saved\n"), 0o600)
+	os.Exit(1)
+}
+
+func TestTextSavedByAnEditorThatFailsIsKept(t *testing.T) {
+	t.Setenv("ONON_TEST_EDITOR", "1")
+	app := testStyleApp("bar")
+	app.config.Editor = `"` + os.Args[0] + `" -test.run=^TestFailingEditor$`
+	app.askNote("draft", false, func(string) error { return nil })
+	app.editInEditor()
+	waitForText(t, app, &app.input, "saved")
+	for deadline := time.Now().Add(5 * time.Second); app.textEditor != nil; time.Sleep(5 * time.Millisecond) {
+		if app.pollTextEditor(); time.Now().After(deadline) {
+			t.Fatal("the editor that failed is still followed")
+		}
+	}
+	if app.message == "" {
+		t.Fatal("the editor's failure was not reported")
+	}
+}
+
+func TestOneLineTakesAnEditorsLinesAsOne(t *testing.T) {
+	app := testStyleApp("bar")
+	app.config.Editor = endingEditor()
+	app.mode = modeSearch
+	app.input.Set("one")
+	app.editInEditor()
+	t.Cleanup(app.closeTextEditor)
+	if err := os.WriteFile(app.textEditor.path, []byte("one\ntwo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitForText(t, app, &app.input, "one two")
+}
+
+func TestEditorOfARowEndsWithItsEdit(t *testing.T) {
+	app := luaUITestApp(t, "")
+	app.fontFace = basicfont.Face7x13
+	app.config.Editor = endingEditor()
+	evalLua(t, app, `
+view = onon.ui.create({
+  rows = { { id = "a", text = "A", secondary = "1", edit = true }, { id = "b", text = "B", secondary = "2", edit = true } },
+  on_input = function(text, id) onon.message("heard " .. id .. "=" .. text) end,
+})
+view:show()
+view:edit_row(1)`)
+	view := app.activeUIView()
+	app.editInEditor()
+	if app.textEditor == nil {
+		t.Fatalf("no editor for a row: %q", app.message)
+	}
+	if err := os.WriteFile(app.textEditor.path, []byte("late"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.finishRowEdit(view, false)
+	evalLua(t, app, `view:edit_row(2)`)
+	if app.pollTextEditor(); app.textEditor != nil || app.message != "" {
+		t.Fatalf("row b has the editor of row a: %q", app.message)
+	}
+}
+
+func TestHeldKeyOpensOneEditor(t *testing.T) {
+	app := luaUITestApp(t, "")
+	app.fontFace = basicfont.Face7x13
+	app.config.Editor = endingEditor()
+	evalLua(t, app, `onon.ui.create({ prompt = "Open" }):show()`)
+	view := app.activeUIView()
+	app.sequenceLookup = map[string]string{"<F4>": "edit_in_editor"}
+	app.viewKey(view, keyDown(sdl.KeycodeF4, 0))
+	first := app.textEditor
+	t.Cleanup(app.closeTextEditor)
+	held := keyDown(sdl.KeycodeF4, 0)
+	held.Repeat = true
+	app.viewKey(view, held)
+	if first == nil || app.textEditor != first {
+		t.Fatal("holding the key opened another editor")
 	}
 }

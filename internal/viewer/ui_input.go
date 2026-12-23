@@ -189,8 +189,7 @@ func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 	if !ok || target.view != view {
 		return false
 	}
-	field := view.fields[target.id]
-	multiline := field != nil && field.lines > 1
+	field, multiline := view.fields[target.id], a.takesLines(target)
 	switch name {
 	case "<CR>", "<C-CR>", "<D-CR>":
 		if view.onSubmit != nil {
@@ -213,7 +212,12 @@ func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 		return true
 	}
 	switch action := typingKeyAction(a.sequenceLookup[name]); action {
-	case "new_line", "edit_in_editor":
+	case "new_line":
+		if multiline {
+			a.runAction(action)
+			return true
+		}
+	case "edit_in_editor":
 		a.runAction(action)
 		return true
 	}
