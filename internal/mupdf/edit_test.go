@@ -2,6 +2,7 @@ package mupdf
 
 import (
 	"bytes"
+	"image"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,7 +35,7 @@ func TestSavingAWholeCopyKeepsTheSymlinkAndPermissions(t *testing.T) {
 	}
 	defer doc.Close()
 	quad := Quad{UL: Point{X: 10, Y: 10}, UR: Point{X: 50, Y: 10}, LL: Point{X: 10, Y: 20}, LR: Point{X: 50, Y: 20}}
-	if err := doc.AddHighlight(0, []Quad{quad}, [3]uint8{255, 255, 0}); err != nil {
+	if _, err := doc.AddAnnotation(0, AnnotationHighlight, []Quad{quad}, [3]uint8{255, 255, 0}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := doc.Save(link, link); err != nil {
@@ -53,8 +54,8 @@ func TestSavingAWholeCopyKeepsTheSymlinkAndPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer saved.Close()
-	if _, found, err := saved.AnnotationAt(0, Point{X: 30, Y: 15}); err != nil || !found {
-		t.Fatalf("the highlight was not saved to the file linked to: found=%t err=%v", found, err)
+	if annots, err := saved.Annotations(0); err != nil || len(annots) != 1 {
+		t.Fatalf("the highlight was not saved to the file linked to: %+v err=%v", annots, err)
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, ".onon-save-*")); len(left) > 0 {
 		t.Fatalf("temporary files left behind: %v", left)
@@ -71,15 +72,14 @@ func TestSavingAgainKeepsWhatWasSavedBefore(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "copy.pdf")
 	add := func() {
 		t.Helper()
-		quad := Quad{UL: Point{X: 72, Y: 100}, UR: Point{X: 150, Y: 100}, LL: Point{X: 72, Y: 114}, LR: Point{X: 150, Y: 114}}
-		if err := doc.AddHighlight(0, []Quad{quad}, [3]uint8{255, 255, 0}); err != nil {
+		if _, err := doc.AddAnnotation(0, AnnotationHighlight, []Quad{lineQuad(100)}, [3]uint8{255, 255, 0}, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
-	history := func(move func() error) func() {
+	history := func(move func() (int, error)) func() {
 		return func() {
 			t.Helper()
-			if err := move(); err != nil {
+			if _, err := move(); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -97,11 +97,12 @@ func TestSavingAgainKeepsWhatWasSavedBefore(t *testing.T) {
 			if err := doc.Save(to, path); err != nil {
 				t.Fatal(err)
 			}
-			data, err := os.ReadFile(to)
+			saved, err := Open(to, OpenOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			n := bytes.Count(data, []byte("/Subtype/Highlight"))
+			n := len(annotationsOf(t, saved, 0))
+			saved.Close()
 			if n != step.want {
 				t.Fatalf("step %d saved %d annotations to %s, want %d", i, n, filepath.Base(to), step.want)
 			}
@@ -123,5 +124,53 @@ func TestSavingAgainKeepsWhatWasSavedBefore(t *testing.T) {
 		if !bytes.HasPrefix(data, original) || bytes.Count(data, []byte("startxref")) != 2 || !bytes.Contains(data[len(original):], append([]byte("/Prev "), prev...)) {
 			t.Fatalf("step %d did not add its changes to the original:\n%s", i, data[len(original):])
 		}
+		if n := len(annotationsOf(t, doc, 0)); n != step.want {
+			t.Fatalf("step %d left %d annotations, want %d", i, n, step.want)
+		}
+	}
+}
+
+func TestFieldOnTwoPagesChangesOnBoth(t *testing.T) {
+	doc, err := Open(testpdf.WriteObjects(t, []string{
+		"<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[5 0 R]/DA(/Helv 12 Tf 0 g)/DR<</Font<</Helv 8 0 R>>>>>>>>",
+		"<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>",
+		"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Annots[6 0 R]>>",
+		"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Annots[7 0 R]>>",
+		"<</FT/Tx/T(name)/V(Ada)/DA(/Helv 12 Tf 0 g)/Kids[6 0 R 7 0 R]>>",
+		"<</Type/Annot/Subtype/Widget/Parent 5 0 R/Rect[100 700 300 720]/P 3 0 R/F 4>>",
+		"<</Type/Annot/Subtype/Widget/Parent 5 0 R/Rect[100 700 300 720]/P 4 0 R/F 4>>",
+		"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+	}), OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer doc.Close()
+	renderer, err := doc.NewRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer renderer.Close()
+	render := func(page int) []byte {
+		t.Helper()
+		rendered, err := renderer.Render(page, 1, image.Rect(100, 70, 300, 95), 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rendered.Close()
+		return bytes.Clone(rendered.Image.Pix)
+	}
+	was := render(1)
+	render(0)
+	if err := doc.SetWidgetValue(0, 0, "Grace Hopper"); err != nil {
+		t.Fatal(err)
+	}
+	if now := render(1); bytes.Equal(now, was) || !bytes.Equal(now, render(0)) {
+		t.Fatal("the field still shows its old value on the other page")
+	}
+	if _, err := doc.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(render(1), was) {
+		t.Fatal("undo left the new value on the other page")
 	}
 }

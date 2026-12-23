@@ -18,6 +18,7 @@ typedef struct {
 	fz_context *ctx;
 	fz_document *doc;
 	int page_count;
+	int hide_notes; /* leave out notes' icons, for the viewer to draw */
 	unsigned long clock;
 	onon_page_entry pages[ONON_PAGE_CACHE_SIZE];
 } onon_doc;
@@ -102,6 +103,27 @@ typedef struct {
 	char *value;
 } onon_widget_info;
 
+/* An annotation of a page. */
+typedef struct {
+	int id;   /* see onon_annot_id */
+	int type; /* enum pdf_annot_type */
+	char *type_name;
+	char *contents;
+	char *author; /* NULL when none is given */
+	onon_rect rect;
+	onon_quad *quads; /* of the text it marks */
+	int quad_count;
+	float rgb[3];
+	int has_color;
+	int hidden;          /* not to be shown on screen */
+	long long modified; /* seconds since 1970, or 0 */
+} onon_annot;
+
+typedef struct {
+	onon_annot *annots;
+	int count;
+} onon_annot_result;
+
 typedef struct {
 	onon_link *links;
 	int link_count;
@@ -136,14 +158,16 @@ int onon_page_info(onon_doc *handle, int page_number, onon_rect *bounds, char **
 int onon_lookup_metadata(onon_doc *handle, const char *key, char **out, char **err);
 int onon_page_image_bounds(onon_doc *handle, int page_number, onon_rect **out, int *count, char **err);
 int onon_is_pdf(onon_doc *handle);
-int onon_undo(onon_doc *handle, int redo, char **err);
-int onon_annot_at(onon_doc *handle, int page_number, float x, float y, int *index, char **type, char **err);
-int onon_edit_annot(onon_doc *handle, int page_number, int index, const float *rgb, char **err);
+int onon_undo(onon_doc *handle, int redo, int page_number, char **err);
+int onon_edit_position(onon_doc *handle);
+int onon_page_annots(onon_doc *handle, int page_number, onon_annot_result *out, char **err);
+void onon_free_annots(onon_annot_result *result);
+int onon_edit_annot(onon_doc *handle, int page_number, int id, int type, const float *rgb, const char *contents, char **err);
 int onon_widget_at(onon_doc *handle, int page_number, float x, float y, onon_widget_info *out, char **err);
 int onon_widget_options(onon_doc *handle, int page_number, int index, char ***out, int *count, char **err);
 int onon_widget_edit(onon_doc *handle, int page_number, int index, const char *value, char **err);
 void onon_free_strings(char **values, int count);
-int onon_add_highlight(onon_doc *handle, int page_number, const onon_quad *quads, int count, const float *rgb, char **err);
+int onon_add_annot(onon_doc *handle, int page_number, int type, const onon_quad *quads, int count, const float *rgb, const char *contents, int *id, char **err);
 int onon_save(onon_doc *handle, const char *path, int incremental, char **err);
 int onon_can_save_incrementally(onon_doc *handle);
 int onon_page_display_list(onon_doc *handle, int page_number, fz_display_list **out, char **err);

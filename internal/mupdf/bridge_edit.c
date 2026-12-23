@@ -1,5 +1,7 @@
 #include "mupdf_bridge_internal.h"
 
+#include <time.h>
+
 /* Each edit runs as one journal operation, so it can be undone. */
 static pdf_document *onon_begin_edit(onon_doc *handle, const char *name) {
 	pdf_document *pdf = pdf_specifics(handle->ctx, handle->doc);
@@ -19,8 +21,26 @@ static void onon_abandon_edit(onon_doc *handle, pdf_document *pdf) {
 	}
 }
 
-/* Adds a highlight annotation covering quads, in page coordinates. */
-int onon_add_highlight(onon_doc *handle, int page_number, const onon_quad *quads, int count, const float *rgb, char **err) {
+/* An annotation goes by its object's number, which stays its own as others
+ * come and go and through saving. One written inside its page rather than as
+ * an object has none, and goes by its place there, below zero. */
+static int onon_annot_id(fz_context *ctx, pdf_annot *annot, int index) {
+	int num = pdf_to_num(ctx, pdf_annot_obj(ctx, annot));
+	return num > 0 ? num : -1 - index;
+}
+
+static pdf_page *onon_pdf_page(onon_doc *handle, int page_number) {
+	pdf_page *page = pdf_page_from_fz_page(handle->ctx, onon_page_entry_for(handle, page_number)->page);
+	if (page == NULL) {
+		fz_throw(handle->ctx, FZ_ERROR_ARGUMENT, "only PDF pages can be annotated");
+	}
+	return page;
+}
+
+/* Adds an annotation of a type covering quads, in page coordinates, or for a
+ * note's icon in the first of them, with contents as its note if given,
+ * reporting its id. */
+int onon_add_annot(onon_doc *handle, int page_number, int type, const onon_quad *quads, int count, const float *rgb, const char *contents, int *id, char **err) {
 	pdf_document *pdf = NULL;
 	pdf_annot *annot = NULL;
 	fz_quad *fq = NULL;
@@ -29,19 +49,31 @@ int onon_add_highlight(onon_doc *handle, int page_number, const onon_quad *quads
 	fz_var(annot);
 	fz_var(fq);
 	fz_try(handle->ctx) {
-		pdf = onon_begin_edit(handle, "Highlight");
-		pdf_page *page = pdf_page_from_fz_page(handle->ctx, onon_page_entry_for(handle, page_number)->page);
-		if (page == NULL) {
-			fz_throw(handle->ctx, FZ_ERROR_ARGUMENT, "only PDF pages can be annotated");
-		}
+		int64_t now = (int64_t)time(NULL);
+		int index = 0;
+		pdf = onon_begin_edit(handle, "Annotate");
+		pdf_page *page = onon_pdf_page(handle, page_number);
 		fq = fz_malloc_array(handle->ctx, count, fz_quad);
 		for (int i = 0; i < count; i++) {
 			fq[i] = fz_make_quad(quads[i].ul.x, quads[i].ul.y, quads[i].ur.x, quads[i].ur.y, quads[i].ll.x, quads[i].ll.y, quads[i].lr.x, quads[i].lr.y);
 		}
-		annot = pdf_create_annot(handle->ctx, page, PDF_ANNOT_HIGHLIGHT);
+		for (pdf_annot *a = pdf_first_annot(handle->ctx, page); a != NULL; a = pdf_next_annot(handle->ctx, a)) {
+			index++;
+		}
+		annot = pdf_create_annot(handle->ctx, page, (enum pdf_annot_type)type);
 		pdf_set_annot_color(handle->ctx, annot, 3, rgb);
-		pdf_set_annot_quad_points(handle->ctx, annot, count, fq);
+		if (pdf_annot_has_quad_points(handle->ctx, annot)) {
+			pdf_set_annot_quad_points(handle->ctx, annot, count, fq);
+		} else {
+			pdf_set_annot_rect(handle->ctx, annot, fz_rect_from_quad(fq[0]));
+		}
+		if (contents != NULL && contents[0] != '\0') {
+			pdf_set_annot_contents(handle->ctx, annot, contents);
+		}
+		pdf_set_annot_creation_date(handle->ctx, annot, now);
+		pdf_set_annot_modification_date(handle->ctx, annot, now);
 		pdf_update_annot(handle->ctx, annot);
+		*id = onon_annot_id(handle->ctx, annot, index);
 		pdf_end_operation(handle->ctx, pdf);
 		pdf = NULL;
 		onon_invalidate_page(handle, page_number);
@@ -56,65 +88,132 @@ int onon_add_highlight(onon_doc *handle, int page_number, const onon_quad *quads
 	return 1;
 }
 
-static int onon_annot_contains(fz_context *ctx, pdf_annot *annot, fz_point p) {
-	if (pdf_annot_has_quad_points(ctx, annot)) {
-		int n = pdf_annot_quad_point_count(ctx, annot);
-		for (int i = 0; i < n; i++) {
-			if (fz_is_point_inside_rect(p, fz_rect_from_quad(pdf_annot_quad_point(ctx, annot, i)))) {
-				return 1;
-			}
-		}
-		return 0;
+static void onon_annot_rgb(fz_context *ctx, pdf_annot *annot, onon_annot *out) {
+	int n = 0;
+	float c[4] = { 0 };
+	pdf_annot_color(ctx, annot, &n, c);
+	out->has_color = n > 0;
+	for (int i = 0; i < 3; i++) {
+		out->rgb[i] = n == 1 ? c[0] : n == 3 ? c[i] : fz_max(0, 1 - c[i] - c[3]);
 	}
-	return fz_is_point_inside_rect(p, pdf_bound_annot(ctx, annot));
 }
 
-/* Finds the topmost annotation under a point, reporting its index among the
- * page's annotations (-1 if none) and a malloc'd name of its type. */
-int onon_annot_at(onon_doc *handle, int page_number, float x, float y, int *index, char **type, char **err) {
-	*index = -1;
-	*type = NULL;
+/* Reads the annotations of a page in the order they are drawn, but for links,
+ * popups and form fields. A page not kept is read without keeping it, so that
+ * reading every page's leaves the kept ones be. */
+int onon_page_annots(onon_doc *handle, int page_number, onon_annot_result *out, char **err) {
+	fz_page *loaded = NULL;
 	*err = NULL;
+	memset(out, 0, sizeof(*out));
+	fz_var(loaded);
 	fz_try(handle->ctx) {
-		pdf_page *page = pdf_page_from_fz_page(handle->ctx, onon_page_entry_for(handle, page_number)->page);
-		fz_point p = fz_make_point(x, y);
-		int i = 0;
-		for (pdf_annot *a = page ? pdf_first_annot(handle->ctx, page) : NULL; a != NULL; a = pdf_next_annot(handle->ctx, a), i++) {
-			enum pdf_annot_type t = pdf_annot_type(handle->ctx, a);
-			if (t != PDF_ANNOT_POPUP && t != PDF_ANNOT_LINK && onon_annot_contains(handle->ctx, a, p)) {
-				*index = i; /* later annotations draw on top */
-				free(*type);
-				*type = onon_dup_string_or_throw(handle->ctx, pdf_string_from_annot_type(handle->ctx, t));
+		fz_context *ctx = handle->ctx;
+		onon_page_entry *entry = onon_find_cached_page(handle, page_number);
+		fz_page *fzpage = entry ? entry->page : NULL;
+		if (fzpage == NULL && pdf_specifics(ctx, handle->doc) != NULL) {
+			fzpage = loaded = fz_load_page(ctx, handle->doc, page_number);
+		}
+		pdf_page *page = pdf_page_from_fz_page(ctx, fzpage);
+		int total = 0, index = 0;
+		for (pdf_annot *a = page ? pdf_first_annot(ctx, page) : NULL; a != NULL; a = pdf_next_annot(ctx, a)) {
+			total++;
+		}
+		if (total > 0) {
+			out->annots = (onon_annot *)calloc((size_t)total, sizeof(onon_annot));
+			if (out->annots == NULL) {
+				fz_throw(ctx, FZ_ERROR_SYSTEM, "calloc failed");
 			}
 		}
+		for (pdf_annot *a = page ? pdf_first_annot(ctx, page) : NULL; a != NULL; a = pdf_next_annot(ctx, a), index++) {
+			enum pdf_annot_type type = pdf_annot_type(ctx, a);
+			if (type == PDF_ANNOT_POPUP || type == PDF_ANNOT_LINK || type == PDF_ANNOT_WIDGET) {
+				continue;
+			}
+			onon_annot *item = &out->annots[out->count++];
+			fz_rect r = pdf_bound_annot(ctx, a);
+			item->id = onon_annot_id(ctx, a, index);
+			item->type = type;
+			item->rect.x0 = r.x0;
+			item->rect.y0 = r.y0;
+			item->rect.x1 = r.x1;
+			item->rect.y1 = r.y1;
+			item->type_name = onon_dup_string_or_throw(ctx, pdf_string_from_annot_type(ctx, type));
+			item->contents = onon_dup_string_or_throw(ctx, pdf_annot_contents(ctx, a));
+			if (pdf_annot_has_author(ctx, a)) {
+				item->author = onon_dup_string_or_throw(ctx, pdf_annot_author(ctx, a));
+			}
+			item->modified = pdf_annot_modification_date(ctx, a);
+			item->hidden = (pdf_annot_flags(ctx, a) & (PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW)) != 0;
+			onon_annot_rgb(ctx, a, item);
+			if (pdf_annot_has_quad_points(ctx, a)) {
+				int n = pdf_annot_quad_point_count(ctx, a);
+				item->quads = n > 0 ? (onon_quad *)calloc((size_t)n, sizeof(onon_quad)) : NULL;
+				if (n > 0 && item->quads == NULL) {
+					fz_throw(ctx, FZ_ERROR_SYSTEM, "calloc failed");
+				}
+				for (int i = 0; i < n; i++) {
+					fz_quad q = pdf_annot_quad_point(ctx, a, i);
+					onon_copy_quad(&item->quads[i], &q);
+				}
+				item->quad_count = n;
+			}
+		}
+	} fz_always(handle->ctx) {
+		fz_drop_page(handle->ctx, loaded);
 	} fz_catch(handle->ctx) {
-		free(*type);
-		*type = NULL;
-		*index = -1;
+		onon_free_annots(out);
 		*err = onon_dup_string(fz_caught_message(handle->ctx));
 		return 0;
 	}
 	return 1;
 }
 
-/* Deletes the index-th annotation of a page, or recolours it when rgb is
- * given. */
-int onon_edit_annot(onon_doc *handle, int page_number, int index, const float *rgb, char **err) {
+void onon_free_annots(onon_annot_result *result) {
+	for (int i = 0; i < result->count; i++) {
+		free(result->annots[i].type_name);
+		free(result->annots[i].contents);
+		free(result->annots[i].author);
+		free(result->annots[i].quads);
+	}
+	free(result->annots);
+	memset(result, 0, sizeof(*result));
+}
+
+/* Gives a page's annotation a type unless that is below zero, a colour and a
+ * note, or deletes it given none of them. Only one that marks text can be
+ * given a type, that of another way to mark it. */
+int onon_edit_annot(onon_doc *handle, int page_number, int id, int type, const float *rgb, const char *contents, char **err) {
 	pdf_document *pdf = NULL;
 	*err = NULL;
 	fz_var(pdf);
 	fz_try(handle->ctx) {
-		pdf = onon_begin_edit(handle, rgb ? "Recolour annotation" : "Delete annotation");
-		pdf_page *page = pdf_page_from_fz_page(handle->ctx, onon_page_entry_for(handle, page_number)->page);
-		pdf_annot *annot = page ? pdf_first_annot(handle->ctx, page) : NULL;
-		for (int i = 0; annot != NULL && i < index; i++) {
+		int index = 0;
+		int edit = type >= 0 || rgb || contents;
+		pdf = onon_begin_edit(handle, edit ? "Edit annotation" : "Delete annotation");
+		pdf_page *page = onon_pdf_page(handle, page_number);
+		pdf_annot *annot = pdf_first_annot(handle->ctx, page);
+		while (annot != NULL && onon_annot_id(handle->ctx, annot, index) != id) {
 			annot = pdf_next_annot(handle->ctx, annot);
+			index++;
 		}
 		if (annot == NULL) {
 			fz_throw(handle->ctx, FZ_ERROR_ARGUMENT, "no such annotation");
 		}
-		if (rgb) {
-			pdf_set_annot_color(handle->ctx, annot, 3, rgb);
+		if (edit) {
+			if (type >= 0) {
+				if (!pdf_annot_has_quad_points(handle->ctx, annot)) {
+					fz_throw(handle->ctx, FZ_ERROR_ARGUMENT, "it marks no text");
+				}
+				pdf_dict_put_name(handle->ctx, pdf_annot_obj(handle->ctx, annot), PDF_NAME(Subtype), pdf_string_from_annot_type(handle->ctx, type));
+				pdf_annot_request_resynthesis(handle->ctx, annot);
+			}
+			if (rgb) {
+				pdf_set_annot_color(handle->ctx, annot, 3, rgb);
+			}
+			if (contents) {
+				pdf_set_annot_contents(handle->ctx, annot, contents);
+			}
+			pdf_set_annot_modification_date(handle->ctx, annot, (int64_t)time(NULL));
 			pdf_update_annot(handle->ctx, annot);
 		} else {
 			pdf_delete_annot(handle->ctx, page, annot);
@@ -217,8 +316,18 @@ void onon_free_strings(char **values, int count) {
 	free(values);
 }
 
+/* Reloads a page if it is kept, or every page kept when it is below zero. */
+static void onon_reload_pages(onon_doc *handle, int page_number) {
+	for (int i = 0; i < ONON_PAGE_CACHE_SIZE; i++) {
+		if (page_number < 0 || handle->pages[i].number == page_number) {
+			onon_clear_page_entry(handle->ctx, &handle->pages[i]);
+		}
+	}
+}
+
 /* Edits a form widget: sets a text or choice value, or toggles a check box
- * or radio button when value is NULL, then refreshes the page. */
+ * or radio button when value is NULL, then refreshes every page, as the field
+ * can be on others too, or have others worked out from it. */
 int onon_widget_edit(onon_doc *handle, int page_number, int index, const char *value, char **err) {
 	pdf_document *pdf = NULL;
 	*err = NULL;
@@ -249,7 +358,7 @@ int onon_widget_edit(onon_doc *handle, int page_number, int index, const char *v
 		pdf_update_page(handle->ctx, page);
 		pdf_end_operation(handle->ctx, pdf);
 		pdf = NULL;
-		onon_invalidate_page(handle, page_number);
+		onon_reload_pages(handle, -1);
 	} fz_catch(handle->ctx) {
 		onon_abandon_edit(handle, pdf);
 		*err = onon_dup_string(fz_caught_message(handle->ctx));
@@ -258,9 +367,24 @@ int onon_widget_edit(onon_doc *handle, int page_number, int index, const char *v
 	return 1;
 }
 
-/* Undoes (or redoes) the last edit. Which pages it touched is unknown, so
- * every cached page is reloaded. */
-int onon_undo(onon_doc *handle, int redo, char **err) {
+/* How many edits have been made and not undone. */
+int onon_edit_position(onon_doc *handle) {
+	pdf_document *pdf = pdf_specifics(handle->ctx, handle->doc);
+	int steps = 0, position = 0;
+	if (pdf == NULL) {
+		return 0;
+	}
+	fz_try(handle->ctx) {
+		position = pdf_undoredo_state(handle->ctx, pdf, &steps);
+	} fz_catch(handle->ctx) {
+		position = 0;
+	}
+	return position;
+}
+
+/* Undoes (or redoes) the last edit and reloads the page it was to, or every
+ * page kept when that is below zero, as an edit's page may be unknown. */
+int onon_undo(onon_doc *handle, int redo, int page_number, char **err) {
 	pdf_document *pdf = pdf_specifics(handle->ctx, handle->doc);
 	*err = NULL;
 	fz_try(handle->ctx) {
@@ -272,9 +396,7 @@ int onon_undo(onon_doc *handle, int redo, char **err) {
 		} else {
 			pdf_undo(handle->ctx, pdf);
 		}
-		for (int i = 0; i < ONON_PAGE_CACHE_SIZE; i++) {
-			onon_clear_page_entry(handle->ctx, &handle->pages[i]);
-		}
+		onon_reload_pages(handle, page_number);
 	} fz_catch(handle->ctx) {
 		*err = onon_dup_string(fz_caught_message(handle->ctx));
 		return 0;

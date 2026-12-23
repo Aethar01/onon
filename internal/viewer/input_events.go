@@ -50,6 +50,7 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 		if key, ok := keyToken(e); ok {
 			token := key.String()
 			prevMode := a.mode
+			_, typing := a.uiEditTarget()
 			a.actionKeycode, a.actionRepeated = e.Key, e.Repeat
 			defer func() { a.actionKeycode, a.actionRepeated = 0, false }()
 			if a.handleHintToken(token) {
@@ -64,7 +65,7 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 			if !e.Repeat {
 				a.pushToken(token)
 			}
-			if prevMode == modeNormal && a.mode != modeNormal {
+			if _, now := a.uiEditTarget(); prevMode == modeNormal && a.mode != modeNormal || now && !typing {
 				a.ignoreKeyText(key)
 			}
 		}
@@ -139,13 +140,10 @@ func (a *App) handleSDLTextInput(e *sdl.TextInputEvent) {
 	if a.typeUIText(text) {
 		return
 	}
-	if view := a.activeModalUIView(); view != nil {
-		if view.searching && view.searchable {
+	if a.mode == modeNormal {
+		if view := a.activeModalUIView(); view != nil && view.searching && view.searchable {
 			a.setUIViewQuery(view, view.query+text)
 		}
-		return
-	}
-	if a.mode == modeNormal {
 		return
 	}
 	for _, r := range text {
@@ -286,6 +284,7 @@ func (a *App) handleSDLMouseMotion(e *sdl.MouseMotionEvent) bool {
 	if taken, redraw := a.handlePanelMouseMotion(e); taken {
 		// a link under the panel is no longer hovered
 		a.hoverLinkPreview(mupdf.Link{}, false, 0, 0)
+		a.hoverNote(0, 0, true)
 		return a.setHoveredLink(mupdf.Link{}, false) || redraw
 	} else if redraw {
 		a.pendingRedraw = true
@@ -303,6 +302,7 @@ func (a *App) handleSDLMouseMotion(e *sdl.MouseMotionEvent) bool {
 	// The preview is placed in the document's part of the window.
 	ox, oy := a.viewportOrigin()
 	a.hoverLinkPreview(link, overLink, e.X-float32(ox), e.Y-float32(oy))
+	a.hoverNote(e.X, e.Y, overLink)
 
 	if !a.selection.active || uint32(e.State)&uint32(sdl.ButtonLMask) == 0 {
 		return hoverChanged

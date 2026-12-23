@@ -3,6 +3,7 @@ package viewer
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 
 	"onon/internal/config"
@@ -242,6 +243,36 @@ func (d *backgroundDocument) PageText(page int) (string, error) {
 		return "", err
 	}
 	return doc.PageText(index)
+}
+
+func (d *backgroundDocument) Annotations(page int) ([]config.DocumentAnnotation, error) {
+	doc, index, err := d.document(max(page, 1))
+	if err != nil {
+		return nil, err
+	}
+	pages := []int{index}
+	if page == 0 {
+		pages = pages[:0]
+		for p := range doc.CachedPageCount() {
+			pages = append(pages, p)
+		}
+	}
+	var all []annotationTarget
+	texts := map[[2]int]string{}
+	for _, p := range pages {
+		annots, err := doc.Annotations(p)
+		if err != nil {
+			return nil, err
+		}
+		if len(annots) == 0 {
+			continue
+		}
+		for _, annot := range annots {
+			all = append(all, annotationTarget{p, annot})
+		}
+		maps.Copy(texts, markedTexts(doc, p, annots))
+	}
+	return documentAnnotations(all, texts), nil
 }
 
 func (d *backgroundDocument) PageLinks(page int) ([]config.DocumentPageLink, error) {

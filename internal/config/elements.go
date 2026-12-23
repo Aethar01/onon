@@ -48,6 +48,9 @@ const (
 	ElementTabHover
 	ElementLoader
 	ElementAutoscrollMarker
+	ElementNoteMark
+	ElementPageCursor
+	ElementPageSelection
 	ElementPage
 	ElementCount
 )
@@ -100,6 +103,9 @@ var elementSpecs = [ElementCount]struct {
 	ElementTabHover:          {"tab_hover", ElementTab, slices.Concat(boxProps, textProps), "A tab under the pointer, other than the tab shown, fading in and out as motion's hover says."},
 	ElementLoader:            {"loader", noElement, []string{"fill", "opacity", "draw"}, "The drops bouncing on a page still rendering; its box is the page."},
 	ElementPage:              {"page", noElement, []string{"shape", "radius", "fill", "border", "shadow"}, "Each page of the document, its fill showing until the page renders. Pages turned other than by quarter turns are drawn plain."},
+	ElementNoteMark:          {"note_mark", noElement, slices.Concat(boxProps, []string{"width"}), "The mark where a page has a note, and, smaller, at the end of text marked with one. Its width, which is its height too, is in points of the page, so it grows with the page."},
+	ElementPageCursor:        {"page_cursor", noElement, boxProps, "The cursor on the page, over the character it is on, which shows through it."},
+	ElementPageSelection:     {"page_selection", noElement, []string{"radius", "fill", "border", "opacity", "shader", "padding"}, "Selected text on the page, its lines joined into one shape. Its fill is multiplied into light pages and added to dark ones, so the text stays sharp. Its corners share one radius, its border goes all round, and its left and top padding set both sides of it off the text. Text at a slant takes the fill alone."},
 	ElementAutoscrollMarker:  {"autoscroll_marker", noElement, []string{"fill", "border", "opacity", "width", "draw"}, "The marker where autoscroll started: its fill, its outline as its border, and its width."},
 }
 
@@ -425,6 +431,15 @@ func elementDefaults(t *Theme, e Element) Style {
 		// Sheets on the desk, as the panels are.
 		s.Fill = some(paletteColor("page", 1))
 		s.Shadow = some(shadow)
+	case ElementNoteMark:
+		// A speech bubble.
+		s.Shape = some(Shape{Kind: "path", Path: "M20%,0 L80%,0 Q100%,0 100%,20% L100%,58% Q100%,78% 80%,78% L50%,78% L22%,100% L22%,78% L20%,78% Q0,78% 0,58% L0,20% Q0,0 20%,0 Z"})
+		s.Fill = some(paletteColor("accent", 1))
+		s.Width = some(10.0)
+	case ElementPageCursor:
+		s.Fill = some(paletteColor("accent", 0.63))
+	case ElementPageSelection:
+		s.Fill = some(paletteColor("selection", 1))
 	case ElementAutoscrollMarker:
 		// Light with a dark edge, as a pointer is, to show on any page.
 		s.Fill = some(Color{RGB: [3]uint8{250, 250, 250}, Alpha: 215.0 / 255})

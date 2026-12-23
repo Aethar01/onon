@@ -49,14 +49,17 @@ func (a *App) pollMatchContextUpdates() {
 		return
 	}
 	changed := false
+	defer func() {
+		if changed {
+			loader.view.filtered = uiRowFilter{}
+			a.pendingRedraw = true
+		}
+	}()
 	for {
 		select {
 		case batch, ok := <-loader.updates:
 			if !ok {
 				a.search.matchLoader = nil
-				if changed {
-					a.pendingRedraw = true
-				}
 				return
 			}
 			for _, res := range batch {
@@ -74,10 +77,6 @@ func (a *App) pollMatchContextUpdates() {
 				changed = true
 			}
 		default:
-			if changed {
-				loader.view.filtered = uiRowFilter{}
-				a.pendingRedraw = true
-			}
 			return
 		}
 	}
@@ -253,16 +252,7 @@ func (a *App) showSearchMatches() {
 func (a *App) previewSearchMatch(view *uiView, i int) {
 	a.search.current = i
 	a.focusSearchCurrent() // which centres it in the viewport
-	rect, _ := view.frameGeometry(a)
-	_, viewportH := a.viewportSize()
-	h := float64(viewportH)
-	top := float64(rect.Y - a.documentRect().Y)
-	bottom := top + float64(rect.H)
-	middle := top / 2
-	if h-bottom > top {
-		middle = (bottom + h) / 2
-	}
-	a.scrollBy(0, h/2-middle)
+	a.scrollClearOf(view)
 	a.message = a.searchStatusMessage()
 }
 

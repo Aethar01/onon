@@ -21,11 +21,18 @@ const maxKeptText = 64 << 20
 type pageTexts struct {
 	byPage  map[int]string
 	bytes   int
-	version int // counts clears, so that text read before one is not kept
+	version int // counts what is dropped, so that text read before one is not kept
 }
 
 func (t *pageTexts) clear() {
 	*t = pageTexts{version: t.version + 1}
+}
+
+// forget drops page's text alone.
+func (t *pageTexts) forget(page int) {
+	t.bytes -= len(t.byPage[page])
+	delete(t.byPage, page)
+	t.version++
 }
 
 func (d *Document) keptText(page int) (string, bool) {

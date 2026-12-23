@@ -7,7 +7,7 @@ int onon_page_display_list(onon_doc *handle, int page_number, fz_display_list **
 	*err = NULL;
 	fz_try(handle->ctx) {
 		onon_page_entry *entry = onon_page_entry_for(handle, page_number);
-		*out = fz_keep_display_list(handle->ctx, onon_entry_display_list(handle->ctx, entry));
+		*out = fz_keep_display_list(handle->ctx, onon_entry_display_list(handle, entry));
 	} fz_catch(handle->ctx) {
 		*err = onon_dup_string(fz_caught_message(handle->ctx));
 		return 0;

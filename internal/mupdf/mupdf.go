@@ -34,6 +34,9 @@ type Document struct {
 	handle *C.onon_doc
 	pages  int
 	texts  pageTexts
+	// editPages is the page of each edit that can be undone or redone, or
+	// -1 for one that may be to any.
+	editPages []int
 }
 
 type RenderedPage struct {
@@ -143,6 +146,8 @@ type OpenOptions struct {
 	// StoreBytes caps MuPDF's cache of fonts and decoded images; 0 uses
 	// MuPDF's default of 256 MiB.
 	StoreBytes int64
+	// HideNotes leaves the icons of AnnotationNote out of pages rendered.
+	HideNotes bool
 }
 
 func Open(path string, opts OpenOptions) (*Document, error) {
@@ -161,6 +166,9 @@ func Open(path string, opts OpenOptions) (*Document, error) {
 	handle := C.onon_open_document(cpath, cpassword, store, &cerr)
 	if handle == nil {
 		return nil, consumeError("open document", cerr)
+	}
+	if opts.HideNotes {
+		handle.hide_notes = 1
 	}
 	d := &Document{handle: handle}
 	count, err := d.PageCount()

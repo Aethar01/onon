@@ -440,12 +440,14 @@ func (a *App) leaveTab() {
 	a.captureDocument() // as it was shown, to draw it going
 	a.closeViewMode()
 	a.closeAllUI()
+	a.autosave()
 	a.cancelSmoothZoom()
 	a.cancelSmoothScroll()
 	a.stopPan()
 	a.stopAutoscroll()
 	a.hints, a.caret = nil, nil
 	a.closeLinkPreview()
+	a.closeNotePreview()
 	a.links = linkInputState{}
 	a.sequence = nil
 	a.pendingCount = ""
@@ -653,6 +655,7 @@ func (a *App) confirmTabs(tabs []*tab, action string) bool {
 	unwarned := 0
 	unsaved := 0
 	for _, t := range tabs {
+		a.withTab(t, a.autosave)
 		if t.unsaved {
 			unsaved++
 			if !t.discardWarned {

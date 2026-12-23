@@ -128,8 +128,8 @@ func (a *App) blockSelection() ([]selectionPart, string) {
 // character is in it if its middle is.
 func (a *App) blockCells() []blockCell {
 	c := a.caret
-	area := quadBox(a.charAt(c.anchor).Quad)
-	end := quadBox(a.charAt(c.at).Quad)
+	area := a.charAt(c.anchor).Quad.Bounds()
+	end := a.charAt(c.at).Quad.Bounds()
 	if c.hasGoal {
 		// On a line too short for the caret to keep its column, the block does.
 		end.X0, end.X1 = c.column.X0, c.column.X1
@@ -147,9 +147,9 @@ func (a *App) blockCells() []blockCell {
 				continue
 			}
 			if runes.Len() == 0 {
-				cell.box = quadBox(ch.Quad)
+				cell.box = ch.Quad.Bounds()
 			} else {
-				cell.box = unionRect(cell.box, quadBox(ch.Quad))
+				cell.box = unionRect(cell.box, ch.Quad.Bounds())
 			}
 			runes.WriteRune(ch.Rune)
 		}

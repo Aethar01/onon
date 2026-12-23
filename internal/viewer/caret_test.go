@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"onon/internal/config"
 	"onon/internal/mupdf"
 	"onon/internal/testpdf"
 
@@ -231,9 +232,9 @@ func TestCaretEnds(t *testing.T) {
 
 	app := caretApp(t, []string{"some text"})
 	tokens(app, "v", "v", "e")
-	app.runAction("highlight_selection")
-	if app.caret != nil || app.selection.text != "some" || app.activeModalUIView() == nil {
-		t.Fatalf("highlighting: caret %v, selection %q; want the selection kept for the colour menu", app.caret, app.selection.text)
+	app.runAction("annotate")
+	if app.caret == nil || app.selection.text != "some" || app.activeModalUIView() == nil {
+		t.Fatalf("annotating: caret %v, selection %q; want the selection kept for the list", app.caret, app.selection.text)
 	}
 }
 
@@ -258,5 +259,27 @@ func TestCaretNeedsTextOnScreen(t *testing.T) {
 	app.runAction("select_text")
 	if app.caret != nil || app.message != "no text on screen" {
 		t.Fatalf("caret %v, message %q", app.caret, app.message)
+	}
+}
+
+func TestThemeDrawsThePageCursor(t *testing.T) {
+	app := caretApp(t, []string{"alpha beta"})
+	tokens(app, "v")
+	surface := sdl.CreateSurface(int32(app.winW), int32(app.winH), sdl.PixelFormatRGBA32)
+	defer sdl.DestroySurface(surface)
+	renderer := sdl.CreateSoftwareRenderer(surface)
+	defer sdl.DestroyRenderer(renderer)
+	app.config.Theme.Elements[config.ElementPageCursor].Fill = config.Opt[config.Color]{V: config.Color{RGB: [3]uint8{255, 0, 0}, Alpha: 1}, Set: true}
+	app.styles = nil
+	app.drawCaret(renderer)
+	at := app.caret.at
+	x, y, _ := app.pageScreenOrigin(at.page)
+	x0, y0, x1, y1 := app.quadScreenBounds(app.charAt(at).Quad, at.page, x, y)
+	got, err := readPixel(renderer, int32((x0+x1)/2), int32((y0+y1)/2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [3]uint8{255, 0, 0}; got != want {
+		t.Fatalf("cursor drawn in %v, want the theme's %v", got, want)
 	}
 }

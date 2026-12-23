@@ -30,7 +30,7 @@ type Config struct {
 	HintChars             string
 	AltColorsKeepImages   bool
 	TrimMargins           bool
-	AnnotationColors      []string
+	Annotations           []Annotation
 	LinkPreview           bool
 	DualPage              bool
 	FirstPageOffset       bool
@@ -89,6 +89,8 @@ type Config struct {
 	AutoReload            bool
 	AutoReloadDelayMS     int
 	LinkPreviewDelayMS    int
+	NotePreview           bool
+	Autosave              bool
 	PromptHistoryMax      int
 	TrimPadding           int
 }
@@ -212,7 +214,7 @@ type UIOverlay struct {
 // each with the id of its view, and MenuNames their names, sorted.
 var (
 	MenuViews = map[string]string{
-		"annotation": "annotation-menu", "choice": "form-choice", "colors": "color-picker", "help": "help",
+		"annotation": "annotation-menu", "annotations": "annotations", "choice": "form-choice", "colors": "color-picker", "help": "help",
 		"keybind_keys": "core:keybind-keys", "keybinds": "core:keybinds", "matches": "matches", "options": "options",
 		"outline": "core:outline", "print": "print", "printers": "printers", "jumps": "jumps", "recent": "recent-files", "tabs": "tabs", "themes": "themes",
 	}

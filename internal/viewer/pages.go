@@ -110,7 +110,10 @@ func (a *App) drawPage(renderer *sdl.Renderer, page int, x, y, width, height flo
 		a.drawInkLoader(renderer, x, y, width, height, time.Since(startTime))
 		a.loaderVisible = true
 	}
+	a.drawFreshHighlights(renderer, page, x, y)
+	a.drawNoteMarks(renderer, page, x, y)
 	a.drawSearchHighlightsForPage(renderer, page, x, y)
+	a.drawAnnotationOutline(renderer, page, x, y)
 }
 
 // visiblePageTiles returns the tiles to draw for page. When the target scale's

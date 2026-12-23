@@ -80,10 +80,15 @@ func init() {
 		"next_paragraph":      caretOnly("next_paragraph"),
 		"prev_paragraph":      caretOnly("prev_paragraph"),
 		"swap_ends":           caretOnly("swap_ends"),
-		"highlight_selection": do((*App).pickHighlightColor),
+		"highlight_selection": do(func(a *App) { a.annotate("highlight") }),
+		"annotate":            do(func(a *App) { a.annotate("") }),
+		"add_note":            do(func(a *App) { a.annotate("note") }),
+		"annotations":         do((*App).showAnnotations),
+		"next_annotation":     do(func(a *App) { a.visitAnnotation(1) }),
+		"prev_annotation":     do(func(a *App) { a.visitAnnotation(-1) }),
 		"undo":                do(func(a *App) { a.undoEdit(false) }),
 		"redo":                do(func(a *App) { a.undoEdit(true) }),
-		"delete_annotation":   do((*App).deleteAnnotationUnderPointer),
+		"delete_annotation":   do((*App).deleteAnnotationHere),
 
 		"zoom_in":    do(func(a *App) { a.setManualZoom(a.zoomStep()) }),
 		"zoom_out":   do(func(a *App) { a.setManualZoom(1 / a.zoomStep()) }),
@@ -204,10 +209,10 @@ func (a *App) rotateBy(degrees float64) {
 func (a *App) confirm() {
 	if a.completion.view != nil && a.completion.view.visible {
 		a.acceptCompletion()
-	} else if view := a.activeModalUIView(); view != nil {
-		a.activateUIView(view)
 	} else if a.mode != modeNormal {
 		a.commitInputMode()
+	} else if view := a.activeModalUIView(); view != nil {
+		a.activateUIView(view)
 	}
 }
 

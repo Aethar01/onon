@@ -20,7 +20,7 @@ type renderRequest struct {
 	altColors  bool
 	aaLevel    int
 	priority   int
-	links      bool // report the page's links, which the viewer lacks
+	links      bool // report the page's links and annotations, which the viewer lacks
 
 	// Colors the render is remapped to when altColors is set, leaving
 	// raster images alone when keepImages is.
@@ -32,6 +32,7 @@ type renderUpdate struct {
 	request  renderRequest
 	rendered *mupdf.RenderedPage
 	links    []mupdf.Link // when request.links
+	annots   []mupdf.Annotation
 	err      error
 }
 
@@ -241,10 +242,12 @@ func (w *renderWorker) run(slot *renderSlot) {
 		}
 		slot.rendering.Store(nil)
 		var links []mupdf.Link
+		var annots []mupdf.Annotation
 		if err == nil && req.links {
 			links, _ = w.doc.Links(req.key.page) // a page without links is as good as one whose links fail to load
+			annots, _ = w.doc.Annotations(req.key.page)
 		}
-		if !sendWorkerUpdate(&w.workerLifecycle, w.updates, renderUpdate{request: req, rendered: rendered, links: links, err: err}) {
+		if !sendWorkerUpdate(&w.workerLifecycle, w.updates, renderUpdate{request: req, rendered: rendered, links: links, annots: annots, err: err}) {
 			rendered.Close()
 		}
 	}

@@ -86,6 +86,7 @@ func (a *App) acceptRenderUpdate(update renderUpdate) {
 	req := update.request
 	if req.links && update.err == nil {
 		a.storeLinks(req.key.page, update.links) // the links do not depend on the render
+		a.storeAnnotations(req.key.page, update.annots)
 	}
 	if _, pending := a.renderPending[req.key]; !pending || req.generation != a.renderGeneration {
 		return
@@ -119,6 +120,7 @@ func (a *App) acceptRenderUpdate(update renderUpdate) {
 	a.cache.add(tile)
 	a.updateThumbnail(tile)
 	if !a.pagePending(req.key.page) {
+		delete(a.annots.fresh, req.key.page)
 		a.cache.dropStale(req.key.page, req.key.version)
 		a.cache.dropSupersededScales(req.key.page, req.key.version, req.key.scale)
 	}

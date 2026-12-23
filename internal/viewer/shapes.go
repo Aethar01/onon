@@ -263,6 +263,9 @@ type maskSpec struct {
 	invert     bool
 	cut        bool
 	cutX, cutY float32
+	// blend is how the mask is drawn over what is there, or 0 for as any
+	// is. The modes used take its colour times its alpha, as clr is to be.
+	blend sdl.BlendMode
 }
 
 // mask is a rasterised shape as a texture, white with the shape's
@@ -356,6 +359,9 @@ func (a *App) shapeMask(renderer *sdl.Renderer, spec maskSpec) (*mask, bool) {
 	pix := make([]byte, 4*len(img.Pix))
 	for i, v := range img.Pix {
 		pix[4*i], pix[4*i+1], pix[4*i+2], pix[4*i+3] = 0xff, 0xff, 0xff, v
+		if spec.blend != 0 {
+			pix[4*i], pix[4*i+1], pix[4*i+2] = v, v, v
+		}
 	}
 	tex, err := textureFromPixels(renderer, img.Rect.Dx(), img.Rect.Dy(), pix, 4*img.Rect.Dx())
 	if err != nil {
@@ -363,6 +369,9 @@ func (a *App) shapeMask(renderer *sdl.Renderer, spec maskSpec) (*mask, bool) {
 		return nil, false
 	}
 	sdl.SetTextureScaleMode(tex, sdl.ScaleModeNearest)
+	if spec.blend != 0 {
+		sdl.SetTextureBlendMode(tex, spec.blend)
+	}
 	m := &mask{texture: tex, w: int32(img.Rect.Dx()), h: int32(img.Rect.Dy()), pad: pad, sliceX: sliceX, sliceY: sliceY}
 	m.hollow = hollowMiddle(img, sliceX, sliceY)
 	a.masks.add(key, m)

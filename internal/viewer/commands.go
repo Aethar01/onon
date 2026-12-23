@@ -29,7 +29,7 @@ func (a *App) closeAllUIWithCallbacks(callCallbacks bool) {
 }
 
 func (a *App) closeActiveUI() {
-	if view := a.activeModalUIView(); view != nil {
+	if view := a.activeModalUIView(); view != nil && a.mode == modeNormal {
 		a.closeUIView(view, true)
 		return
 	}
@@ -47,6 +47,9 @@ func (a *App) closeActiveUI() {
 		a.setMode(modeNormal)
 		a.input.Reset()
 		a.ignoreText = ""
+		return
+	}
+	if a.closeVisitedNote() {
 		return
 	}
 	if a.cancelRemoteTask() {
@@ -155,7 +158,8 @@ func init() {
 		"print":     (*App).printDocument,
 		"undo":      func(a *App, _ string) { a.undoEdit(false) },
 		"redo":      func(a *App, _ string) { a.undoEdit(true) },
-		"highlight": func(a *App, _ string) { a.highlightSelection(a.highlightColor) },
+		"annotate":  (*App).annotate,
+		"highlight": func(a *App, args string) { a.annotate(strings.TrimSpace("highlight " + args)) },
 		"page":      withArgument("usage: :page <n>", (*App).gotoPageInput),
 		"set":       (*App).runSet,
 		"mode":      withArgument("usage: :mode continuous|single", func(a *App, mode string) { a.SetRenderMode(mode) }),

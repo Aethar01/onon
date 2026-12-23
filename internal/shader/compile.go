@@ -51,10 +51,10 @@ var CacheDir = paths.ShaderCacheDir
 // compiling lets one shader compile at a time, however many windows ask.
 var compiling sync.Mutex
 
-// Compile compiles source, a theme's shader, to format, from the cache
-// when it was compiled before. It may take a while, so it is called off
+// Compile compiles source, a theme's shader, to format, for a box or for a
+// joined shape, from the cache when it was compiled before. It may take a while, so it is called off
 // the thread that draws.
-func Compile(source string, format Format) (Program, error) {
+func Compile(source string, joined bool, format Format) (Program, error) {
 	compiling.Lock()
 	defer compiling.Unlock()
 	// Direct3D's compiler is a COM object, kept to the thread it was
@@ -62,6 +62,9 @@ func Compile(source string, format Format) (Program, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	wrapped := Wrap(source)
+	if joined {
+		wrapped = WrapJoined(source)
+	}
 	key := cacheKey(build(), wrapped, format)
 	if p, ok := loadCached(key); ok {
 		return p, nil

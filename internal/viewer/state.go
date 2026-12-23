@@ -53,6 +53,7 @@ type textSelection struct {
 	parts      []selectionPart // highlighted quads, one entry per page in order
 	text       string
 	wholePages map[int]*mupdf.Selection // pages between the ends, see selectionOnPage
+	lines      map[int]*joinedLines     // parts as last drawn, by page
 	// stale is set while the focus has moved since parts and text were
 	// extracted; see refreshStaleSelection.
 	stale bool
@@ -115,6 +116,7 @@ type documentState struct {
 	page           int
 	generation     int
 	pageLinks      map[int][]mupdf.Link
+	annots         annotationIndex
 	outline        []mupdf.OutlineItem
 	outlineLoading bool
 	outlineReady   chan outlineLoadResult
@@ -225,27 +227,31 @@ type linkInputState struct {
 }
 
 type inputState struct {
-	mode           mode
-	input          textInput
-	ignoreText     string
-	message        string
-	links          linkInputState
-	touch          touchState
-	hints          *hintState     // non-nil while link hints are shown
-	caret          *caret         // the cursor for selecting text from the keyboard; nil when not there
-	overview       *overviewState // non-nil while the page overview is shown
-	presentation   *presentationState
-	histories      map[string]*promptHistory
-	highlightColor int         // palette index last used for highlights
-	promptState    promptState // the question asked in modePrompt
-	printSettings  printSettings
-	printResult    chan string // delivers the outcome of a print in progress
-	printers       printerList
-	printersFound  chan printerList // delivers a printer lookup in progress
-	updateResult   chan updateCheck // delivers the outcome of :check-updates
-	preview        *linkPreview
-	pointer        sdl.FPoint // last pointer position, for actions on what is under it
-	inputScroll    int        // pixels the status-bar prompt is scrolled left
+	mode             mode
+	input            textInput
+	ignoreText       string
+	message          string
+	links            linkInputState
+	touch            touchState
+	hints            *hintState     // non-nil while link hints are shown
+	caret            *caret         // the cursor for selecting text from the keyboard; nil when not there
+	overview         *overviewState // non-nil while the page overview is shown
+	presentation     *presentationState
+	histories        map[string]*promptHistory
+	annotatedAs      string              // the entry of the annotations option last picked for text
+	annotationColors map[string][3]uint8 // the colour last used for each style
+	promptState      promptState         // the question asked in modePrompt
+	printSettings    printSettings
+	printResult      chan string // delivers the outcome of a print in progress
+	printers         printerList
+	printersFound    chan printerList // delivers a printer lookup in progress
+	updateResult     chan updateCheck // delivers the outcome of :check-updates
+	preview          *linkPreview
+	notePreview      *notePreview
+	// listedAnnotation is the one the list of them has selected.
+	listedAnnotation *annotationTarget
+	pointer          sdl.FPoint // last pointer position, for actions on what is under it
+	inputScroll      int        // pixels the status-bar prompt is scrolled left
 	// composition is what the input method is composing, shown at the
 	// cursor of the text typed into until typed; textInputArea is where it
 	// was last told the cursor is.
@@ -370,6 +376,7 @@ type windowState struct {
 // has changes not yet written.
 type editState struct {
 	unsaved       bool // the document has edits not yet written
+	autosaveDue   bool // an edit since autosave last looked
 	discardWarned bool // the user was told that unsaved edits would be lost
 	editPos       int  // see markEdited
 	editEnd       int
