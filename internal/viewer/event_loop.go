@@ -150,6 +150,7 @@ func (a *App) tick() error {
 	a.finishKeybindCapture(time.Now())
 	a.revealLinkPreview()
 	a.revealNotePreview()
+	a.pollTextEditor()
 	a.pollPrintResult()
 	a.pollUpdateCheck()
 	a.pollUpdate()

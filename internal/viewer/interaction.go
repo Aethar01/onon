@@ -522,16 +522,17 @@ func (a *App) OpenExternal(uri string) error {
 
 // openTextFile opens path in the system's text editor.
 func openTextFile(path string) error {
-	var cmd *exec.Cmd
+	return textFileCommand(path).Start()
+}
+
+func textFileCommand(path string) *exec.Cmd {
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.Command("open", "-t", path)
+		return exec.Command("open", "-t", path)
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", path)
-	default:
-		cmd = exec.Command("xdg-open", path)
+		return exec.Command("rundll32", "url.dll,FileProtocolHandler", path)
 	}
-	return cmd.Start()
+	return exec.Command("xdg-open", path)
 }
 
 func (a *App) drawSelection(renderer *sdl.Renderer) {

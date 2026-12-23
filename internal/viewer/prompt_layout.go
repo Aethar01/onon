@@ -75,6 +75,7 @@ func (a *App) promptInBar() bool {
 // says, and the page keeps its place.
 func (a *App) setMode(m mode) {
 	if m != a.mode {
+		a.closePromptEditor()
 		a.setPrompt(m, false)
 	}
 }

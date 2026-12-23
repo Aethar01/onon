@@ -185,6 +185,7 @@ func (a *App) closeWindow() {
 	for _, t := range a.tabList() {
 		a.withTab(t, a.closeTabDocument)
 	}
+	a.closeTextEditor()
 	a.dropBackgroundPages()
 	a.releaseDocumentSwitchTexture()
 	a.stopTextInput()

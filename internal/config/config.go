@@ -29,6 +29,7 @@ type Config struct {
 	RenderThreads         int
 	MuPDFStoreMB          int
 	HintChars             string
+	Editor                string // the command text is edited with
 	AltColorsKeepImages   bool
 	TrimMargins           bool
 	Annotations           []Annotation

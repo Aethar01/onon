@@ -38,6 +38,9 @@ var registry = []Action{
 	{Name: "confirm", Keys: []string{"<CR>"}},
 	{Name: "new_line", Keys: []string{"<S-CR>"}},
 	{Name: "expand_prompt"},
+	// While text is typed, the keys of goto_page_prompt do edit_in_editor; see
+	// typingKeyActions in the viewer.
+	{Name: "edit_in_editor"},
 	{Name: "zoom_in", Countable: true, Keys: []string{"+", "="}},
 	{Name: "zoom_out", Countable: true, Keys: []string{"-"}},
 	{Name: "reset_zoom", Keys: []string{"0"}},

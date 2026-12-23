@@ -23,6 +23,7 @@ func (a *App) askPrompt(label, initial string, answer func(string)) {
 
 // ask asks p, leaving a list it was asked from open.
 func (a *App) ask(p promptState, initial string) {
+	a.closePromptEditor()
 	p.prefix = " " + p.label + ": "
 	a.promptState = p
 	a.input.Set(initial)

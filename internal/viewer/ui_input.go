@@ -212,8 +212,9 @@ func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 	if _, ok := key.Text(); ok {
 		return true
 	}
-	if a.sequenceLookup[name] == "new_line" {
-		a.newLine()
+	switch action := typingKeyAction(a.sequenceLookup[name]); action {
+	case "new_line", "edit_in_editor":
+		a.runAction(action)
 		return true
 	}
 	// Option on macOS and AltGr elsewhere type characters of their own.

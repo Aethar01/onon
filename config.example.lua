@@ -16,6 +16,7 @@ onon.options.check_updates = true -- Check GitHub for a newer release as onon st
 onon.options.completion_max_items = 10 -- Maximum command-completion rows.
 onon.options.copy_on_select = true -- Copy selected text to the clipboard when the mouse selection is released.
 onon.options.dual_page = false -- Start in dual-page mode.
+onon.options.editor = "" -- Command edit_in_editor opens the text being typed with, such as `code --wait {file}`, {file} being the file it is in, or at the end if not given. An editor that runs in a terminal needs the terminal's own command, such as `ghostty -e nvim {file}`, or on macOS `open -na Ghostty --args -e nvim {file}`. Empty for $VISUAL or $EDITOR, in a terminal if it needs one, or else the system's text editor.
 onon.options.first_page_offset = true -- Treat the first page as a standalone cover in dual-page mode.
 onon.options.fit_mode = "page" -- Initial fit mode: page, width, height, or manual.
 onon.options.hint_chars = "asdfghjkl" -- Characters used for link hint labels, in order of preference.
