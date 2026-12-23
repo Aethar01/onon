@@ -2,6 +2,7 @@ package viewer
 
 import (
 	"image/color"
+	"slices"
 	"sync"
 	"time"
 
@@ -51,20 +52,34 @@ type textSelection struct {
 	focusPage  int
 	focus      mupdf.Point
 	parts      []selectionPart // highlighted quads, one entry per page in order
+	block      bool            // it is the text in a rectangle, as the caret selects
+	// text is what parts hold once it has been asked for; see selectedText.
 	text       string
-	wholePages map[int]*mupdf.Selection // pages between the ends, see selectionOnPage
-	lines      map[int]*joinedLines     // parts as last drawn, by page
-	// stale is set while the focus has moved since parts and text were
-	// extracted; see refreshStaleSelection.
+	textRead   bool
+	ends       [2][]mupdf.Quad      // the quads of the first and last pages, or of a block
+	wholePages map[int][]mupdf.Quad // those of pages between the ends, see refreshSelection
+	revision   int                  // counts the times ends changed
+	lines      map[int]*joinedLines // parts as last drawn, by page
+	// stale is set while the focus has moved since parts were extracted;
+	// see refreshStaleSelection.
 	stale bool
 }
 
+// selectionPart is what is selected on a page. Its quads are good until the
+// selection changes.
 type selectionPart struct {
-	page  int
-	quads []mupdf.Quad
+	page     int
+	quads    []mupdf.Quad
+	revision int // of the quads, 0 for those of a page selected whole
 }
 
-func (s textSelection) empty() bool { return s.text == "" && len(s.parts) == 0 }
+func (s *textSelection) empty() bool { return len(s.parts) == 0 }
+
+// clone is the part with quads of its own, to keep past the selection.
+func (p selectionPart) clone() selectionPart {
+	p.quads = slices.Clone(p.quads)
+	return p
+}
 
 type viewportAnchor struct {
 	page  int

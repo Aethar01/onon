@@ -132,7 +132,7 @@ func (a *App) PageInfo(page int) (config.DocumentPageInfo, error) {
 // the main thread, so it is exposed synchronously rather than through a
 // plugin operation.
 func (a *App) Selection() (config.DocumentSelection, error) {
-	selection := config.DocumentSelection{Active: a.selection.active, Text: a.selection.text}
+	selection := config.DocumentSelection{Active: a.selection.active, Text: a.selectedText()}
 	for _, part := range a.selection.parts {
 		quads := make([]config.DocumentRect, len(part.quads))
 		for i, quad := range part.quads {

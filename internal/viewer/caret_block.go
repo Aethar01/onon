@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode"
 
 	"onon/internal/mupdf"
 )
@@ -73,31 +74,32 @@ func (a *App) lineBeyondInBlock(at caretPos, step int, goal float64) (caretPos, 
 // blockCell is the part of a line that is in a block.
 type blockCell struct {
 	line   caretLine
-	text   string
 	box    mupdf.Rect
 	column int
 }
 
-// blockSelection is what the block holds: a quad for each cell, and its text
-// with a line for each row and a tab between columns.
-func (a *App) blockSelection() ([]selectionPart, string) {
-	cells := a.blockCells()
-	if len(cells) == 0 {
-		return nil, ""
-	}
-	quads := make([]mupdf.Quad, len(cells))
-	for i, cell := range cells {
-		x0, y0, x1, y1 := float64(cell.box.X0), float64(cell.box.Y0), float64(cell.box.X1), float64(cell.box.Y1)
-		quads[i] = mupdf.Quad{
-			UL: mupdf.Point{X: x0, Y: y0}, UR: mupdf.Point{X: x1, Y: y0},
-			LL: mupdf.Point{X: x0, Y: y1}, LR: mupdf.Point{X: x1, Y: y1},
-		}
-	}
+// blockQuads appends to quads one for each cell of the block.
+func (a *App) blockQuads(quads []mupdf.Quad) []mupdf.Quad {
+	a.forEachBlockCell(func(cell blockCell) { quads = append(quads, boxQuad(cell.box)) })
+	return quads
+}
 
+// blockText is the block's text, with a line for each row and a tab between
+// columns.
+func (a *App) blockText() string {
+	if a.caret == nil {
+		return ""
+	}
+	var cells []blockCell
+	a.forEachBlockCell(func(cell blockCell) { cells = append(cells, cell) })
+	if len(cells) == 0 {
+		return ""
+	}
 	numberColumns(cells)
 	// A table's text can run down its columns, so rows are found by height.
 	slices.SortStableFunc(cells, func(l, m blockCell) int { return cmp.Compare(l.line.box.Y0+l.line.box.Y1, m.line.box.Y0+m.line.box.Y1) })
-	var text strings.Builder
+	page, area := a.caretPage(a.caret.at.page), a.blockArea()
+	var text, cellText strings.Builder
 	for len(cells) > 0 {
 		n := 1
 		for n < len(cells) && cells[n].line.sameRow(cells[0].line) {
@@ -117,16 +119,21 @@ func (a *App) blockSelection() ([]selectionPart, string) {
 				tabs = max(tabs, 1)
 			}
 			text.WriteString(strings.Repeat("\t", tabs))
-			text.WriteString(cell.text)
+			cellText.Reset()
+			for _, ch := range page.chars[cell.line.first : cell.line.last+1] {
+				if area.Contains(quadEdge(ch.Quad(), 0.5)) {
+					cellText.WriteRune(ch.Rune)
+				}
+			}
+			text.WriteString(strings.TrimSpace(cellText.String()))
 			column = cell.column
 		}
 	}
-	return []selectionPart{{page: a.caret.at.page, quads: quads}}, text.String()
+	return text.String()
 }
 
-// blockCells is each line's part in the block, in the text's order. A
-// character is in it if its middle is.
-func (a *App) blockCells() []blockCell {
+// blockArea is the rectangle between the caret and its anchor.
+func (a *App) blockArea() mupdf.Rect {
 	c := a.caret
 	area := a.charAt(c.anchor).Quad().Bounds()
 	end := a.charAt(c.at).Quad().Bounds()
@@ -134,30 +141,31 @@ func (a *App) blockCells() []blockCell {
 		// On a line too short for the caret to keep its column, the block does.
 		end.X0, end.X1 = c.column.X0, c.column.X1
 	}
-	area = unionRect(area, end)
+	return unionRect(area, end)
+}
 
-	text := a.caretPage(c.at.page)
-	var cells []blockCell
-	for _, line := range text.lines {
+// forEachBlockCell visits each line's part in the block, in the text's order,
+// but for those of spaces alone. A character is in it if its middle is.
+func (a *App) forEachBlockCell(visit func(blockCell)) {
+	page, area := a.caretPage(a.caret.at.page), a.blockArea()
+	for _, line := range page.lines {
 		cell := blockCell{line: line}
-		var runes strings.Builder
-		for _, ch := range text.chars[line.first : line.last+1] {
-			middle := quadEdge(ch.Quad(), 0.5)
-			if middle.X < float64(area.X0) || middle.X > float64(area.X1) || middle.Y < float64(area.Y0) || middle.Y > float64(area.Y1) {
+		found, blank := false, true
+		for _, ch := range page.chars[line.first : line.last+1] {
+			if !area.Contains(quadEdge(ch.Quad(), 0.5)) {
 				continue
 			}
-			if runes.Len() == 0 {
-				cell.box = ch.Quad().Bounds()
-			} else {
+			if found {
 				cell.box = unionRect(cell.box, ch.Quad().Bounds())
+			} else {
+				cell.box = ch.Quad().Bounds()
 			}
-			runes.WriteRune(ch.Rune)
+			found, blank = true, blank && unicode.IsSpace(ch.Rune)
 		}
-		if cell.text = strings.TrimSpace(runes.String()); cell.text != "" {
-			cells = append(cells, cell)
+		if !blank {
+			visit(cell)
 		}
 	}
-	return cells
 }
 
 // numberColumns gives cells that are above one another the same column.

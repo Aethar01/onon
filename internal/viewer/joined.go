@@ -21,7 +21,16 @@ import (
 // written the same way, a page having labels and stamps set across it.
 type joinedLines struct {
 	key    joinedKey
-	shapes []*joinedShape
+	shapes []joinedShape
+}
+
+// joining is what joinLines works in, kept for the next time, as a drag has
+// it do so again and again.
+var joining struct {
+	rows  []joinedRow
+	cells [][2]float64 // every row's, one after another
+	first []int        // each row's first box
+	trims [][4]int32   // how much of each box's sides its corners take
 }
 
 // joinedShape is lines of text joined, in whole output pixels from the top
@@ -41,6 +50,7 @@ type joinedShape struct {
 type joinedKey struct {
 	quads     *mupdf.Quad
 	n         int
+	revision  int // of what is at quads
 	transform pageTransform
 	radius    int32
 	pad       [2]float64 // past the ends of lines, and above the first and below the last
@@ -107,28 +117,36 @@ func (d textDirection) like(e textDirection) bool {
 }
 
 // joinLines is the shapes of quads, a page's selected text in the order it is
-// read, with corners of radius and pad round it, as joinedKey has it.
-func joinLines(quads []mupdf.Quad, t pageTransform, radius int32, pad [2]float64) []*joinedShape {
-	var shapes []*joinedShape
+// read, with corners of radius and pad round it, as joinedKey has it. It has
+// the memory of shapes, those there were before.
+func joinLines(shapes []joinedShape, quads []mupdf.Quad, t pageTransform, radius int32, pad [2]float64) []joinedShape {
+	shapes = shapes[:0]
 	for len(quads) > 0 {
 		d := direction(&quads[0], t)
 		n := 1
 		for n < len(quads) && d.like(direction(&quads[n], t)) {
 			n++
 		}
-		if d.upright() {
-			shapes = append(shapes, joinUpright(quads[:n], t, d, radius, pad))
+		if len(shapes) < cap(shapes) {
+			shapes = shapes[:len(shapes)+1]
 		} else {
-			shapes = append(shapes, joinSlanted(quads[:n], t, d, pad))
+			shapes = append(shapes, joinedShape{})
+		}
+		s := &shapes[len(shapes)-1]
+		s.slanted, s.bounds, s.boxes = s.slanted[:0], sdl.Rect{}, s.boxes[:0]
+		s.notches, s.corners, s.edges = s.notches[:0], s.corners[:0], s.edges[:0]
+		if d.upright() {
+			s.joinUpright(quads[:n], t, d, radius, pad)
+		} else {
+			s.joinSlanted(quads[:n], t, d, pad)
 		}
 		quads = quads[n:]
 	}
 	return shapes
 }
 
-// joinSlanted is the shape of lines running as d does.
-func joinSlanted(quads []mupdf.Quad, t pageTransform, d textDirection, pad [2]float64) *joinedShape {
-	s := &joinedShape{}
+// joinSlanted makes s the shape of lines running as d does.
+func (s *joinedShape) joinSlanted(quads []mupdf.Quad, t pageTransform, d textDirection, pad [2]float64) {
 	at := func(along, down float64) sdl.FPoint {
 		return sdl.FPoint{X: float32(along*d.along[0] + down*d.down[0]), Y: float32(along*d.along[1] + down*d.down[1])}
 	}
@@ -137,12 +155,11 @@ func joinSlanted(quads []mupdf.Quad, t pageTransform, d textDirection, pad [2]fl
 			s.slanted = append(s.slanted, [4]sdl.FPoint{at(c[0], row.y0), at(c[1], row.y0), at(c[1], row.y1), at(c[0], row.y1)})
 		}
 	}
-	return s
 }
 
-// joinUpright is the shape of lines running as d does, along the page or up
-// or down it.
-func joinUpright(quads []mupdf.Quad, t pageTransform, d textDirection, radius int32, pad [2]float64) *joinedShape {
+// joinUpright makes s the shape of lines running as d does, along the page or
+// up or down it.
+func (s *joinedShape) joinUpright(quads []mupdf.Quad, t pageTransform, d textDirection, radius int32, pad [2]float64) {
 	sideways := d.along[0] == 0
 	across, down := pathPoint{1, 0}, pathPoint{0, 1}
 	if sideways {
@@ -153,14 +170,10 @@ func joinUpright(quads []mupdf.Quad, t pageTransform, d textDirection, radius in
 		evenRows(rows, float64(radius))
 	}
 
-	s := &joinedShape{
-		boxes: make([]joinedBox, 0, len(quads)), edges: make([][4]int32, 0, 4*len(quads)),
-		corners: make([]joinedCorner, 0, 2*len(quads)+2), notches: make([]joinedCorner, 0, 2*len(quads)),
-	}
 	whole := func(v float64) int32 { return int32(math.Round(v)) }
-	first := make([]int, len(rows)+1) // each row's first box
-	for i, row := range rows {
-		first[i] = len(s.boxes)
+	first := joining.first[:0]
+	for _, row := range rows {
+		first = append(first, len(s.boxes))
 		for _, c := range row.cells {
 			r := sdl.Rect{X: whole(c[0]), Y: whole(row.y0)}
 			r.W, r.H = whole(c[1])-r.X, whole(row.y1)-r.Y
@@ -169,8 +182,10 @@ func joinUpright(quads []mupdf.Quad, t pageTransform, d textDirection, radius in
 			}
 		}
 	}
-	first[len(rows)] = len(s.boxes)
-	trims := make([][4]int32, len(s.boxes)) // how much of each box's sides its corners take
+	first = append(first, len(s.boxes))
+	trims := slices.Grow(joining.trims[:0], len(s.boxes))[:len(s.boxes)]
+	clear(trims)
+	joining.first, joining.trims = first, trims
 
 	// Along the top and bottom of each box, the outline is what the row
 	// there leaves uncovered, a corner at each end of it: the box's own,
@@ -272,15 +287,14 @@ func joinUpright(quads []mupdf.Quad, t pageTransform, d textDirection, radius in
 		}
 		s.bounds = unionBox(s.bounds, box.rect)
 	}
-	return s
 }
 
 // joinedRows groups quads into the lines they are on, those next to each
 // other meeting, measured along across and down. backwards is for lines
-// that come one above the other.
+// that come one above the other. They are good until it is next called.
 func joinedRows(quads []mupdf.Quad, t pageTransform, across, down pathPoint, backwards bool, pad [2]float64) []joinedRow {
-	rows := make([]joinedRow, 0, len(quads))
-	cells := make([][2]float64, 0, len(quads)) // every row's, one after another
+	rows := joining.rows[:0]
+	cells := slices.Grow(joining.cells[:0], len(quads)) // which rows' cells then stay in
 	for i := range quads {
 		quad := &quads[i]
 		if backwards {
@@ -307,6 +321,7 @@ func joinedRows(quads []mupdf.Quad, t pageTransform, across, down pathPoint, bac
 		cells = append(cells, [2]float64{x0, x1})
 		rows = append(rows, joinedRow{y0: y0, y1: y1, cells: cells[len(cells)-1:]})
 	}
+	joining.rows, joining.cells = rows, cells
 	for i := range rows {
 		row := &rows[i]
 		slices.SortFunc(row.cells, func(a, b [2]float64) int {
@@ -416,31 +431,36 @@ func squareAt(x, y, dx, dy, r int32) sdl.Rect {
 	return sdl.Rect{X: x, Y: y, W: r, H: r}
 }
 
-// drawPageSelection draws a page's selected text, quads, as the theme's
+// drawPageSelection draws a page's selected text, part, as the theme's
 // page_selection, the page's origin being at x, y on screen.
-func (a *App) drawPageSelection(renderer *sdl.Renderer, page int, quads []mupdf.Quad, x, y float64) {
+func (a *App) drawPageSelection(renderer *sdl.Renderer, part selectionPart, x, y float64) {
+	page, quads := part.page, part.quads
 	if len(quads) == 0 || !a.pageOnScreen(page, x, y) {
 		return
 	}
 	st := a.style(config.ElementPageSelection)
 	border := int32(math.Round(float64(a.lineWidth(st.BorderWidth.V))))
-	key := joinedKey{quads: &quads[0], n: len(quads), transform: a.pageTransform(page), radius: int32(a.ipx(st.Radius.V[0]))}
+	key := joinedKey{quads: &quads[0], n: len(quads), revision: part.revision, transform: a.pageTransform(page), radius: int32(a.ipx(st.Radius.V[0]))}
 	key.pad = [2]float64{float64(a.px(st.Padding.V.Left)), float64(a.px(st.Padding.V.Top))}
 	lines := a.selection.lines[page]
-	if lines == nil || lines.key != key {
+	if lines == nil {
 		if a.selection.lines == nil {
 			a.selection.lines = map[int]*joinedLines{}
 		}
 		if len(a.selection.lines) >= 16 {
 			a.forgetHiddenLines()
 		}
-		lines = &joinedLines{key: key, shapes: joinLines(quads, key.transform, key.radius, key.pad)}
+		lines = &joinedLines{}
 		a.selection.lines[page] = lines
+	}
+	if lines.key != key {
+		lines.key, lines.shapes = key, joinLines(lines.shapes, quads, key.transform, key.radius, key.pad)
 	}
 	left, top := int32(math.Round(x)), int32(math.Round(y))
 	fill, edge := a.styleColor(st.Fill.V, st.Opacity.V), a.styleColor(st.BorderColor.V, st.Opacity.V)
-	for _, s := range lines.shapes {
-		if s.slanted == nil {
+	for i := range lines.shapes {
+		s := &lines.shapes[i]
+		if len(s.slanted) == 0 {
 			a.drawJoinedShader(renderer, st, s, left, top)
 		}
 		if fill.A > 0 {
@@ -483,7 +503,7 @@ func (a *App) fillJoined(renderer *sdl.Renderer, s *joinedShape, x, y int32, clr
 	}
 	premultiply := func(v uint8) uint8 { return uint8((int(v)*int(clr.A) + 127) / 255) }
 	clr.R, clr.G, clr.B = premultiply(clr.R), premultiply(clr.G), premultiply(clr.B)
-	if s.slanted != nil {
+	if len(s.slanted) > 0 {
 		setRenderDrawBlendMode(renderer, mode)
 		paint := sdl.FColor{R: float32(clr.R) / 255, G: float32(clr.G) / 255, B: float32(clr.B) / 255, A: float32(clr.A) / 255}
 		var corners [4]sdl.Vertex

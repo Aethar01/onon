@@ -204,7 +204,7 @@ static fz_point onon_selection_normalize_point(fz_stext_page *text, fz_point poi
 }
 
 /* mode is an fz_select_mode: characters, or whole words or lines. */
-int onon_extract_selection(onon_doc *handle, int page_number, float ax, float ay, float bx, float by, int mode, onon_selection *out, char **err) {
+int onon_extract_selection(onon_doc *handle, int page_number, float ax, float ay, float bx, float by, int mode, int with_text, onon_selection *out, char **err) {
 	fz_stext_page *text = NULL;
 	fz_point a = { ax, ay };
 	fz_point b = { bx, by };
@@ -228,7 +228,9 @@ int onon_extract_selection(onon_doc *handle, int page_number, float ax, float ay
 		if (mode != FZ_SELECT_CHARS) {
 			fz_snap_selection(handle->ctx, text, &a, &b, mode);
 		}
-		copied = fz_copy_selection(handle->ctx, text, a, b, 0);
+		if (with_text) {
+			copied = fz_copy_selection(handle->ctx, text, a, b, 0);
+		}
 		quads = fz_malloc_array(handle->ctx, cap, fz_quad);
 		for (;;) {
 			count = fz_highlight_selection(handle->ctx, text, a, b, quads, cap);

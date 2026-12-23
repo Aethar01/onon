@@ -29,11 +29,11 @@ var raggedLines = [][4]float32{
 
 func joinLevel(t *testing.T, quads []mupdf.Quad, transform pageTransform, radius int32, pad [2]float64) *joinedShape {
 	t.Helper()
-	shapes := joinLines(quads, transform, radius, pad)
-	if len(shapes) != 1 || shapes[0].slanted != nil {
+	shapes := joinLines(nil, quads, transform, radius, pad)
+	if len(shapes) != 1 || len(shapes[0].slanted) > 0 {
 		t.Fatalf("%d shapes, want 1 upright", len(shapes))
 	}
-	return shapes[0]
+	return &shapes[0]
 }
 
 func TestSelectedLinesMeet(t *testing.T) {
@@ -147,7 +147,7 @@ func TestThemeDrawsSelectedText(t *testing.T) {
 	sdl.RenderClear(renderer)
 	part := app.selection.parts[0]
 	x, y, _ := app.pageScreenOrigin(part.page)
-	app.drawPageSelection(renderer, part.page, part.quads, x, y)
+	app.drawPageSelection(renderer, part, x, y)
 	x0, y0, x1, y1 := app.quadScreenBounds(part.quads[0], part.page, x, y)
 	got, err := readPixel(renderer, int32((x0+x1)/2), int32((y0+y1)/2))
 	if err != nil {
@@ -163,11 +163,11 @@ func TestSlantedLinesAreFilledAlongTheirText(t *testing.T) {
 	quads := lineQuads([4]float32{40, 60, 160, 80}, [4]float32{40, 84, 120, 104})
 	for _, rotation := range []float64{30, 45, 100, 200, 315} {
 		transform := newPageTransform(mupdf.Rect{X0: 30, Y0: 50, X1: 170, Y1: 150}, 1, rotation)
-		shapes := joinLines(quads, transform, 6, [2]float64{})
+		shapes := joinLines(nil, quads, transform, 6, [2]float64{})
 		if len(shapes) != 1 || len(shapes[0].slanted) != 2 {
 			t.Fatalf("at %v: %d shapes", rotation, len(shapes))
 		}
-		fill, _ := drawnJoined(t, shapes[0])
+		fill, _ := drawnJoined(t, &shapes[0])
 		filled, twice := 0, 0
 		for _, v := range fill {
 			if v > 102 {
@@ -187,8 +187,8 @@ func TestSlantedLinesAreFilledAlongTheirText(t *testing.T) {
 
 func TestTextSetAcrossThePageIsAShapeOfItsOwn(t *testing.T) {
 	stamp := mupdf.Quad{UL: mupdf.Point{X: 10, Y: 150}, UR: mupdf.Point{X: 10, Y: 50}, LL: mupdf.Point{X: 22, Y: 150}, LR: mupdf.Point{X: 22, Y: 50}}
-	shapes := joinLines(append(lineQuads([4]float32{40, 40, 160, 52}, [4]float32{40, 54, 160, 66}), stamp), pageTransform{scale: 1}, 4, [2]float64{})
-	if len(shapes) != 2 || shapes[1].slanted != nil || shapes[1].boxes[0].rect != (sdl.Rect{X: 10, Y: 50, W: 12, H: 100}) {
+	shapes := joinLines(nil, append(lineQuads([4]float32{40, 40, 160, 52}, [4]float32{40, 54, 160, 66}), stamp), pageTransform{scale: 1}, 4, [2]float64{})
+	if len(shapes) != 2 || len(shapes[1].slanted) > 0 || shapes[1].boxes[0].rect != (sdl.Rect{X: 10, Y: 50, W: 12, H: 100}) {
 		t.Fatalf("%d shapes: %+v", len(shapes), shapes[len(shapes)-1])
 	}
 }

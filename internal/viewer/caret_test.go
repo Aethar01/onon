@@ -57,7 +57,7 @@ func TestSelectFromTheKeyboard(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			app := caretApp(t, page)
 			tokens(app, strings.Fields(tt.keys)...)
-			if got := strings.TrimSpace(app.selection.text); got != tt.want {
+			if got := strings.TrimSpace(app.selectedText()); got != tt.want {
 				t.Fatalf("%s selected %q, want %q", tt.keys, got, tt.want)
 			}
 		})
@@ -76,19 +76,19 @@ func TestCaretKeysAreBindings(t *testing.T) {
 		t.Fatalf("without the caret: caret %v, message %q", app.caret, app.message)
 	}
 	tokens(app, "v", "v", "2", "<C-Right>", "w")
-	if got := app.selection.text; got != "one two three" {
+	if got := app.selectedText(); got != "one two three" {
 		t.Fatalf("on other keys, next_word and word_end selected %q", got)
 	}
 	// b runs at once, though it also starts bf.
 	tokens(app, "z", "o", "W", "o", "b")
-	if got := app.selection.text; got != "two t" || len(app.sequence) != 0 {
+	if got := app.selectedText(); got != "two t" || len(app.sequence) != 0 {
 		t.Fatalf("after swap_ends selected %q, with %v pending", got, app.sequence)
 	}
 	if err := app.ExecuteAction("line_start"); err != nil {
 		t.Fatal(err)
 	}
 	tokens(app)
-	if got := app.selection.text; got != "one t" {
+	if got := app.selectedText(); got != "one t" {
 		t.Fatalf("run from Lua, line_start selected %q", got)
 	}
 }
@@ -117,7 +117,7 @@ func TestSharedKeysAreOnlyTheCaretsFromAKey(t *testing.T) {
 func TestCaretCrossesPages(t *testing.T) {
 	app := caretApp(t, []string{"first page"}, nil, []string{"third page"})
 	tokens(app, "v", "w", "v", "w", "e")
-	if got := app.selection.text; got != "page\nthird" {
+	if got := app.selectedText(); got != "page\nthird" {
 		t.Fatalf("selected %q across a page without text", got)
 	}
 	if app.caret.at.page != 2 || !app.posOnScreen(app.caret.at) {
@@ -197,11 +197,11 @@ func TestCaretStartsAtTheSearchMatch(t *testing.T) {
 	app.search.matches = map[int][]mupdf.SearchHit{0: hits}
 	app.search.order = []searchHitRef{{0, 0}, {0, 1}}
 	tokens(app, "v", "v", "e")
-	if got := app.selection.text; got != "needle" {
+	if got := app.selectedText(); got != "needle" {
 		t.Fatalf("selected %q, want the match", got)
 	}
 	tokens(app, "n")
-	if got := app.selection.text; got != "needle hay\nmore hay\na n" {
+	if got := app.selectedText(); got != "needle hay\nmore hay\na n" {
 		t.Fatalf("the next match extended the selection to %q", got)
 	}
 }
@@ -233,8 +233,8 @@ func TestCaretEnds(t *testing.T) {
 	app := caretApp(t, []string{"some text"})
 	tokens(app, "v", "v", "e")
 	app.runAction("annotate")
-	if app.caret == nil || app.selection.text != "some" || app.activeModalUIView() == nil {
-		t.Fatalf("annotating: caret %v, selection %q; want the selection kept for the list", app.caret, app.selection.text)
+	if app.caret == nil || app.selectedText() != "some" || app.activeModalUIView() == nil {
+		t.Fatalf("annotating: caret %v, selection %q; want the selection kept for the list", app.caret, app.selectedText())
 	}
 }
 
@@ -245,10 +245,10 @@ func TestClosingStopsSelectingFirst(t *testing.T) {
 		at := app.caret.at
 		tokens(app, "<Esc>")
 		if app.caret == nil || app.caret.at != at || !app.selection.empty() {
-			t.Fatalf("%s: caret %+v, selection %q; want the caret left at %+v with nothing selected", key, app.caret, app.selection.text, at)
+			t.Fatalf("%s: caret %+v, selection %q; want the caret left at %+v with nothing selected", key, app.caret, app.selectedText(), at)
 		}
 		tokens(app, "v", "e")
-		if got := app.selection.text; got != "two" {
+		if got := app.selectedText(); got != "two" {
 			t.Fatalf("%s: selecting again from there took %q", key, got)
 		}
 	}

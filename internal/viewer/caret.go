@@ -302,6 +302,9 @@ func quadEdge(q mupdf.Quad, part float64) mupdf.Point {
 }
 
 func (a *App) endCaret() {
+	if a.selection.block {
+		a.selectedText() // while there is a caret to read it by
+	}
 	a.caret = nil
 	a.pendingRedraw = true
 }

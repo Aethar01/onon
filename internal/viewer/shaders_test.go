@@ -249,7 +249,7 @@ func runShaderProbe(dir string) int {
 		selection.Shader = config.Opt[string]{V: filepath.Join(dir, name), Set: true}
 		app.styles = nil
 		st = app.style(config.ElementPageSelection)
-		lines := joinLines(lineQuads([4]float32{20, 40, 180, 80}, [4]float32{20, 80, 100, 120}), pageTransform{scale: 1}, 16, [2]float64{})[0]
+		lines := &joinLines(nil, lineQuads([4]float32{20, 40, 180, 80}, [4]float32{20, 80, 100, 120}), pageTransform{scale: 1}, 16, [2]float64{})[0]
 		for frame := 0; frame < 3; frame++ {
 			app.beginShaderFrame()
 			if err := waitForShaders(app); err != nil {

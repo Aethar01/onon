@@ -59,7 +59,7 @@ func TestSelectBlock(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			app := tableApp(t, table...)
 			tokens(app, strings.Fields(tt.keys)...)
-			if got := app.selection.text; got != tt.want {
+			if got := app.selectedText(); got != tt.want {
 				t.Fatalf("%s selected %q, want %q", tt.keys, got, tt.want)
 			}
 		})
@@ -77,18 +77,18 @@ func TestSelectBlock(t *testing.T) {
 	app.placeCaret(end)
 	app.refreshStaleSelection()
 	want := "Name\tBorn\tField\nAda\t1815\tengines\nGrace\t\tcompilers\nAlan\t1912\tmachines"
-	if app.selection.text != want {
-		t.Fatalf("the table is %q, want %q", app.selection.text, want)
+	if app.selectedText() != want {
+		t.Fatalf("the table is %q, want %q", app.selectedText(), want)
 	}
 	if len(app.selection.parts) != 1 || len(app.selection.parts[0].quads) != 11 {
 		t.Fatalf("parts %+v, want a quad for each of 11 cells", app.selection.parts)
 	}
 	tokens(app, "J")
-	if app.caret.at.page != 0 || app.selection.text != want {
-		t.Fatalf("the next page moved the block to %+v, %q", app.caret.at, app.selection.text)
+	if app.caret.at.page != 0 || app.selectedText() != want {
+		t.Fatalf("the next page moved the block to %+v, %q", app.caret.at, app.selectedText())
 	}
 	tokens(app, "i")
-	if app.caret == nil || app.selection.text != want || app.activeModalUIView() == nil {
+	if app.caret == nil || app.selectedText() != want || app.activeModalUIView() == nil {
 		t.Fatal("the list did not keep the block to annotate")
 	}
 }

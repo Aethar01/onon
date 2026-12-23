@@ -47,12 +47,12 @@ func TestFinishedSelectionStaysHighlightedUntilCleared(t *testing.T) {
 	button(sdl.EventMouseButtonDown, 70)
 	drag(200)
 	button(sdl.EventMouseButtonUp, 200)
-	if !strings.Contains(app.selection.text, "select") || len(app.selection.parts) == 0 {
-		t.Fatalf("after release: text=%q quads=%d, want selection kept", app.selection.text, len(app.selection.parts))
+	if !strings.Contains(app.selectedText(), "select") || len(app.selection.parts) == 0 {
+		t.Fatalf("after release: text=%q quads=%d, want selection kept", app.selectedText(), len(app.selection.parts))
 	}
 
 	app.closeActiveUI()
-	if app.selection.text != "" || !app.selection.empty() {
+	if app.selectedText() != "" || !app.selection.empty() {
 		t.Fatal("close did not clear the selection")
 	}
 
@@ -70,7 +70,7 @@ func TestMultiClickSelectsWordsAndLines(t *testing.T) {
 	click := func(clicks uint8, px float64) string {
 		app.handleSDLMouseButton(&sdl.MouseButtonEvent{Type: sdl.EventMouseButtonDown, Button: uint8(sdl.ButtonLeft), Clicks: clicks, X: screenX(px), Y: lineY})
 		app.handleSDLMouseButton(&sdl.MouseButtonEvent{Type: sdl.EventMouseButtonUp, Button: uint8(sdl.ButtonLeft), Clicks: clicks, X: screenX(px), Y: lineY})
-		return strings.TrimSpace(app.selection.text)
+		return strings.TrimSpace(app.selectedText())
 	}
 	// Helvetica 12pt puts "this" at roughly 110-130pt from the left edge.
 	if got := click(2, 120); got != "this" {
@@ -120,12 +120,12 @@ func TestSelectionSpansPages(t *testing.T) {
 		t.Fatalf("selected pages %v, want 0 1 2", pages)
 	}
 	for _, want := range []string{"ne", "beta two", "gam"} {
-		if !strings.Contains(app.selection.text, want) {
-			t.Errorf("selection %q lacks %q", app.selection.text, want)
+		if !strings.Contains(app.selectedText(), want) {
+			t.Errorf("selection %q lacks %q", app.selectedText(), want)
 		}
 	}
-	if strings.Contains(app.selection.text, "alpha") || strings.Contains(app.selection.text, "three") {
-		t.Errorf("selection %q runs past its end points", app.selection.text)
+	if strings.Contains(app.selectedText(), "alpha") || strings.Contains(app.selectedText(), "three") {
+		t.Errorf("selection %q runs past its end points", app.selectedText())
 	}
 	if _, ok := app.selection.wholePages[1]; !ok {
 		t.Error("middle page was not kept for later drag motions")
@@ -134,8 +134,8 @@ func TestSelectionSpansPages(t *testing.T) {
 	x, y = at(1, 80) // back into "beta", making page 1 an end again
 	app.handleSDLMouseMotion(&sdl.MouseMotionEvent{State: sdl.ButtonLMask, X: x, Y: y})
 	app.refreshStaleSelection()
-	if strings.Contains(app.selection.text, "two") || strings.Contains(app.selection.text, "gam") {
-		t.Errorf("selection %q still uses the whole of its new end page", app.selection.text)
+	if strings.Contains(app.selectedText(), "two") || strings.Contains(app.selectedText(), "gam") {
+		t.Errorf("selection %q still uses the whole of its new end page", app.selectedText())
 	}
 }
 
@@ -154,11 +154,11 @@ func TestCrossPageSelectionFollowsReadingOrder(t *testing.T) {
 	// Second-line text on each page sits around y=102 (baseline 686pt up).
 	app.selection = textSelection{anchorPage: 0, anchor: mupdf.Point{X: 100, Y: 102}, focusPage: 1, focus: mupdf.Point{X: 120, Y: 102}}
 	app.refreshSelection()
-	if !strings.Contains(app.selection.text, "starts\ncontinue") {
-		t.Fatalf("selection = %q, want it to run from the anchor to the page end and on past the page number", app.selection.text)
+	if !strings.Contains(app.selectedText(), "starts\ncontinue") {
+		t.Fatalf("selection = %q, want it to run from the anchor to the page end and on past the page number", app.selectedText())
 	}
-	if strings.Contains(app.selection.text, "2") || strings.Contains(app.selection.text, "alpha") {
-		t.Fatalf("selection %q picked up text outside the reading-order span", app.selection.text)
+	if strings.Contains(app.selectedText(), "2") || strings.Contains(app.selectedText(), "alpha") {
+		t.Fatalf("selection %q picked up text outside the reading-order span", app.selectedText())
 	}
 }
 
@@ -168,11 +168,11 @@ func TestDragExtractsSelectionOncePerFrame(t *testing.T) {
 	for _, px := range []float64{120, 160, 200} {
 		app.handleSDLMouseMotion(&sdl.MouseMotionEvent{State: sdl.ButtonLMask, X: screenX(px), Y: lineY})
 	}
-	if app.selection.text != "" {
-		t.Fatalf("motion extracted the selection %q before the frame", app.selection.text)
+	if app.selectedText() != "" {
+		t.Fatalf("motion extracted the selection %q before the frame", app.selectedText())
 	}
 	app.refreshStaleSelection()
-	if !strings.Contains(app.selection.text, "select") || app.selection.stale {
-		t.Fatalf("after the frame: text=%q stale=%v", app.selection.text, app.selection.stale)
+	if !strings.Contains(app.selectedText(), "select") || app.selection.stale {
+		t.Fatalf("after the frame: text=%q stale=%v", app.selectedText(), app.selection.stale)
 	}
 }

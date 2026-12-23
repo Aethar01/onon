@@ -201,7 +201,10 @@ func (a *App) annotateAs(mark annotationMark, target *annotationTarget, over boo
 	case a.selection.empty():
 		a.message = "select text to annotate"
 	case mark.note:
-		parts := a.selection.parts
+		parts := make([]selectionPart, len(a.selection.parts)) // which may have changed by when it is answered
+		for i, part := range a.selection.parts {
+			parts[i] = part.clone()
+		}
 		a.askNote("", over, func(note string) error { return a.markParts(parts, mark, note) })
 	default:
 		if err := a.markParts(a.selection.parts, mark, ""); err != nil {
@@ -285,7 +288,7 @@ func (a *App) addAnnotation(page int, kind mupdf.AnnotationKind, quads []mupdf.Q
 		if a.annots.fresh == nil {
 			a.annots.fresh = map[int][]freshHighlight{}
 		}
-		a.annots.fresh[page] = append(a.annots.fresh[page], freshHighlight{quads, color})
+		a.annots.fresh[page] = append(a.annots.fresh[page], freshHighlight{slices.Clone(quads), color})
 	}
 	a.pageEdited(page)
 	return id, nil

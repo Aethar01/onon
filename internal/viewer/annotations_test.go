@@ -77,7 +77,7 @@ func TestAnnotateFromTheKeyboard(t *testing.T) {
 	typeNote(t, app, "about two")
 	wantNotes(t, app, 0, "Highlight:about two")
 	if app.caret == nil || app.caret.mode != caretMoving || !app.selection.empty() || !app.unsaved {
-		t.Fatalf("after the note: caret %+v, selection %q, unsaved %v", app.caret, app.selection.text, app.unsaved)
+		t.Fatalf("after the note: caret %+v, selection %q, unsaved %v", app.caret, app.selectedText(), app.unsaved)
 	}
 
 	// The same key on it edits the note, here from its end.
@@ -282,7 +282,7 @@ func TestMarkingGoesBackToTheCursor(t *testing.T) {
 		app.runCommand(":annotate " + args)
 		wantNotes(t, app, 0, want)
 		if app.caret == nil || app.caret.mode != caretMoving || !app.selection.empty() {
-			t.Fatalf("%s left caret %+v, selection %q", args, app.caret, app.selection.text)
+			t.Fatalf("%s left caret %+v, selection %q", args, app.caret, app.selectedText())
 		}
 		app.runAction("undo")
 		app.endCaret()

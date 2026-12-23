@@ -1,7 +1,6 @@
 package viewer
 
 import (
-	"fmt"
 	"math"
 	"net/url"
 	"os/exec"
@@ -280,82 +279,126 @@ func (a *App) refreshStaleSelection() {
 	}
 }
 
-// refreshSelection extracts the selected text and quads. The first page is
-// selected from its end point to where its text ends, pages in between
-// entirely, and the last page from where its text starts to its end point,
-// so a sentence running across pages selects as it reads.
+// refreshSelection extracts the quads selected. The first page is selected
+// from its end point to where its text ends, pages in between entirely, and
+// the last page from where its text starts to its end point, so a sentence
+// running across pages selects as it reads.
 func (a *App) refreshSelection() {
 	sel := &a.selection
-	if a.caret != nil && a.caret.mode == caretSelectingBlock {
-		sel.stale = false
-		sel.parts, sel.text = a.blockSelection()
+	sel.stale, sel.text, sel.textRead = false, "", false
+	sel.parts = sel.parts[:0]
+	sel.revision++
+	sel.block = a.caret != nil && a.caret.mode == caretSelectingBlock
+	if sel.block {
+		sel.ends[0] = a.blockQuads(sel.ends[0][:0])
+		if len(sel.ends[0]) > 0 {
+			sel.parts = append(sel.parts, selectionPart{a.caret.at.page, sel.ends[0], sel.revision})
+		}
 		a.emitSelectionChanged()
 		return
 	}
-	first, firstPoint := sel.anchorPage, sel.anchor
-	last, lastPoint := sel.focusPage, sel.focus
-	if last < first {
-		first, firstPoint, last, lastPoint = last, lastPoint, first, firstPoint
-	}
-	sel.stale = false
-	sel.parts = sel.parts[:0]
-	var text []string
+	first, last := sel.pages()
 	for page := first; page <= last; page++ {
-		extracted, err := a.selectionOnPage(page, first, last, firstPoint, lastPoint)
+		part := selectionPart{page: page}
+		var err error
+		if page == first || page == last {
+			end := &sel.ends[0]
+			if page != first {
+				end = &sel.ends[1]
+			}
+			*end, err = a.selectionQuads((*end)[:0], page)
+			part.quads, part.revision = *end, sel.revision
+		} else if quads, ok := sel.wholePages[page]; ok {
+			part.quads = quads
+		} else if part.quads, err = a.selectionQuads(nil, page); err == nil {
+			// Pages between the ends are selected whole, so they are
+			// extracted once a selection rather than on every drag motion.
+			if sel.wholePages == nil {
+				sel.wholePages = map[int][]mupdf.Quad{}
+			}
+			sel.wholePages[page] = part.quads
+		}
 		if err != nil {
 			a.message = err.Error()
 			return
 		}
-		if extracted == nil {
-			continue
-		}
-		if len(extracted.Quads) > 0 {
-			sel.parts = append(sel.parts, selectionPart{page: page, quads: extracted.Quads})
-		}
-		if extracted.Text != "" {
-			text = append(text, extracted.Text)
+		if len(part.quads) > 0 {
+			sel.parts = append(sel.parts, part)
 		}
 	}
-	sel.text = strings.Join(text, "\n")
 	a.emitSelectionChanged()
 }
 
-// selectionOnPage extracts the selection on one page, or nil when the page
-// has no text. Pages between the ends are selected whole, so they are
-// extracted once per selection rather than on every drag motion.
-func (a *App) selectionOnPage(page, first, last int, firstPoint, lastPoint mupdf.Point) (*mupdf.Selection, error) {
-	sel := &a.selection
-	if page == first || page == last {
-		return a.extractSelection(page, first, last, firstPoint, lastPoint)
-	}
-	if extracted, ok := sel.wholePages[page]; ok {
-		return extracted, nil
-	}
-	extracted, err := a.extractSelection(page, first, last, firstPoint, lastPoint)
-	if err == nil {
-		if sel.wholePages == nil {
-			sel.wholePages = map[int]*mupdf.Selection{}
-		}
-		sel.wholePages[page] = extracted
-	}
-	return extracted, err
+// pages are the first and last pages a selection runs over.
+func (s *textSelection) pages() (first, last int) {
+	return min(s.anchorPage, s.focusPage), max(s.anchorPage, s.focusPage)
 }
 
-func (a *App) extractSelection(page, first, last int, firstPoint, lastPoint mupdf.Point) (*mupdf.Selection, error) {
-	start, end := firstPoint, lastPoint
-	if first != last {
-		textStart, textEnd, ok, err := a.doc.TextEnds(page)
-		if err != nil || !ok {
-			return nil, nil // no text to select on this page
+func (a *App) selectionQuads(quads []mupdf.Quad, page int) ([]mupdf.Quad, error) {
+	start, end, ok := a.selectionEnds(page)
+	if !ok {
+		return quads, nil
+	}
+	return a.doc.SelectionQuads(quads, page, start, end, a.selection.mode)
+}
+
+// selectionEnds are the points the selection runs between on page, and false
+// for a page it runs over that has no text.
+func (a *App) selectionEnds(page int) (start, end mupdf.Point, ok bool) {
+	sel := &a.selection
+	start, end = sel.anchor, sel.focus
+	if sel.focusPage < sel.anchorPage {
+		start, end = end, start
+	}
+	first, last := sel.pages()
+	if first == last {
+		return start, end, true
+	}
+	textStart, textEnd, ok, err := a.doc.TextEnds(page)
+	if err != nil || !ok {
+		return start, end, false
+	}
+	if page != first {
+		start = textStart
+	}
+	if page != last {
+		end = textEnd
+	}
+	return start, end, true
+}
+
+// selectedText is the text selected. It is read as it is asked for, since a
+// drag changes the selection many times a second and copies it once.
+func (a *App) selectedText() string {
+	sel := &a.selection
+	if sel.textRead || a.doc == nil {
+		return sel.text
+	}
+	sel.textRead = true
+	if len(sel.parts) == 0 {
+		return ""
+	}
+	if sel.block {
+		sel.text = a.blockText()
+		return sel.text
+	}
+	var text []string
+	for _, part := range sel.parts {
+		start, end, ok := a.selectionEnds(part.page)
+		if !ok {
+			continue
 		}
-		if page != first {
-			start = textStart
+		selected, err := a.doc.SelectionText(part.page, start, end, sel.mode)
+		if err != nil {
+			a.message = err.Error()
+			break
 		}
-		if page != last {
-			end = textEnd
+		if selected != "" {
+			text = append(text, selected)
 		}
 	}
-	return a.doc.ExtractSelection(page, start, end, a.selection.mode)
+	sel.text = strings.Join(text, "\n")
+	return sel.text
 }
 
 func (a *App) emitSelectionChanged() {
@@ -366,18 +409,13 @@ func (a *App) emitSelectionChanged() {
 	for i, part := range a.selection.parts {
 		pages[i] = part.page + 1
 	}
-	a.emitPluginEvent("selection_changed", map[string]any{"pages": pages, "text": a.selection.text, "active": a.selection.active})
+	a.emitPluginEvent("selection_changed", map[string]any{"pages": pages, "text": a.selectedText(), "active": a.selection.active})
 }
 
 func (a *App) copySelectionToClipboard() {
-	if !a.config.CopyOnSelect || strings.TrimSpace(a.selection.text) == "" {
-		return
+	if a.config.CopyOnSelect {
+		a.copyPersistentSelectionToClipboard()
 	}
-	if err := a.SetClipboard(a.selection.text); err != nil {
-		a.message = "clipboard unavailable"
-		return
-	}
-	a.message = fmt.Sprintf("copied %d chars", len(a.selection.text))
 }
 
 func (a *App) linkAt(sx, sy float64) (mupdf.Link, bool) {
@@ -499,7 +537,7 @@ func openTextFile(path string) error {
 func (a *App) drawSelection(renderer *sdl.Renderer) {
 	for _, part := range a.selection.parts {
 		if x, y, ok := a.pageScreenOrigin(part.page); ok {
-			a.drawPageSelection(renderer, part.page, part.quads, x, y)
+			a.drawPageSelection(renderer, part, x, y)
 		}
 	}
 	a.drawCaret(renderer)
