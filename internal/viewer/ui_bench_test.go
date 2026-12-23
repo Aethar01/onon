@@ -81,6 +81,8 @@ func TestHotPathsDoNotAllocate(t *testing.T) {
 		{"menu keys", menuKeys},
 		{"key bindings", keybindFrames},
 		{"prompt", promptFrames},
+		{"prompt in a box", promptBoxFrames("none")},
+		{"prompt's box rising in", promptBoxFrames("fade rise 1000000ms linear")},
 		{"overview", overviewFrames},
 		{"pointer on a page", documentPointer},
 		{"menu fading in", movingMenu("fade 1000000ms linear", "none", "glide 80ms")},
@@ -254,6 +256,33 @@ func promptFrames(tb testing.TB) (*App, step) {
 	}
 }
 
+func promptBoxFrames(panel string) func(testing.TB) (*App, step) {
+	return func(tb testing.TB) (*App, step) {
+		app := benchUIApp(tb)
+		setMotion(tb, app, config.MotionPanel, panel)
+		app.ask(promptState{label: "Note", lines: true}, "a line of the note\nand one more")
+		return app, func(int) {
+			app.beginMotionFrame()
+			if err := app.drawFloatingPrompt(app.renderer); err != nil {
+				tb.Fatal(err)
+			}
+		}
+	}
+}
+
+// setMotion sets target's animation at every moment, as a theme writes it.
+func setMotion(tb testing.TB, app *App, target config.MotionTarget, value string) {
+	tb.Helper()
+	p, err := config.AnimationFromString(value)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	moves := &app.config.Theme.Motion.Moves[target]
+	for m := range moves {
+		moves[m] = p.Apply(moves[m])
+	}
+}
+
 func BenchmarkUIStatusPromptFrame(b *testing.B) { benchSteps(b, 1000, promptFrames) }
 
 func documentPointer(tb testing.TB) (*App, step) {
@@ -322,13 +351,7 @@ func movingMenu(panel, rows, selection string) func(testing.TB) (*App, step) {
 	return func(tb testing.TB) (*App, step) {
 		app := benchUIApp(tb)
 		for target, value := range map[config.MotionTarget]string{config.MotionPanel: panel, config.MotionRows: rows, config.MotionSelection: selection} {
-			p, err := config.AnimationFromString(value)
-			if err != nil {
-				tb.Fatal(err)
-			}
-			for m := range app.config.Theme.Motion.Moves[target] {
-				app.config.Theme.Motion.Moves[target][m] = p.Apply(app.config.Theme.Motion.Moves[target][m])
-			}
+			setMotion(tb, app, target, value)
 		}
 		app.showCoreList("bench", "Bench", benchRows(2000), nil)
 		return app, menuStep(tb, app)

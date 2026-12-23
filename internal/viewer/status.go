@@ -212,6 +212,9 @@ func (a *App) drawPromptText(renderer *sdl.Renderer, p promptLayout, st *config.
 		}
 		x += measureText(a.fontFace, part.text)
 	}
+	if p.leaving {
+		return nil
+	}
 	a.drawComposition(renderer, &layout, composeStart, composeLen, st.Text.V)
 	a.drawTextCursor(renderer, &layout, &a.input, tweenKey{kind: "cursor", text: display})
 	return nil

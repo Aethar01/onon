@@ -28,6 +28,10 @@ type motionState struct {
 	shownView   *uiView
 	shownPanels []*uiView
 	closing     []*uiView
+	// closingPrompt is the prompt's box leaving, and promptFrame the last
+	// frame it was drawn in while open.
+	closingPrompt *promptSnapshot
+	promptFrame   uint64
 	// fadingText is the last status text shown, drawn leaving once cleared.
 	fadingText string
 	// viewport is the renderer's viewport while drawing is moved, unless
@@ -619,7 +623,13 @@ func viewSide(view *uiView) string {
 			return "bottom"
 		}
 	}
-	switch p.anchor {
+	return anchorSide(p.anchor)
+}
+
+// anchorSide is the side something anchored there comes from and goes to; from
+// the middle, below.
+func anchorSide(anchor string) string {
+	switch anchor {
 	case "top", "top_left", "top_right":
 		return "top"
 	case "left":
