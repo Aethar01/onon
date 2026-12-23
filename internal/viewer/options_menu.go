@@ -32,17 +32,16 @@ func (a *App) reloadConfig() {
 // none.
 func (a *App) openConfig() {
 	path, err := a.runtime.EditableConfigPath()
-	if err == nil {
-		cmd := editorCommand(a.config.Editor, path)
-		if err = cmd.Start(); err == nil {
-			go cmd.Wait()
-		}
-	}
 	if err != nil {
 		a.message = err.Error()
 		return
 	}
-	a.message = "editing " + path
+	a.startEditor(func(a *App) {
+		a.message = "editing " + path
+		if err := runEditor(a.config.Editor, path, func(error) {}); err != nil {
+			a.message = "editor: " + err.Error()
+		}
+	})
 }
 
 func (a *App) showRecentFiles() {

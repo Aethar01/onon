@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"onon/internal/watcher"
+
+	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
 // The text being typed, in a prompt or a view's field, can be edited in an
@@ -24,11 +26,39 @@ type textEditor struct {
 	done   chan error // the editor's process ending
 }
 
+// modifiersHeld reports whether Ctrl, Shift, Alt or Cmd is down; tests
+// replace it.
+var modifiersHeld = func() bool {
+	return sdl.GetModState()&(sdl.KeymodCtrl|sdl.KeymodShift|sdl.KeymodAlt|sdl.KeymodGui) != 0
+}
+
+// startEditor runs start, which starts an editor, once the modifiers of the
+// key that asked for it are let go. Programs read them as they start: with
+// Ctrl down, a Mac's script app asks whether to run rather than doing so.
+func (a *App) startEditor(start func(*App)) {
+	a.editorToStart = start
+	a.startWaitingEditor()
+}
+
+func (a *App) startWaitingEditor() {
+	if start := a.editorToStart; start != nil && !modifiersHeld() {
+		a.editorToStart = nil
+		start(a)
+		a.pendingRedraw = true
+	}
+}
+
 // editInEditor opens the text being typed in an editor.
 func (a *App) editInEditor() {
+	if a.editingInput() != nil && !a.editingSecret() && !a.actionRepeated {
+		a.startEditor((*App).openTextInEditor)
+	}
+}
+
+func (a *App) openTextInEditor() {
 	input := a.editingInput()
-	if input == nil || a.editingSecret() || a.actionRepeated {
-		return
+	if input == nil || a.editingSecret() {
+		return // closed while the keys were held
 	}
 	a.closeTextEditor()
 	target, ok := a.uiEditTarget()
@@ -69,15 +99,10 @@ func (e *textEditor) open(command string, wake func()) error {
 	}
 	e.watch.SetOnChange(wake)
 	e.watch.Record(e.path)
-	cmd := editorCommand(command, e.path)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() {
-		e.done <- cmd.Wait()
+	return runEditor(command, e.path, func(err error) {
+		e.done <- err
 		wake()
-	}()
-	return nil
+	})
 }
 
 func (e *textEditor) close() {
@@ -118,8 +143,10 @@ func (a *App) closePromptEditor() {
 	}
 }
 
-// pollTextEditor takes the text an editor saved.
+// pollTextEditor starts an editor waiting for keys to be let go, and takes the
+// text one saved.
 func (a *App) pollTextEditor() {
+	a.startWaitingEditor()
 	e := a.textEditor
 	if e == nil {
 		return
@@ -159,6 +186,18 @@ func (a *App) pollTextEditor() {
 	if ended && e.saved {
 		a.raiseWindow()
 	}
+}
+
+// runEditor starts the editor of the editor option, command, on path, as
+// everything onon opens to be edited is. ended is called from another
+// goroutine once its process ends.
+func runEditor(command, path string, ended func(error)) error {
+	cmd := editorCommand(command, path)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { ended(cmd.Wait()) }()
+	return nil
 }
 
 // editorCommand is the command that edits path: the editor option's, or

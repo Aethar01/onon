@@ -269,6 +269,7 @@ type inputState struct {
 	promptPopped     bool                // the prompt has left the status bar for a box
 	promptText       textLayout          // the text of a prompt of lines, as laid out
 	promptScroll     [2]int              // and how far down it is scrolled, in lines
+	editorToStart    func(*App)          // starts an editor once no modifier is held
 	textEditor       *textEditor         // the text typed, while it is open in an editor
 	printSettings    printSettings
 	printResult      chan string // delivers the outcome of a print in progress

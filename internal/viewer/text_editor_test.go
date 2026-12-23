@@ -52,6 +52,33 @@ func TestPromptIsEditedInAnEditor(t *testing.T) {
 	}
 }
 
+func TestEditorsWaitForModifiersToBeLetGo(t *testing.T) {
+	held, was := true, modifiersHeld
+	modifiersHeld = func() bool { return held }
+	t.Cleanup(func() { modifiersHeld = was })
+	app := testStyleApp("bar")
+	app.config.Editor = endingEditor()
+	t.Cleanup(app.closeTextEditor)
+	app.askNote("text", false, func(string) error { return nil })
+	app.editInEditor()
+	if app.pollTextEditor(); app.textEditor != nil {
+		t.Fatal("an editor started with a modifier held")
+	}
+	held = false
+	if app.pollTextEditor(); app.textEditor == nil {
+		t.Fatalf("no editor started once it was let go: %q", app.message)
+	}
+
+	// Closing the prompt first forgets it.
+	held = true
+	app.editInEditor()
+	app.closeActiveUI()
+	held = false
+	if app.pollTextEditor(); app.textEditor != nil || app.message != "" {
+		t.Fatalf("an editor started for a prompt closed: %q", app.message)
+	}
+}
+
 func TestFieldIsEditedInAnEditor(t *testing.T) {
 	app := luaUITestApp(t, "")
 	app.fontFace = basicfont.Face7x13
