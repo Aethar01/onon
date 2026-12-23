@@ -142,7 +142,7 @@ func (a *App) moveByLine(l *textLayout, cursor int, key keys.Key) bool {
 	case "Home":
 		to = l.lines[l.line(cursor)].start
 	case "End":
-		to = l.lines[l.line(cursor)].end
+		to = l.lineEnd(l.line(cursor))
 	default:
 		return false
 	}
