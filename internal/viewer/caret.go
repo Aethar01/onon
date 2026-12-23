@@ -107,7 +107,7 @@ func (a *App) selectText(mode caretMode) {
 			return
 		}
 		if mode == caretSelecting {
-			a.message = "move to where the text starts, then select it with the same key"
+			a.message = ""
 			return
 		}
 	}
@@ -307,7 +307,7 @@ func (a *App) runCaretAction(action string) bool {
 		}
 	case "copy":
 		if a.caret.mode == caretMoving {
-			a.message = "nothing is selected yet"
+			a.message = "nothing selected"
 			return true
 		}
 		a.refreshStaleSelection()
@@ -376,7 +376,7 @@ func (a *App) caretMotion(action string) func(caretPos) (caretPos, bool) {
 func caretOnly(action string) func(*App) error {
 	return do(func(a *App) {
 		if a.caret == nil {
-			a.message = "there is no cursor on the page to move"
+			a.message = "no cursor on the page"
 			return
 		}
 		a.runCaretAction(action)
@@ -406,7 +406,7 @@ func (a *App) moveCaret(move func(caretPos) (caretPos, bool), count int) {
 // placeCaret puts the caret at a character, bringing it on screen.
 func (a *App) placeCaret(at caretPos) {
 	if a.leavesBlock(at) {
-		a.message = "a block is on one page"
+		a.message = "blocks cannot cross pages"
 		return
 	}
 	a.caret.at, a.caret.hasGoal = at, false

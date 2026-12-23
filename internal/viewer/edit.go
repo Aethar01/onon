@@ -84,7 +84,7 @@ func (a *App) confirmDiscard(action string) bool {
 		return true
 	}
 	a.discardWarned = true
-	a.message = fmt.Sprintf("unsaved changes: :w saves them, %s again discards them", action)
+	a.message = fmt.Sprintf("unsaved changes; %s again discards them", action)
 	return false
 }
 

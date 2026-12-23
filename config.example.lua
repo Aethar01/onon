@@ -12,6 +12,7 @@ onon.options.auto_reload_delay_ms = 200 -- Milliseconds a changed file must stay
 onon.options.autosave = false -- Save annotations and form values into the PDF as they are made, rather than on :write. A remote document is still saved only by :write.
 onon.options.autoscroll_max_speed = 20000 -- Fastest autoscroll speed in pixels per second, however far the pointer is from the anchor; 0 or less removes the limit.
 onon.options.autoscroll_speed_factor = 1 -- Multiplier for autoscroll speed at every pointer distance from the anchor, up to autoscroll_max_speed; clamped to at least 0.01.
+onon.options.check_updates = false -- Check GitHub for a newer release as onon starts, at most once a day, and say so if there is one. Off by default, when onon only checks for :check-updates and :install-update.
 onon.options.completion_max_items = 10 -- Maximum command-completion rows.
 onon.options.copy_on_select = true -- Copy selected text to the clipboard when the mouse selection is released.
 onon.options.dual_page = false -- Start in dual-page mode.

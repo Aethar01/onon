@@ -49,7 +49,7 @@ func (a *App) startLinkHints() {
 		hints[i].label = label
 	}
 	a.hints = &hintState{hints: hints}
-	a.message = "follow link (Esc cancels)"
+	a.message = "follow link"
 }
 
 // hintLabels returns n distinct labels of equal length drawn from chars,

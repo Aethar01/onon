@@ -342,6 +342,11 @@ type windowState struct {
 	// initialAlongside are the documents named with the first, which
 	// open once it is on screen.
 	initialAlongside []instance.Document
+	// resuming is whether the window's tabs are those of an onon that quit
+	// to be updated, which open whatever restore_tabs says; resumeWindows
+	// are its other windows, which open once this one is on screen.
+	resuming      bool
+	resumeWindows []config.WindowTabs
 	// remotePrompts brings questions from ssh and web servers to the event
 	// loop; remotePrompt is the one being asked.
 	remotePrompts chan *remotePrompt

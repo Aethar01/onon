@@ -39,7 +39,7 @@ func (a *App) openConfig() {
 		a.message = err.Error()
 		return
 	}
-	a.message = "editing " + path + "; :reload-config applies it"
+	a.message = "editing " + path
 }
 
 func (a *App) showRecentFiles() {

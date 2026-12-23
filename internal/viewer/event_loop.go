@@ -53,6 +53,7 @@ func (a *App) Run() error {
 		a.emitPluginEvent("app_ready", a.documentEventPayload())
 		a.flushPendingInstanceCommand()
 	}
+	a.checkUpdatesOnStart()
 	return g.run()
 }
 
@@ -151,6 +152,7 @@ func (a *App) tick() error {
 	a.revealNotePreview()
 	a.pollPrintResult()
 	a.pollUpdateCheck()
+	a.pollUpdate()
 	a.pollOutlineUpdates()
 	a.pollMatchContextUpdates()
 	a.pollAnnotations()
@@ -178,6 +180,11 @@ func (a *App) tick() error {
 		a.initialAlongside = nil
 		a.openAlongside(documents)
 		a.wakeLoop() // to draw the tab bar
+	}
+	if len(a.resumeWindows) > 0 {
+		windows := a.resumeWindows
+		a.resumeWindows = nil
+		a.openResumedWindows(windows)
 	}
 	return nil
 }
@@ -229,7 +236,7 @@ func (a *App) openInitialDocument() error {
 		a.message = err.Error()
 		a.pendingRedraw = true
 	}
-	if a.nativeTabsOn() && a.config.RestoreTabs && len(a.initialTabs.Paths) >= 2 {
+	if a.nativeTabsOn() && (a.config.RestoreTabs || a.resuming) && len(a.initialTabs.Paths) >= 2 {
 		// Defer creating hidden native tab windows until after the active
 		// document's first frame is visible.
 		a.pendingNativeTabs = a.initialTabs

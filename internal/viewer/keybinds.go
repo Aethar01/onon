@@ -198,7 +198,7 @@ func (a *App) refreshKeybindRows() {
 		m.keys = bound[m.action]
 		rows := []uiRow{{index: 0, text: addKeyLabel, button: true}}
 		for i, key := range m.keys {
-			rows = append(rows, uiRow{index: i + 1, text: key, value: key, hint: "Enter rebind, Del remove"})
+			rows = append(rows, uiRow{index: i + 1, text: key, value: key})
 		}
 		if m.capturing {
 			// The row being bound says so.
@@ -206,7 +206,7 @@ func (a *App) refreshKeybindRows() {
 			if m.captureKey != "" {
 				i = slices.Index(m.keys, m.captureKey) + 1
 			}
-			rows[i].secondary = "press keys, Esc cancels"
+			rows[i].secondary = "press keys"
 			if len(m.captured) > 0 {
 				rows[i].secondary = strings.Join(m.captured, " ") + " …"
 			}
