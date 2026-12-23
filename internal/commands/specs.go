@@ -16,7 +16,8 @@ type CommandReferenceEntry struct {
 var specs = []Spec{
 	{Name: "jumps", Help: ":jumps - List the places of the jump list, to go to one"},
 	{Name: "back", Help: ":back - Jump back to the previous position, in this document or the one before it"},
-	{Name: "check-updates", Help: ":check-updates - Check GitHub for a newer release and say how to upgrade"},
+	{Name: "check-updates", Help: ":check-updates - Check GitHub for a newer release, and offer to update to it or say how to"},
+	{Name: "install-update", Help: ":install-update - Install the latest release and restart into it, where onon was downloaded for macOS or installed by its Windows installer"},
 	{Name: "colors", ArgCompletions: []string{"alt", "normal"}, Help: ":colors normal|alt - Set color mode"},
 	{Name: "config", Help: ":config - Open the config file in a text editor, creating it if there is none"},
 	{Name: "copy", Help: ":copy - Copy the selection"},
