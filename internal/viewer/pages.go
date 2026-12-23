@@ -424,6 +424,7 @@ func (a *App) trimIdleCaches(now time.Time) {
 	a.trimCachesAt = time.Time{}
 	a.cache.evictTo(a.cache.byteLimit * cacheTrimPercent / 100)
 	a.doc.TrimStore(cacheTrimPercent)
+	mupdf.DrainTileBufferPool()
 }
 
 // setWantedTiles tells the cache and the render worker which tiles the view

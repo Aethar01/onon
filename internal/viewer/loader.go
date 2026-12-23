@@ -56,13 +56,13 @@ func (a *App) drawInkDrops(renderer *sdl.Renderer, x, y, width, height float64, 
 
 func fillEllipse(renderer *sdl.Renderer, cx, cy, rx, ry float64, clr color.RGBA) {
 	fc := sdl.FColor{R: float32(clr.R) / 255, G: float32(clr.G) / 255, B: float32(clr.B) / 255, A: float32(clr.A) / 255}
-	vertices := make([]sdl.Vertex, 0, inkEllipseSides+1)
-	indices := make([]int32, 0, inkEllipseSides*3)
-	vertices = append(vertices, sdl.Vertex{Position: sdl.FPoint{X: float32(cx), Y: float32(cy)}, Color: fc})
+	var vertices [inkEllipseSides + 1]sdl.Vertex // the last in its middle
+	var indices [inkEllipseSides * 3]int32
+	vertices[inkEllipseSides] = sdl.Vertex{Position: sdl.FPoint{X: float32(cx), Y: float32(cy)}, Color: fc}
 	for i := range inkEllipseSides {
-		angle := 2 * math.Pi * float64(i) / inkEllipseSides
-		vertices = append(vertices, sdl.Vertex{Position: sdl.FPoint{X: float32(cx + rx*math.Cos(angle)), Y: float32(cy + ry*math.Sin(angle))}, Color: fc})
-		indices = append(indices, 0, int32(1+i), int32(1+(i+1)%inkEllipseSides))
+		sin, cos := math.Sincos(2 * math.Pi * float64(i) / inkEllipseSides)
+		vertices[i] = sdl.Vertex{Position: sdl.FPoint{X: float32(cx + rx*cos), Y: float32(cy + ry*sin)}, Color: fc}
+		copy(indices[3*i:], []int32{inkEllipseSides, int32(i), int32((i + 1) % inkEllipseSides)})
 	}
-	renderGeometry(renderer, nil, vertices, indices)
+	renderGeometry(renderer, nil, vertices[:], indices[:])
 }

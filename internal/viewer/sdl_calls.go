@@ -9,13 +9,15 @@ import (
 	"github.com/jupiterrider/purego-sdl3/sdl"
 )
 
-// The SDL functions called for everything drawn, every frame. The binding's
+// The SDL functions called for every event and everything drawn. The binding's
 // own allocate on each call: the list of arguments, what they point to and
 // what comes back. These pass SDL the same through memory kept for it, which
 // is safe as SDL is only called from the main thread, and copies what it is
 // given before it returns.
 
 var (
+	sdlPollEvent              = sdlFunction("SDL_PollEvent")
+	sdlWaitEventTimeout       = sdlFunction("SDL_WaitEventTimeout")
 	sdlRenderTexture          = sdlFunction("SDL_RenderTexture")
 	sdlRenderFillRect         = sdlFunction("SDL_RenderFillRect")
 	sdlRenderGeometry         = sdlFunction("SDL_RenderGeometry")
@@ -75,6 +77,17 @@ func keepRect[T any](kept, rect *T) uintptr {
 	}
 	*kept = *rect
 	return handle(kept)
+}
+
+// pollEvent takes the next event, if there is one.
+func pollEvent(event *sdl.Event) bool {
+	return sdlTrue(callSDL(sdlPollEvent, handle(event)))
+}
+
+// waitEvent waits for the next event for up to ms milliseconds, or for as
+// long as it takes when that is below zero.
+func waitEvent(event *sdl.Event, ms int) bool {
+	return sdlTrue(callSDL(sdlWaitEventTimeout, handle(event), uintptr(ms)))
 }
 
 func renderTexture(renderer *sdl.Renderer, texture *sdl.Texture, src, dst *sdl.FRect) bool {
