@@ -145,10 +145,9 @@ func (a *App) openNote(page int, box mupdf.Rect, title, text string, over bool, 
 	}
 	view := &uiView{}
 	view.id, view.owner, view.title, view.modal, view.stack, view.element = noteViewID, "core", title, true, over, config.ElementPanel
-	pad := a.style(config.ElementPanel).Padding.V
-	input := a.style(config.ElementInputFocused)
-	inputPad := input.Padding.V
-	below := max(pad.Bottom, 8)
+	below := a.style(config.ElementPanel).Padding.V.Bottom
+	input := a.style(config.ElementPromptBox) // typed in as a prompt is
+	inputPad, head := input.Padding.V, a.style(config.ElementHeader).Padding.V
 	scale := float64(a.px(1))
 	height := float64(a.uiViewHeadHeight(view))/scale + below
 	if face := a.styleFace(&input); face != nil {
@@ -156,8 +155,8 @@ func (a *App) openNote(page int, box mupdf.Rect, title, text string, over bool, 
 	}
 	view.place = viewPlacement{width: config.UISize{Value: noteWidth}, height: config.UISize{Value: height}}.belowBox(pageBox(page, box))
 	view.drawBody = func(a *App, c *elementCanvas, state config.DrawState) (bool, error) {
-		side := max(pad.Left, 8)
-		c.Input(noteField, side, 0, state.W-side-max(pad.Right, 8), config.InputOptions{Lines: noteLines})
+		x := head.Left - inputPad.Left // the text in line with the title
+		c.Input(noteField, x, 0, state.W-x-head.Right+inputPad.Right, config.InputOptions{Lines: noteLines, Bare: true})
 		return false, nil
 	}
 	f := view.field(noteField)

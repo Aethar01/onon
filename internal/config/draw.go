@@ -176,6 +176,9 @@ type InputOptions struct {
 	Placeholder string
 	Secret      bool
 	Lines       int
+	// Bare draws no box, where the panel is one, in a prompt box's text
+	// colours and padding.
+	Bare bool
 }
 
 // TextOptions are how a canvas draws text. Size is in logical pixels, the
