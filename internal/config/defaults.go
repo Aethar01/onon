@@ -12,7 +12,7 @@ func Default() Config {
 		MaxZoom:             8,
 		PinchSensitivity:    1,
 		ZoomStep:            1.15,
-		PageCacheMemoryMB:   512,
+		PageCacheMemoryMB:   256,
 		LinkSchemes:         []string{"http", "https", "mailto"},
 		MuPDFStoreMB:        256,
 		HintChars:           "asdfghjkl",
