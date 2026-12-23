@@ -87,10 +87,17 @@ func (p *shaderProgram) state(renderer *sdl.Renderer, frame uint64) unsafe.Point
 	return p.states[p.used-1]
 }
 
+// shaderKey is a shader's file, and whether it is for a joined shape, as
+// selected text is, which a shader is told of in another way than a box.
+type shaderKey struct {
+	path   string
+	joined bool
+}
+
 // shaderCompiled is a shader compiled off the drawing thread.
 type shaderCompiled struct {
 	gen     uint64
-	path    string
+	key     shaderKey
 	format  sdl.GPUShaderFormat
 	program shader.Program
 	err     error
@@ -100,8 +107,8 @@ type shaderCompiled struct {
 type shaderService struct {
 	// programs are the shaders by file, nil for one that failed; those
 	// being compiled are in compiling, until they are found in done.
-	programs  map[string]*shaderProgram
-	compiling map[string]bool
+	programs  map[shaderKey]*shaderProgram
+	compiling map[shaderKey]bool
 	gen       uint64 // counts resets, so a compile from before one is dropped
 	mu        sync.Mutex
 	done      []shaderCompiled
@@ -235,7 +242,7 @@ func (a *App) expectsBackdropShader() bool {
 		if path == "" {
 			return false
 		}
-		p := s.programs[path]
+		p := s.programs[shaderKey{path: path}]
 		return p != nil && p.usage.Backdrop
 	}
 	if check(config.ElementPage) || check(config.ElementStatus) || check(config.ElementStatusLeft) || check(config.ElementStatusRight) ||
@@ -362,25 +369,33 @@ func (s *shaderService) nextAnimatedAt(now time.Time, fps int) time.Time {
 	return due
 }
 
+// shaderToDraw is st's shader, for a joined shape or for a box, if there is
+// one to draw now.
+func (a *App) shaderToDraw(renderer *sdl.Renderer, st *config.Style, joined bool) (*shaderProgram, bool) {
+	s := &a.shaders
+	if st.Shader.V == "" || !s.active || renderer != a.renderer || st.Opacity.V*(1-a.motion.fade) <= 0 {
+		return nil, false
+	}
+	program := a.shaderProgram(shaderKey{st.Shader.V, joined})
+	if program == nil {
+		return nil, false // not compiled yet, or failed
+	}
+	if program.usage.Backdrop && !s.framing {
+		s.missed = true // drawn again at once, into a texture
+		return nil, false
+	}
+	return program, true
+}
+
 // drawShader draws st's shader, if it has one, over box, cut to shape.
 func (a *App) drawShader(renderer *sdl.Renderer, st *config.Style, box sdl.Rect, shape boxShape) {
+	program, ok := a.shaderToDraw(renderer, st, false)
+	if !ok {
+		return
+	}
 	s := &a.shaders
-	if st.Shader.V == "" || !s.active || renderer != a.renderer {
-		return
-	}
 	alpha := st.Opacity.V * (1 - a.motion.fade)
-	if alpha <= 0 {
-		return
-	}
-	program := a.shaderProgram(st.Shader.V)
-	if program == nil {
-		return // not compiled yet, or failed
-	}
 	samples := program.usage.Backdrop
-	if samples && !s.framing {
-		s.missed = true // drawn again at once, into a texture
-		return
-	}
 	state := program.state(renderer, s.count)
 	if state == nil {
 		return
@@ -605,50 +620,50 @@ func (a *App) requestThemeShaders() bool {
 				checkedAvailable = true
 			}
 			if available {
-				a.requestShader(path)
+				a.requestShader(shaderKey{path, e == config.ElementPageSelection})
 			}
 		}
 	}
 	return found
 }
 
-// shaderProgram is the shader in the file path, or nil while it compiles
+// shaderProgram is the shader for key, or nil while it compiles
 // or when it failed. One that fails is reported once and left out until
 // the config changes.
-func (a *App) shaderProgram(path string) *shaderProgram {
-	if program, ok := a.shaders.programs[path]; ok {
+func (a *App) shaderProgram(key shaderKey) *shaderProgram {
+	if program, ok := a.shaders.programs[key]; ok {
 		return program
 	}
-	a.requestShader(path)
+	a.requestShader(key)
 	return nil
 }
 
-// requestShader starts compiling the shader in the file path, unless it
+// requestShader starts compiling the shader for key, unless it
 // is compiled or compiling.
-func (a *App) requestShader(path string) {
+func (a *App) requestShader(key shaderKey) {
 	s := &a.shaders
-	if _, ok := s.programs[path]; ok || s.compiling[path] {
+	if _, ok := s.programs[key]; ok || s.compiling[key] {
 		return
 	}
 	format, sdlFormat, err := a.shaderFormat()
 	if err != nil {
-		a.setShaderProgram(path, nil, err)
+		a.setShaderProgram(key, nil, err)
 		return
 	}
-	file := path
+	file := key.path
 	if !filepath.IsAbs(file) && a.config.ConfigPath != "" {
 		file = filepath.Join(filepath.Dir(a.config.ConfigPath), file)
 	}
 	if s.compiling == nil {
-		s.compiling = map[string]bool{}
+		s.compiling = map[shaderKey]bool{}
 	}
-	s.compiling[path] = true
+	s.compiling[key] = true
 	gen, waker := s.gen, a.waker
 	go func() {
-		c := shaderCompiled{gen: gen, path: path, format: sdlFormat}
+		c := shaderCompiled{gen: gen, key: key, format: sdlFormat}
 		source, err := os.ReadFile(file)
 		if err == nil {
-			c.program, err = shader.Compile(string(source), format)
+			c.program, err = shader.Compile(string(source), key.joined, format)
 		}
 		c.err = err
 		s.mu.Lock()
@@ -670,25 +685,25 @@ func (a *App) pollShaderCompiles() {
 		if c.gen != s.gen {
 			continue // compiled for a config since replaced
 		}
-		delete(s.compiling, c.path)
+		delete(s.compiling, c.key)
 		var program *shaderProgram
 		err := c.err
 		if err == nil {
 			program, err = a.loadShaderProgram(c)
 		}
-		a.setShaderProgram(c.path, program, err)
+		a.setShaderProgram(c.key, program, err)
 		a.pendingRedraw = true
 	}
 }
 
-func (a *App) setShaderProgram(path string, program *shaderProgram, err error) {
+func (a *App) setShaderProgram(key shaderKey, program *shaderProgram, err error) {
 	s := &a.shaders
 	if s.programs == nil {
-		s.programs = map[string]*shaderProgram{}
+		s.programs = map[shaderKey]*shaderProgram{}
 	}
-	s.programs[path] = program
+	s.programs[key] = program
 	if err != nil {
-		a.reportThemeError("shader "+path, "theme shader "+filepath.Base(path), err)
+		a.reportThemeError("shader "+key.path, "theme shader "+filepath.Base(key.path), err)
 	}
 }
 

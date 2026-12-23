@@ -15,6 +15,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 `
 
 func TestWrappedShaderCompilesToSPIRV(t *testing.T) {
+	if _, err := SPIRV(WrapJoined(frosted)); err != nil {
+		t.Fatalf("for a joined shape: %v", err)
+	}
 	spirv, err := SPIRV(Wrap(frosted))
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +98,7 @@ func TestCompiledProgramsAreCached(t *testing.T) {
 	dir := t.TempDir()
 	defer func(old func() string) { CacheDir = old }(CacheDir)
 	CacheDir = func() string { return dir }
-	first, err := Compile(frosted, FormatSPIRV)
+	first, err := Compile(frosted, false, FormatSPIRV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +111,7 @@ func TestCompiledProgramsAreCached(t *testing.T) {
 	data, _ := os.ReadFile(path)
 	data[len(data)-1] ^= 0xff
 	os.WriteFile(path, data, 0o644)
-	second, err := Compile(frosted, FormatSPIRV)
+	second, err := Compile(frosted, false, FormatSPIRV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +124,7 @@ func TestCompiledProgramsAreCached(t *testing.T) {
 	if cacheKey("", "x", FormatSPIRV) != "" {
 		t.Error("programs are cached when the build cannot be told")
 	}
-	if _, err := Compile("void mainImage(out vec4 c, in vec2 p) { c = vec4(nope); }", FormatSPIRV); err == nil {
+	if _, err := Compile("void mainImage(out vec4 c, in vec2 p) { c = vec4(nope); }", false, FormatSPIRV); err == nil {
 		t.Error("no error for a shader that does not compile")
 	}
 }

@@ -40,9 +40,17 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 }
 `
 
+// A shader that reads past its box: blue over red.
+const beyondShader = `
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+	vec4 behind = iBackdrop(fragCoord + vec2(4.0, 0.0));
+	fragColor = vec4(1.0 - behind.r, behind.g, behind.r, 1.0);
+}
+`
+
 func TestShaderDrawsWhatIsBehindItsBox(t *testing.T) {
 	dir := t.TempDir()
-	for name, source := range map[string]string{"probe.glsl": probeShader, "solid.glsl": solidShader} {
+	for name, source := range map[string]string{"probe.glsl": probeShader, "solid.glsl": solidShader, "beyond.glsl": beyondShader} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -234,6 +242,52 @@ func runShaderProbe(dir string) int {
 		}
 	}
 	app.endShaderFrame()
+	// Lines of selected text, the second stepping in from the first, are cut
+	// to the one shape they make, whichever way the shader draws.
+	for _, name := range []string{"solid.glsl", "beyond.glsl"} {
+		selection := &app.config.Theme.Elements[config.ElementPageSelection]
+		selection.Shader = config.Opt[string]{V: filepath.Join(dir, name), Set: true}
+		app.styles = nil
+		st = app.style(config.ElementPageSelection)
+		lines := joinLines(lineQuads([4]float32{20, 40, 180, 80}, [4]float32{20, 80, 100, 120}), pageTransform{scale: 1}, 16, [2]float64{})[0]
+		for frame := 0; frame < 3; frame++ {
+			app.beginShaderFrame()
+			if err := waitForShaders(app); err != nil {
+				fmt.Println(err)
+				return 1
+			}
+			fillRect(renderer, sdl.FRect{W: 200, H: 200}, color.RGBA{R: 255, A: 255})
+			app.drawJoinedShader(renderer, &st, lines, 0, 0)
+			if frame < 2 {
+				app.endShaderFrame()
+			}
+		}
+		red, blue := [3]uint8{255, 0, 0}, [3]uint8{0, 0, 255}
+		for _, check := range []struct {
+			what string
+			x, y int32
+			want [3]uint8
+		}{
+			{"the first line", 150, 60, blue}, {"the second", 60, 100, blue}, {"where they meet", 60, 80, blue},
+			{"beside the second", 150, 100, red}, {"a corner", 21, 41, red}, {"the corner filled in between them", 101, 81, blue},
+			{"the last corner", 98, 118, red},
+		} {
+			got, err := readPixel(renderer, check.x, check.y)
+			if err != nil {
+				fmt.Println(err)
+				return 1
+			}
+			if got != check.want {
+				fmt.Printf("%s over joined lines, %s: %v, want %v\n", name, check.what, got, check.want)
+				failed = 1
+			}
+		}
+		app.endShaderFrame()
+	}
+	if app.message != "" {
+		fmt.Println(app.message)
+		failed = 1
+	}
 	if failed != 0 {
 		fmt.Println("SDL:", sdl.GetError())
 	}

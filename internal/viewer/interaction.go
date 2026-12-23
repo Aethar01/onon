@@ -2,7 +2,6 @@ package viewer
 
 import (
 	"fmt"
-	"image/color"
 	"math"
 	"net/url"
 	"os/exec"
@@ -500,14 +499,11 @@ func openTextFile(path string) error {
 func (a *App) drawSelection(renderer *sdl.Renderer) {
 	for _, part := range a.selection.parts {
 		if x, y, ok := a.pageScreenOrigin(part.page); ok {
-			a.drawHighlightQuads(renderer, part.quads, part.page, x, y, a.selectionColor())
+			a.drawPageSelection(renderer, part.page, part.quads, x, y)
 		}
 	}
 	a.drawCaret(renderer)
 }
-
-// selectionColor highlights selected text.
-func (a *App) selectionColor() color.RGBA { return rgb(a.palette().Selection) }
 
 // quadScreenBounds maps a quad on page, whose screen origin is (x, y), to
 // its screen bounding box.

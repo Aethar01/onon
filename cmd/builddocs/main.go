@@ -387,7 +387,7 @@ func renderElementReference(b *strings.Builder) {
 		{"iScale", "float", "Pixels to the logical pixel, for sizes that keep to the display's density."},
 		{"iRadius", "vec4", "The box's corner radii in pixels, clockwise from the top left."},
 		{"iAlt", "float", "1 when alternate colours are on, otherwise 0."},
-		{"iShape(coord)", "float", "How far coord is from the edge of the element's shape in pixels, negative inside it, for a rect or pill."},
+		{"iShape(coord)", "float", "How far coord is from the edge of the element's shape in pixels, negative inside it, for a rect or pill. For page_selection it is from the edge of the joined lines, up to 24 logical pixels in."},
 	} {
 		fmt.Fprintf(b, "| %s | %s | %s |\n", markdownCode(row[0]), row[1], row[2])
 	}
