@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"runtime/debug"
 	"slices"
 	"time"
 
@@ -425,6 +426,9 @@ func (a *App) trimIdleCaches(now time.Time) {
 	a.cache.evictTo(a.cache.byteLimit * cacheTrimPercent / 100)
 	a.doc.TrimStore(cacheTrimPercent)
 	mupdf.DrainTileBufferPool()
+	forgetSystemFontMap()
+	go debug.FreeOSMemory()
+	a.pendingRedraw = true // SDL's GPU renderer frees what was dropped as it draws the next frame
 }
 
 // setWantedTiles tells the cache and the render worker which tiles the view

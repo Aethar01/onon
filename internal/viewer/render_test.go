@@ -539,12 +539,16 @@ func TestIdleViewTrimsTheTileCache(t *testing.T) {
 		t.Fatalf("%d tiles are left as soon as the view changed, want all 20", got)
 	}
 	later := time.Now().Add(cacheTrimDelay)
+	app.pendingRedraw = false
 	app.trimIdleCaches(later)
 	if got := len(app.cache.entries); got != 5 {
 		t.Fatalf("%d tiles are left once idle, want a quarter of 20", got)
 	}
 	if _, ok := app.cache.entries[testTile(19, 7, 0, 0, 100).key]; !ok {
 		t.Fatal("the tile used last was dropped")
+	}
+	if !app.pendingRedraw {
+		t.Fatal("no frame is drawn for the GPU renderer to free what was dropped")
 	}
 	app.prefetchVisiblePages()
 	if !app.trimCachesAt.IsZero() {
