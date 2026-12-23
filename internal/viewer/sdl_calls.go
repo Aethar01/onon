@@ -50,6 +50,8 @@ var sdlMemory struct {
 	src, dst sdl.FRect
 	rect     sdl.Rect
 	size     [2]int32
+	corners  [3]sdl.FPoint
+	uniforms [4 << 10]byte
 	vertices []sdl.Vertex
 	indices  []int32
 }
@@ -150,4 +152,28 @@ func setTextureColorMod(texture *sdl.Texture, r, g, b uint8) bool {
 
 func setTextureAlphaMod(texture *sdl.Texture, alpha uint8) bool {
 	return sdlTrue(callSDL(sdlSetTextureAlphaMod, handle(texture), uintptr(alpha)))
+}
+
+// The shader functions, whose addresses renderStateSymbols loads, as an SDL
+// that runs no shaders lacks them.
+var sdlSetGPURenderState, sdlSetGPURenderStateFragmentUniforms, sdlRenderTextureAffine uintptr
+
+func setGPURenderState(renderer *sdl.Renderer, state unsafe.Pointer) bool {
+	return sdlTrue(callSDL(sdlSetGPURenderState, handle(renderer), uintptr(state)))
+}
+
+// setShaderUniforms gives state's shader its uniforms.
+func setShaderUniforms(state unsafe.Pointer, uniforms []byte) bool {
+	n := copy(sdlMemory.uniforms[:], uniforms)
+	return sdlTrue(callSDL(sdlSetGPURenderStateFragmentUniforms, uintptr(state), 0, handle(&sdlMemory.uniforms[0]), uintptr(n)))
+}
+
+// renderTextureFlipped draws src of texture in dst upside down.
+func renderTextureFlipped(renderer *sdl.Renderer, texture *sdl.Texture, src *sdl.FRect, dst sdl.FRect) bool {
+	m := &sdlMemory
+	left, right, top, bottom := dst.X, dst.X+dst.W, dst.Y, dst.Y+dst.H
+	// Where the texture's top left, top right and bottom left go.
+	m.corners = [3]sdl.FPoint{{X: left, Y: bottom}, {X: right, Y: bottom}, {X: left, Y: top}}
+	return sdlTrue(callSDL(sdlRenderTextureAffine, handle(renderer), handle(texture), keepRect(&m.src, src),
+		handle(&m.corners[0]), handle(&m.corners[1]), handle(&m.corners[2])))
 }

@@ -4,7 +4,6 @@ import (
 	"image/color"
 	"math"
 	"slices"
-	"unsafe"
 
 	"onon/internal/config"
 	"onon/internal/mupdf"
@@ -154,24 +153,20 @@ func joinUpright(quads []mupdf.Quad, t pageTransform, d textDirection, radius in
 		evenRows(rows, float64(radius))
 	}
 
-	s := &joinedShape{}
-	whole := func(v float64) int32 { return int32(math.Round(v)) }
-	type span struct{ x0, x1, y0, y1 int32 }
-	spans := make([][]span, len(rows))
-	for i, row := range rows {
-		for _, c := range row.cells {
-			p := span{whole(c[0]), whole(c[1]), whole(row.y0), whole(row.y1)}
-			if p.x1 > p.x0 && p.y1 > p.y0 {
-				spans[i] = append(spans[i], p)
-			}
-		}
+	s := &joinedShape{
+		boxes: make([]joinedBox, 0, len(quads)), edges: make([][4]int32, 0, 4*len(quads)),
+		corners: make([]joinedCorner, 0, 2*len(quads)+2), notches: make([]joinedCorner, 0, 2*len(quads)),
 	}
+	whole := func(v float64) int32 { return int32(math.Round(v)) }
 	first := make([]int, len(rows)+1) // each row's first box
-	for i := range rows {
+	for i, row := range rows {
 		first[i] = len(s.boxes)
-		for _, p := range spans[i] {
-			r := sdl.Rect{X: p.x0, Y: p.y0, W: p.x1 - p.x0, H: p.y1 - p.y0}
-			s.boxes = append(s.boxes, joinedBox{rect: r, piece: r})
+		for _, c := range row.cells {
+			r := sdl.Rect{X: whole(c[0]), Y: whole(row.y0)}
+			r.W, r.H = whole(c[1])-r.X, whole(row.y1)-r.Y
+			if r.W > 0 && r.H > 0 {
+				s.boxes = append(s.boxes, joinedBox{rect: r, piece: r})
+			}
 		}
 	}
 	first[len(rows)] = len(s.boxes)
@@ -284,7 +279,8 @@ func joinUpright(quads []mupdf.Quad, t pageTransform, d textDirection, radius in
 // other meeting, measured along across and down. backwards is for lines
 // that come one above the other.
 func joinedRows(quads []mupdf.Quad, t pageTransform, across, down pathPoint, backwards bool, pad [2]float64) []joinedRow {
-	var rows []joinedRow
+	rows := make([]joinedRow, 0, len(quads))
+	cells := make([][2]float64, 0, len(quads)) // every row's, one after another
 	for i := range quads {
 		quad := &quads[i]
 		if backwards {
@@ -303,11 +299,13 @@ func joinedRows(quads []mupdf.Quad, t pageTransform, across, down pathPoint, bac
 			height := min(y1-y0, row.y1-row.y0)
 			if min(y1, row.y1)-max(y0, row.y0) > height/2 { // on the same line
 				row.y0, row.y1 = min(row.y0, y0), max(row.y1, y1)
-				row.cells = append(row.cells, [2]float64{x0, x1})
+				cells = append(cells, [2]float64{x0, x1})
+				row.cells = cells[len(cells)-len(row.cells)-1:]
 				continue
 			}
 		}
-		rows = append(rows, joinedRow{y0: y0, y1: y1, cells: [][2]float64{{x0, x1}}})
+		cells = append(cells, [2]float64{x0, x1})
+		rows = append(rows, joinedRow{y0: y0, y1: y1, cells: cells[len(cells)-1:]})
 	}
 	for i := range rows {
 		row := &rows[i]
@@ -430,8 +428,11 @@ func (a *App) drawPageSelection(renderer *sdl.Renderer, page int, quads []mupdf.
 	key.pad = [2]float64{float64(a.px(st.Padding.V.Left)), float64(a.px(st.Padding.V.Top))}
 	lines := a.selection.lines[page]
 	if lines == nil || lines.key != key {
-		if a.selection.lines == nil || len(a.selection.lines) > 16 {
+		if a.selection.lines == nil {
 			a.selection.lines = map[int]*joinedLines{}
+		}
+		if len(a.selection.lines) >= 16 {
+			a.forgetHiddenLines()
 		}
 		lines = &joinedLines{key: key, shapes: joinLines(quads, key.transform, key.radius, key.pad)}
 		a.selection.lines[page] = lines
@@ -447,6 +448,15 @@ func (a *App) drawPageSelection(renderer *sdl.Renderer, page int, quads []mupdf.
 		}
 		if edge.A > 0 && border > 0 {
 			a.drawJoinedBorder(renderer, s, left, top, border, edge)
+		}
+	}
+}
+
+// forgetHiddenLines drops the shapes of selected text no longer on screen.
+func (a *App) forgetHiddenLines() {
+	for page := range a.selection.lines {
+		if x, y, ok := a.pageScreenOrigin(page); !ok || !a.pageOnScreen(page, x, y) {
+			delete(a.selection.lines, page)
 		}
 	}
 }
@@ -507,7 +517,7 @@ func (a *App) fillJoined(renderer *sdl.Renderer, s *joinedShape, x, y int32, clr
 	for _, c := range s.notches {
 		r := squareAt(c.x+x, c.y+y, c.dx, c.dy, c.r)
 		if c.r > 0 && a.onScreen(r) {
-			a.drawMask(renderer, maskSpec{shape: a.cornerShape(c, notchPath(float64(c.r))), w: r.W, h: r.H, blend: mode}, r.X, r.Y, clr)
+			a.drawMask(renderer, maskSpec{shape: a.cornerShape(notchCorner, c, 0), w: r.W, h: r.H, blend: mode}, r.X, r.Y, clr)
 		}
 	}
 }
@@ -550,13 +560,13 @@ func (a *App) drawJoinedBorder(renderer *sdl.Renderer, s *joinedShape, x, y, wid
 	}
 	for _, c := range s.corners {
 		if r := squareAt(c.x+x, c.y+y, c.dx, c.dy, c.r); c.r > 0 && a.onScreen(r) {
-			a.drawMask(renderer, maskSpec{shape: a.cornerShape(c, cornerRing(float64(c.r), float64(width))), w: r.W, h: r.H}, r.X, r.Y, clr)
+			a.drawMask(renderer, maskSpec{shape: a.cornerShape(cornerBorder, c, width), w: r.W, h: r.H}, r.X, r.Y, clr)
 		}
 	}
 	for _, c := range s.notches {
 		r := squareAt(c.x+x-c.dx*width, c.y+y-c.dy*width, c.dx, c.dy, c.r+width)
 		if a.onScreen(r) {
-			a.drawMask(renderer, maskSpec{shape: a.cornerShape(c, notchRing(float64(c.r), float64(width))), w: r.W, h: r.H}, r.X, r.Y, clr)
+			a.drawMask(renderer, maskSpec{shape: a.cornerShape(notchBorder, c, width), w: r.W, h: r.H}, r.X, r.Y, clr)
 		}
 	}
 }
@@ -570,7 +580,7 @@ const arcHandle = 0.5522847498
 type pathPoint = [2]float64
 
 // The paths below are of a corner at the top left, its arc's middle being
-// below and to the right of it; cornerShape turns them to face as c does.
+// below and to the right of it; cornerPath turns them to face as a corner does.
 
 // notchPath is what lies between a corner and its arc.
 func notchPath(r float64) []config.PathOp {
@@ -618,20 +628,59 @@ func curveTo(a, b, to pathPoint) config.PathOp {
 	return config.PathOp{Op: 'C', Pts: [3]config.PathPoint{pathPt(a[0], a[1]), pathPt(b[0], b[1]), pathPt(to[0], to[1])}}
 }
 
-// cornerShape is path, in output pixels, facing as c does.
-func (a *App) cornerShape(c joinedCorner, path []config.PathOp) boxShape {
+// cornerPath is one of the paths above, and the way it faces.
+type cornerPath struct {
+	kind        cornerKind
+	r, width    int32
+	right, down bool // the corner is at the right, or the bottom
+}
+
+type cornerKind int
+
+const (
+	notchCorner cornerKind = iota
+	cornerBorder
+	notchBorder
+)
+
+// cornerShape is a path of c, in output pixels, with a border width wide.
+// They are few, and asked for at every corner in every frame, so are kept.
+func (a *App) cornerShape(kind cornerKind, c joinedCorner, width int32) boxShape {
+	key := cornerPath{kind, c.r, width, c.dx < 0, c.dy < 0}
+	ops, ok := a.cornerPaths[key]
+	if !ok {
+		if a.cornerPaths == nil || len(a.cornerPaths) >= maxPathKeys {
+			a.cornerPaths = map[cornerPath]string{}
+		}
+		ops = a.pathKeys.pack(key.path())
+		a.cornerPaths[key] = ops
+	}
+	return boxShape{Shape: config.Shape{Kind: "path"}, ops: ops, scale: 1}
+}
+
+func (k cornerPath) path() []config.PathOp {
+	r, width := float64(k.r), float64(k.width)
+	var path []config.PathOp
+	switch k.kind {
+	case notchCorner:
+		path = notchPath(r)
+	case cornerBorder:
+		path = cornerRing(r, width)
+	default:
+		path = notchRing(r, width)
+	}
 	for i := range path {
 		for j := range path[i].Pts[:opPoints(path[i].Op)] {
 			p := &path[i].Pts[j]
-			if c.dx < 0 {
+			if k.right {
 				p.X = config.Length{Frac: 1, Px: -p.X.Px}
 			}
-			if c.dy < 0 {
+			if k.down {
 				p.Y = config.Length{Frac: 1, Px: -p.Y.Px}
 			}
 		}
 	}
-	return boxShape{Shape: config.Shape{Kind: "path"}, ops: a.pathKeys.pack(path), scale: 1}
+	return path
 }
 
 // drawJoinedShader draws st's shader, if it has one, over s, cut to it: a
@@ -663,7 +712,8 @@ func (a *App) drawJoinedShader(renderer *sdl.Renderer, st *config.Style, s *join
 	} else if under = sh.blankTexture(renderer); under == nil {
 		return
 	}
-	uniforms := shader.JoinedUniforms{Uniforms: shader.Uniforms{
+	uniforms := &sh.joined // kept for its edges and arcs
+	uniforms.Uniforms = shader.Uniforms{
 		Width: float32(box.W), Height: float32(box.H),
 		Time:  sh.time,
 		Scale: a.px(1),
@@ -671,7 +721,7 @@ func (a *App) drawJoinedShader(renderer *sdl.Renderer, st *config.Style, s *join
 		Backdrop: [4]float32{
 			float32(box.X - area.X), float32(area.Y + area.H - box.Y - box.H), float32(area.W), float32(area.H),
 		},
-	}}
+	}
 	setTextureAlphaMod(under, uint8(255*min(1, st.Opacity.V*(1-a.motion.fade))+0.5))
 	for i := range s.boxes {
 		piece := s.boxes[i].piece
@@ -683,12 +733,12 @@ func (a *App) drawJoinedShader(renderer *sdl.Renderer, st *config.Style, s *join
 		if state == nil {
 			return
 		}
-		s.near(piece, a.px(shader.JoinedReach), &uniforms)
+		s.near(piece, a.px(shader.JoinedReach), uniforms)
 		data := uniforms.Bytes()
-		sdlSetGPURenderStateFragmentUniforms(state, 0, unsafe.Pointer(&data[0]), uint32(len(data)))
-		sdlSetGPURenderState(renderer, state)
+		setShaderUniforms(state, data[:])
+		setGPURenderState(renderer, state)
 		renderTexture(renderer, under, nil, &sdl.FRect{X: float32(dst.X), Y: float32(dst.Y), W: float32(dst.W), H: float32(dst.H)})
-		sdlSetGPURenderState(renderer, nil)
+		setGPURenderState(renderer, nil)
 	}
 	sh.animated = sh.animated || program.usage.Time
 }

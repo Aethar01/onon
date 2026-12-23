@@ -183,6 +183,7 @@ type sdlState struct {
 	masks          maskCache                          // the theme's shapes, rasterised
 	styles         *[config.ElementCount]config.Style // the theme's styles, resolved; nil until drawn
 	pathKeys       pathKeys                           // draw functions' paths, packed
+	cornerPaths    map[cornerPath]string              // those of joined shapes, packed
 	canvas         canvasCache                        // what canvases draw beyond the UI font
 	rotatedRect    sdl.FRect                          // a rotated tile's, kept as the binding would allocate it
 	pageBoxes      []sdl.Rect                         // where the pages drawn this frame are, while they are drawn
