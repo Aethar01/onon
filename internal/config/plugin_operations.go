@@ -43,12 +43,13 @@ func (r *Runtime) startPluginOperation(pluginID, kind string, callback *lua.LFun
 // result to the next poll with, waking the viewer to run that poll; it drops
 // the result once ctx is cancelled.
 func (r *Runtime) resultDelivery() func(context.Context, pluginOperationResult) {
-	results, wake := r.operationResults, r.wake
+	results := r.operationResults
 	return func(ctx context.Context, result pluginOperationResult) {
 		select {
 		case results <- result:
-			if wake != nil {
-				wake()
+			// Read now, as what config.lua starts is before the viewer is.
+			if wake := r.wake.Load(); wake != nil {
+				(*wake)()
 			}
 		case <-ctx.Done():
 		}

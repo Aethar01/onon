@@ -119,7 +119,7 @@ func (r *Runtime) AttachHost(host Host) {
 // finishes, so it can call PollPluginOperations then rather than on a timer.
 // It must be safe to call from any goroutine.
 func (r *Runtime) SetWake(wake func()) {
-	r.wake = wake
+	r.wake.Store(&wake)
 }
 
 // ReadDocumentDuringLoad reports whether config.lua, a theme, or a plugin read

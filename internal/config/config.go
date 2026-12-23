@@ -3,6 +3,7 @@ package config
 import (
 	"maps"
 	"slices"
+	"sync/atomic"
 
 	lua "github.com/yuin/gopher-lua"
 )
@@ -113,7 +114,7 @@ type Runtime struct {
 	disabledPlugins  []string
 	noConfig         bool
 	operationResults chan pluginOperationResult
-	wake             func() // wakes the viewer to poll a delivered result; may be nil
+	wake             atomic.Pointer[func()] // wakes the viewer to poll a delivered result, once there is one
 	nextOperationID  int
 	loadingPlugin    string
 	activePlugin     string
