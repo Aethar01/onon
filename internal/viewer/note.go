@@ -18,36 +18,12 @@ const (
 	noteField  = "note"
 	noteLines  = 6
 	noteWidth  = 380 // logical pixels
-	noteIcon   = 18  // the side of a note's icon, in points
 )
 
 type noteEditor struct {
 	view *uiView
 	text string // as it was
 	save func(a *App, text string) error
-}
-
-// newNotePlace is where a new note's icon goes: in the margin beside the
-// cursor's line, or at the pointer, kept on the page.
-func (a *App) newNotePlace() (int, mupdf.Rect, bool) {
-	var page int
-	var x, y float64
-	if a.caret != nil {
-		line := a.lineAt(a.caret.at).box
-		page = a.caret.at.page
-		x, y = float64(line.X0)-noteIcon-6, float64(line.Y0+line.Y1-noteIcon)/2
-	} else {
-		var point mupdf.Point
-		var ok bool
-		if page, point, ok = a.pagePointAtScreen(float64(a.pointer.X), float64(a.pointer.Y)); !ok {
-			return 0, mupdf.Rect{}, false
-		}
-		x, y = point.X, point.Y
-	}
-	b := a.pageMetrics[page].bounds
-	x = max(float64(b.X0), min(x, float64(b.X1)-noteIcon))
-	y = max(float64(b.Y0), min(y, float64(b.Y1)-noteIcon))
-	return page, mupdf.Rect{X0: float32(x), Y0: float32(y), X1: float32(x + noteIcon), Y1: float32(y + noteIcon)}, true
 }
 
 // editAnnotationNote opens the note of an annotation, over the menu open if

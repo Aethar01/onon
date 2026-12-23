@@ -108,7 +108,7 @@ var luaTableGroups = []luaTableGroup{
 			{"Annotation", "", []luaField{
 				{"id", "integer", "Its ID, for `edit_annotation` and `delete_annotation`. It stays the same as other annotations change, except for the few PDFs that write annotations into the page itself, where it is negative."},
 				{"page", "integer", "The 1-based page it is on."},
-				{"type", "string", "`highlight`, `underline`, `strikeout` or `note`, or for one onon does not add its PDF type in lower case, such as `ink`."},
+				{"type", "string", "`highlight`, `underline` or `strikeout`. One from another app may also be a `note`, an icon that marks no text, or another PDF type in lower case, such as `ink`."},
 				{"text", "string", "The text it marks, on one line; empty when it marks none."},
 				{"note", "string", "Its note, or empty."},
 				{"author", "string", "Who made it, when it says; else empty."},
@@ -119,8 +119,8 @@ var luaTableGroups = []luaTableGroup{
 			}},
 			{"Annotation spec", "The text selected can be marked with the `page` and `quads` of each of `onon.document.selection().pages`.", []luaField{
 				{"page", "integer", "The 1-based page to add it to."},
-				{"quads", "[Rectangle](#rectangle)[]", "The areas to mark. A `note` is put at the first."},
-				{"type", "string", "`highlight`, `underline`, `strikeout` or `note`, an icon that marks no text; `highlight` unless given."},
+				{"quads", "[Rectangle](#rectangle)[]", "The areas to mark."},
+				{"type", "string", "`highlight`, `underline` or `strikeout`; `highlight` unless given."},
 				{"color", "string", "Its colour, as `#rrggbb` or by name, as the `annotations` option has it; the last one used for its type unless given."},
 				{"note", "string", "Its note, which may have several lines."},
 			}},

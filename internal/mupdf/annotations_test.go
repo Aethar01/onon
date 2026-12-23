@@ -26,7 +26,7 @@ func TestAnnotationsKeepTheirNotesAndIDsThroughEditsAndSaving(t *testing.T) {
 	doc := mustOpen(t, path)
 	const note = "First line\nsecond, café → 日本 (with) \\brackets"
 	var ids []int
-	for i, kind := range []AnnotationKind{AnnotationHighlight, AnnotationUnderline, AnnotationStrikeOut, AnnotationNote} {
+	for i, kind := range []AnnotationKind{AnnotationHighlight, AnnotationUnderline, AnnotationStrikeOut} {
 		id, err := doc.AddAnnotation(0, kind, []Quad{lineQuad(float64(100 + 40*i))}, [3]uint8{255, 128, 0}, note)
 		if err != nil {
 			t.Fatal(err)
@@ -36,8 +36,8 @@ func TestAnnotationsKeepTheirNotesAndIDsThroughEditsAndSaving(t *testing.T) {
 	check := func(doc *Document) {
 		t.Helper()
 		annots := annotationsOf(t, doc, 0)
-		if len(annots) != 4 {
-			t.Fatalf("read %d annotations, want 4", len(annots))
+		if len(annots) != 3 {
+			t.Fatalf("read %d annotations, want 3", len(annots))
 		}
 		for i, a := range annots {
 			if a.ID != ids[i] || a.Kind != AnnotationHighlight+AnnotationKind(i) || a.Note != note || a.Color != [3]uint8{255, 128, 0} || !a.HasColor || a.Modified.IsZero() {
@@ -59,7 +59,7 @@ func TestAnnotationsKeepTheirNotesAndIDsThroughEditsAndSaving(t *testing.T) {
 		t.Fatal(err)
 	}
 	annots := annotationsOf(t, doc, 0)
-	if len(annots) != 3 || annots[1].ID != ids[2] || annots[1].Note != text || annots[1].Color != red || annots[0].Note != note {
+	if len(annots) != 2 || annots[1].ID != ids[2] || annots[1].Note != text || annots[1].Color != red || annots[0].Note != note {
 		t.Fatalf("after editing: %+v", annots)
 	}
 	if err := doc.DeleteAnnotation(0, ids[0]); err == nil {
@@ -127,10 +127,6 @@ func TestAnnotationsChangeKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	icon, err := doc.AddAnnotation(0, AnnotationNote, []Quad{lineQuad(200)}, [3]uint8{255, 255, 0}, "icon")
-	if err != nil {
-		t.Fatal(err)
-	}
 	// lit is whether the middle of what it marks is coloured, as a highlight's is.
 	lit := func() bool {
 		t.Helper()
@@ -157,15 +153,12 @@ func TestAnnotationsChangeKind(t *testing.T) {
 	if lit() {
 		t.Fatal("an underline is drawn as the highlight it was")
 	}
-	if err := doc.EditAnnotation(0, icon, AnnotationEdit{Kind: AnnotationUnderline}); err == nil {
-		t.Fatal("made an icon into an underline")
-	}
 	if err := doc.Save(path, path); err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range []*Document{doc, mustOpen(t, path)} {
 		annots := annotationsOf(t, d, 0)
-		if a := annots[0]; len(annots) != 2 || a.ID != id || a.Kind != AnnotationUnderline || a.Note != "kept" || a.Color != red || len(a.Quads) != 1 {
+		if a := annots[0]; len(annots) != 1 || a.ID != id || a.Kind != AnnotationUnderline || a.Note != "kept" || a.Color != red || len(a.Quads) != 1 {
 			t.Fatalf("changed to %+v", annots)
 		}
 	}
@@ -174,5 +167,16 @@ func TestAnnotationsChangeKind(t *testing.T) {
 	}
 	if a := annotationsOf(t, doc, 0)[0]; a.Kind != AnnotationHighlight || a.Note != "kept" || !lit() {
 		t.Fatalf("undone to %+v", a)
+	}
+}
+
+func TestAnotherAppsNoteIsRead(t *testing.T) {
+	doc := mustOpen(t, testpdf.WriteNote(t, "theirs"))
+	annots := annotationsOf(t, doc, 0)
+	if len(annots) != 1 || annots[0].Type != "Text" || annots[0].Kind != AnnotationOther || annots[0].Note != "theirs" || len(annots[0].Quads) != 0 {
+		t.Fatalf("read %+v", annots)
+	}
+	if err := doc.EditAnnotation(0, annots[0].ID, AnnotationEdit{Kind: AnnotationUnderline}); err == nil {
+		t.Fatal("made an icon into an underline")
 	}
 }

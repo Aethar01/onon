@@ -247,6 +247,10 @@ func topmostAnnotation(page int, annots []mupdf.Annotation, on func(*mupdf.Annot
 	return annotationTarget{}, false
 }
 
+// noteType is the PDF type of a note that marks no text but has an icon on the
+// page. Onon adds none, but other apps do.
+const noteType = "Text"
+
 // noteMargin is how far from a line, in points, the icon of a note about it
 // may be.
 const noteMargin = 40
@@ -266,7 +270,7 @@ func (a *App) annotationHere() (annotationTarget, bool) {
 	line := a.lineAt(at).box
 	return topmostAnnotation(at.page, annots, func(annot *mupdf.Annotation) bool {
 		b := annot.Bounds
-		return annot.Kind == mupdf.AnnotationNote && point.Y >= float64(b.Y0) && point.Y <= float64(b.Y1) &&
+		return annot.Type == noteType && point.Y >= float64(b.Y0) && point.Y <= float64(b.Y1) &&
 			b.X1 >= line.X0-noteMargin && b.X0 <= line.X1+noteMargin
 	})
 }
@@ -289,11 +293,8 @@ func (a *App) deleteAnnotation(target annotationTarget) {
 
 // kindName is what an annotation is called in messages.
 func (t *annotationTarget) kindName() string {
-	switch t.Kind {
-	case mupdf.AnnotationNote:
+	if t.Type == noteType {
 		return "note"
-	case mupdf.AnnotationStrikeOut:
-		return "strikeout"
 	}
 	return strings.ToLower(t.Type)
 }

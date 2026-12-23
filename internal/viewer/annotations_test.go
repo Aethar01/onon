@@ -22,8 +22,8 @@ func annotationApp(t *testing.T, pages ...[]string) *App {
 	return app
 }
 
-// openNoteHere opens the note of what is selected or annotated here, or a new
-// one, by the annotate key and the list it opens.
+// openNoteHere opens the note of what is selected or annotated here, by the
+// annotate key and the list it opens.
 func openNoteHere(app *App) {
 	tokens(app, "i")
 	if view := app.activeUIView(); view != nil && view.id == annotateMenuID {
@@ -94,22 +94,21 @@ func TestAnnotateFromTheKeyboard(t *testing.T) {
 		t.Fatal("closing a note unchanged made an edit")
 	}
 
-	// Elsewhere it puts one in the margin, found again from its line.
+	// Elsewhere there is nothing to annotate or delete.
 	tokens(app, "j", "$")
-	openNoteHere(app)
-	typeNote(t, app, "margin")
-	wantNotes(t, app, 0, "Highlight:about two!", "Text:margin")
-	openNoteHere(app)
-	typeNote(t, app, "al")
-	wantNotes(t, app, 0, "Highlight:about two!", "Text:marginal")
-
+	for _, command := range []string{":annotate", ":annotate note", ":annotate underline"} {
+		app.message = ""
+		app.runCommand(command)
+		if app.message != "select text to annotate" || app.note != nil || app.activeUIView() != nil {
+			t.Fatalf("%s on nothing: %q", command, app.message)
+		}
+	}
 	tokens(app, "x")
-	wantNotes(t, app, 0, "Highlight:about two!")
-	tokens(app, "x") // nothing on this line now
 	if !strings.Contains(app.message, "under the cursor") {
 		t.Fatalf("x on nothing: %q", app.message)
 	}
-	tokens(app, "u", "u", "u", "u", "u")
+	wantNotes(t, app, 0, "Highlight:about two!")
+	tokens(app, "u", "u")
 	wantNotes(t, app, 0)
 	if app.unsaved {
 		t.Fatal("undoing it all left the document unsaved")
@@ -130,16 +129,27 @@ func TestTheKeyThatOpensANoteIsNotTyped(t *testing.T) {
 	if app.note == nil || app.ignoreText != "7" {
 		t.Fatalf("note %v, ignoring %q", app.note, app.ignoreText)
 	}
-	noteKey(app, sdl.KeycodeEscape, 0)
-	app.endCaret()
-	app.clearSelection()
-	x, y, _ := app.pageScreenOrigin(0)
-	app.pointer = sdl.FPoint{X: float32(x) + 50, Y: float32(y) + 50} // on nothing: a new note at once
-	app.ignoreText = ""
-	app.handleSDLKeyDown(&sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: sdl.KeycodeI})
-	if app.note == nil || app.ignoreText != "i" {
-		t.Fatalf("note %v, ignoring %q", app.note, app.ignoreText)
+}
+
+func TestAnotherAppsNoteIsEditedFromItsLine(t *testing.T) {
+	app := annotationApp(t, []string{"one two"})
+	doc, err := mupdf.Open(testpdf.WriteNote(t, "theirs"), mupdf.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer doc.Close()
+	pdf := app.doc
+	defer func() { app.doc = pdf }()
+	app.doc = doc
+	tokens(app, "v")
+	openNoteHere(app)
+	typeNote(t, app, ", and mine")
+	wantNotes(t, app, 0, "Text:theirs, and mine")
+	if got, err := app.Annotations(1); err != nil || len(got) != 1 || got[0].Type != "note" {
+		t.Fatalf("plugins are given %+v, %v", got, err)
+	}
+	tokens(app, "x")
+	wantNotes(t, app, 0)
 }
 
 func TestANoteTakesSeveralLines(t *testing.T) {
@@ -328,8 +338,9 @@ func TestAnnotationList(t *testing.T) {
 	tokens(app, "j", "0", "v", "e")
 	app.runCommand(":annotate underline")
 	app.placeCaret(caretPos{1, 0})
+	tokens(app, "v", "e")
 	openNoteHere(app)
-	typeNote(t, app, "icon")
+	typeNote(t, app, "last note")
 	app.endCaret()
 
 	tokens(app, "g", "a")
@@ -347,7 +358,7 @@ func TestAnnotationList(t *testing.T) {
 			t.Fatalf("rows %q, want %q", got, want)
 		}
 	}
-	rowsAre("p. 1|one|first note", "p. 1|four|", "p. 2|icon|")
+	rowsAre("p. 1|one|first note", "p. 1|four|", "p. 2|six|last note")
 
 	// Its keys are the bindings for what they do on the page.
 	view.selected = 1
@@ -359,7 +370,7 @@ func TestAnnotationList(t *testing.T) {
 	if app.activeUIView() != view {
 		t.Fatal("closing a note opened from the list did not go back to it")
 	}
-	rowsAre("p. 1|one|first note", "p. 1|four|added", "p. 2|icon|")
+	rowsAre("p. 1|one|first note", "p. 1|four|added", "p. 2|six|last note")
 	app.runUIViewAction(view, "annotate")
 	noteKey(app, sdl.Keycode2, 0)
 	if app.activeUIView() != view || colorsOf(app, 0) != "Highlight #ffe066, Highlight #8ce99a" {
@@ -367,9 +378,9 @@ func TestAnnotationList(t *testing.T) {
 	}
 	app.runUIViewAction(view, "undo")
 	app.runUIViewAction(view, "delete_annotation")
-	rowsAre("p. 1|one|first note", "p. 2|icon|")
+	rowsAre("p. 1|one|first note", "p. 2|six|last note")
 	app.runUIViewAction(view, "undo")
-	rowsAre("p. 1|one|first note", "p. 1|four|added", "p. 2|icon|")
+	rowsAre("p. 1|one|first note", "p. 1|four|added", "p. 2|six|last note")
 
 	// The query finds a note as well as the text it is about.
 	app.setUIViewQuery(view, "first")
@@ -505,13 +516,14 @@ assert(#onon.document.annotations(1) == 0)`)
 	evalLua(t, app, `assert(table.concat(changes, ",") == "1,1,1,1,2,2,2,1", table.concat(changes, ","))`)
 
 	for code, want := range map[string]string{
-		`onon.document.annotations(9)`:                                                            "out of range",
-		`onon.document.delete_annotation(1, 9999)`:                                                "",
-		`onon.document.add_annotation({page = 1})`:                                                "expected quads",
-		`onon.document.add_annotation({page = 1, quads = {{x0 = 1}}})`:                            "x0, y0, x1 and y1",
-		`onon.document.add_annotation({page = 1, type = "ink", quads = {{x0=1,y0=1,x1=2,y1=2}}})`: "unknown type",
-		`onon.document.edit_annotation(1, 1, {})`:                                                 "expected a type, note or color",
-		`onon.document.edit_annotation(1, 1, {color = "no"})`:                                     "RRGGBB",
+		`onon.document.annotations(9)`:                                                             "out of range",
+		`onon.document.delete_annotation(1, 9999)`:                                                 "",
+		`onon.document.add_annotation({page = 1})`:                                                 "expected quads",
+		`onon.document.add_annotation({page = 1, quads = {{x0 = 1}}})`:                             "x0, y0, x1 and y1",
+		`onon.document.add_annotation({page = 1, type = "ink", quads = {{x0=1,y0=1,x1=2,y1=2}}})`:  "unknown type",
+		`onon.document.add_annotation({page = 1, type = "note", quads = {{x0=1,y0=1,x1=2,y1=2}}})`: "unknown type",
+		`onon.document.edit_annotation(1, 1, {})`:                                                  "expected a type, note or color",
+		`onon.document.edit_annotation(1, 1, {color = "no"})`:                                      "RRGGBB",
 	} {
 		if _, err := app.runtime.Eval(code); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", code, err, want)

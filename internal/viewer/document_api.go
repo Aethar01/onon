@@ -1,11 +1,9 @@
 package viewer
 
 import (
-	"cmp"
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 
 	"onon/internal/config"
 	"onon/internal/mupdf"
@@ -143,11 +141,6 @@ func (a *App) Selection() (config.DocumentSelection, error) {
 	return selection, nil
 }
 
-// annotationTypeNames are what plugins call the kinds of annotation onon adds.
-var annotationTypeNames = map[mupdf.AnnotationKind]string{
-	mupdf.AnnotationHighlight: "highlight", mupdf.AnnotationUnderline: "underline", mupdf.AnnotationStrikeOut: "strikeout", mupdf.AnnotationNote: "note",
-}
-
 // documentAnnotations is annotations as plugins are given them, in reading
 // order, with the text each marks.
 func documentAnnotations(all []annotationTarget, texts map[[2]int]string) []config.DocumentAnnotation {
@@ -155,7 +148,7 @@ func documentAnnotations(all []annotationTarget, texts map[[2]int]string) []conf
 	result := make([]config.DocumentAnnotation, len(all))
 	for i, t := range all {
 		r := config.DocumentAnnotation{
-			ID: t.ID, Page: t.page + 1, Type: cmp.Or(annotationTypeNames[t.Kind], strings.ToLower(t.Type)),
+			ID: t.ID, Page: t.page + 1, Type: t.kindName(),
 			Text: texts[[2]int{t.page, t.ID}], Note: t.Note, Author: t.Author, Bounds: documentRect(t.Bounds),
 		}
 		for _, quad := range t.Quads {
@@ -210,15 +203,11 @@ func (a *App) AddAnnotation(annotation config.DocumentAnnotation, color *[3]uint
 		return 0, err
 	}
 	kind, ok := annotationKinds[annotation.Type]
-	style := annotation.Type
-	if annotation.Type == "note" {
-		kind, style, ok = mupdf.AnnotationNote, "highlight", true
-	}
 	if !ok {
-		return 0, fmt.Errorf("unknown type %q: expected highlight, underline, strikeout or note", annotation.Type)
+		return 0, fmt.Errorf("unknown type %q: expected highlight, underline or strikeout", annotation.Type)
 	}
 	if color == nil {
-		last := a.styleMark(style).color
+		last := a.styleMark(annotation.Type).color
 		color = &last
 	}
 	quads := make([]mupdf.Quad, len(annotation.Quads))
