@@ -23,6 +23,11 @@ func (a *App) viewKey(view *uiView, e *sdl.KeyboardEvent) {
 		return
 	}
 	token := keyName(key)
+	defer func() {
+		if a.mode != modeNormal {
+			a.ignoreKeyText(key) // it opened a prompt over the view
+		}
+	}()
 	a.actionRepeated = e.Repeat
 	defer func() { a.actionRepeated = false }()
 	if view.rowEdit != nil {

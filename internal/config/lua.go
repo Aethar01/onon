@@ -111,6 +111,7 @@ func newLuaModule(L *lua.LState, rt *Runtime, cfg *Config) *lua.LTable {
 		{Signature: "onon.open(path)", Function: luaOpen(rt)},
 		{Signature: "onon.load_document(path[, callback])", Function: luaLoadDocument(rt)},
 		{Signature: "onon.register_scheme(name, resolve)", Function: luaRegisterScheme(rt)},
+		{Signature: "onon.prompt(spec, callback)", Function: luaPrompt(rt)},
 		{Signature: "onon.pick_file(callback)", Function: luaPickFile(rt)},
 		{Signature: "onon.pick_directory(callback)", Function: luaPickDirectory(rt)},
 		{Signature: "onon.schedule(callback)", Function: luaSchedule(rt)},

@@ -395,6 +395,8 @@ type UIHost interface {
 	ShowUI(overlay UIOverlay) error
 	CloseUI(id string)
 	UIVisible(id string) bool
+	// AskPrompt asks a question in the viewer's prompt.
+	AskPrompt(prompt Prompt) error
 	SetUIRows(id string, rows []UIListRow)
 	SetUISelected(id string, selected int)
 	SetUIScroll(id string, scroll int)

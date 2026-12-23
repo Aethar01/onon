@@ -102,7 +102,7 @@ var luaFunctionGroups = []struct {
 	{"Search", []string{"search", "search_query", "search_match_count", "search_match_index"}},
 	{"Tabs", []string{"tabs.list", "tabs.current", "tabs.open", "tabs.select", "tabs.close"}},
 	{"Bindings and input", []string{"bind", "unbind", "bind_mouse", "unbind_mouse", "command", "mode", "pending_keys", "current_count", "clear_pending_keys"}},
-	{"Messages and interface", []string{"message", "log", "ui.create", "clipboard.get_text", "clipboard.set_text"}},
+	{"Messages and interface", []string{"message", "prompt", "log", "ui.create", "clipboard.get_text", "clipboard.set_text"}},
 	{"Scheduling and plugins", []string{"schedule", "plugin.register"}},
 	{"Render cache", []string{"cache.limit", "cache.entries", "cache.pending", "cache.clear"}},
 	{"Application", []string{"version", "check_updates"}},

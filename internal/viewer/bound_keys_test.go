@@ -121,7 +121,7 @@ func TestBindingsForTypingComeBeforeWhatTheKeysEdit(t *testing.T) {
 	if app.mode != modePrompt || app.input.Value != "two words\n" {
 		t.Fatalf("Enter, bound to new_line for typing, left mode %v with %q", app.mode, app.input.Value)
 	}
-	app.cancelPrompt()
+	app.closePrompt()
 	if action, _ := app.boundAction("<C-w>"); action != "zoom_in" {
 		t.Fatalf("with nothing typed, Ctrl-W is %q", action)
 	}

@@ -15,6 +15,7 @@ import (
 )
 
 type stubHost struct {
+	prompt           Prompt
 	actions          []string
 	opened           string
 	ui               UIOverlay
@@ -65,6 +66,11 @@ func (h *stubHost) ExecuteAction(action string) error {
 
 func (h *stubHost) Open(path string) error {
 	h.opened = path
+	return nil
+}
+
+func (h *stubHost) AskPrompt(prompt Prompt) error {
+	h.prompt = prompt
 	return nil
 }
 

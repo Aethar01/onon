@@ -608,7 +608,12 @@ func (a *App) closeAllUIViews(callCallbacks bool) {
 	}
 }
 
+// removeStaleLuaViews closes the views, and the prompt, of the Lua run before
+// generation.
 func (a *App) removeStaleLuaViews(generation int) {
+	if g := a.promptState.generation; g != 0 && g != generation {
+		a.dropPrompt()
+	}
 	for id, view := range a.views.views {
 		if view.owner != "lua" || view.generation == generation {
 			continue
