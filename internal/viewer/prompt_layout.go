@@ -18,7 +18,8 @@ type promptLayout struct {
 	textEnd  int       // where its line must end
 	start    int       // how far into the line the prompt begins
 	baseline int
-	lines    int // how many lines of a prompt of lines show, and 0 for others
+	lines    int  // how many lines of a prompt of lines show, and 0 for others
+	leaving  bool // closed, and drawn without its cursor as it goes
 }
 
 // promptName is the name the prompts option gives the open prompt, and
@@ -83,6 +84,9 @@ func (a *App) setMode(m mode) {
 // setPrompt is setMode for a prompt popped out of the status bar, or not.
 func (a *App) setPrompt(m mode, popped bool) {
 	old, wasPopped := a.mode, a.promptPopped
+	if _, floating := a.floatingPrompt(); floating && (m != old || !popped) {
+		a.startClosingPrompt()
+	}
 	before := a.statusVisible()
 	a.mode, a.promptPopped = m, popped
 	if a.statusVisible() == before {
@@ -141,8 +145,7 @@ func (a *App) promptLayout() promptLayout {
 
 // drawPromptBox draws a prompt the prompts option places in a box of its
 // own.
-func (a *App) drawPromptBox(renderer *sdl.Renderer) error {
-	p := a.promptLayout()
+func (a *App) drawPromptBox(renderer *sdl.Renderer, p promptLayout) error {
 	st := a.style(config.ElementPromptBox)
 	a.drawBox(renderer, st, p.box)
 	if p.lines > 0 {
@@ -171,7 +174,7 @@ func (a *App) drawPromptLines(renderer *sdl.Renderer, p promptLayout, st *config
 	a.promptText = a.drawEditBox(renderer, editBox{
 		input: &a.input, display: a.input.Value, face: a.fontFace,
 		x: p.textEnd - a.promptText.width, y: y, width: a.promptText.width, lines: p.lines,
-		scroll: &a.promptScroll, last: &a.promptText, focused: true,
+		scroll: &a.promptScroll, last: &a.promptText, focused: !p.leaving,
 		textColor: a.textColor(st, false), phColor: a.textColor(st, true), compositionColor: st.Text.V,
 		cursor: tweenKey{kind: "cursor", text: a.input.Value},
 	})

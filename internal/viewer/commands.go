@@ -14,18 +14,8 @@ func (a *App) closeAllUI() {
 
 func (a *App) closeAllUIWithCallbacks(callCallbacks bool) {
 	a.closeAllUIViews(callCallbacks)
-	if a.mode != modeNormal {
-		a.closeCompletion()
-		if a.mode == modePassword {
-			a.passwordPrompt = pendingPasswordPrompt{}
-		}
-		if a.mode == modePrompt {
-			a.cancelPrompt()
-		}
-		a.setMode(modeNormal)
-		a.input.Reset()
-		a.ignoreText = ""
-	}
+	a.closePrompt()
+	a.dropPrompt() // one asked as that closed
 }
 
 func (a *App) closeActiveUI() {
@@ -38,15 +28,7 @@ func (a *App) closeActiveUI() {
 			a.closeCompletion()
 			return
 		}
-		if a.mode == modePassword {
-			a.passwordPrompt = pendingPasswordPrompt{}
-		}
-		if a.mode == modePrompt {
-			a.cancelPrompt()
-		}
-		a.setMode(modeNormal)
-		a.input.Reset()
-		a.ignoreText = ""
+		a.closePrompt()
 		return
 	}
 	if a.closeVisitedNote() {

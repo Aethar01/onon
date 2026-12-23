@@ -78,7 +78,8 @@ func (view *uiView) rowEditText() (string, bool) {
 // the text, close drops it, and the rest edit it or are let go unused,
 // so that none of them moves through the list or closes it.
 func (a *App) rowEditKey(view *uiView, key keys.Key, token string) {
-	switch a.typingAction(key) {
+	action := a.typingAction(key)
+	switch action {
 	case "confirm":
 		a.finishRowEdit(view, true)
 		return
@@ -86,7 +87,9 @@ func (a *App) rowEditKey(view *uiView, key keys.Key, token string) {
 		a.finishRowEdit(view, false)
 		return
 	}
-	a.handleUIEditKey(view, key, token)
+	if !a.handleUIEditKey(view, key, token) && a.boundForInsert(token) {
+		a.runAction(action)
+	}
 }
 
 // drawRowEdit draws the text being typed into a row, in place of its value:

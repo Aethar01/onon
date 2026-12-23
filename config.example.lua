@@ -132,7 +132,7 @@ onon.options.zoom_step = 1.15 -- Factor zoom_in multiplies the zoom by, and zoom
 --   motion = {
 --     scale = 1, -- Speed of every animation: 1 as given, 2 twice as slow, 0 for no motion at all.
 --     force_reduced = false, -- Use reduced motion whether or not the OS asks for less motion.
---     panel = "fade 120ms ease-out", -- Menus, panels and completion opening and closing. A slide comes in from the side the view is anchored to. A view given another size glides to it in the time it takes to open.
+--     panel = "fade 120ms ease-out", -- Menus, panels, completion and a prompt's box opening and closing. A slide comes in from the side the view is anchored to. A view given another size glides to it in the time it takes to open.
 --     rows = "none", -- A list's rows as its view opens and closes, one after another with stagger.
 --     selection = "glide 80ms ease-out", -- The selected row's highlight moving to another row: glide moves it there, other tracks bring the new one in and take the old one out. keys, set by name, is its move when the pointer did not make it, as change unless set; press, its tracks as Enter or the pointer holds it down, and the row is then chosen as they are let go.
 --     overview_selection = "glide 80ms ease-out", -- The outline round the overview's selected page moving to another, as selection does, keys too.
@@ -188,6 +188,7 @@ onon.bind("o", onon.outline)
 onon.bind("O", onon.overview)
 onon.bind("<CR>", onon.confirm)
 onon.bind("<S-CR>", onon.new_line)
+onon.bind("<C-g>", onon.edit_in_editor, { mode = "insert" })
 onon.bind("+", onon.zoom_in)
 onon.bind("=", onon.zoom_in)
 onon.bind("-", onon.zoom_out)
@@ -203,13 +204,16 @@ onon.bind("g", onon.goto_page)
 onon.bind("<C-g>", onon.goto_page_prompt)
 onon.bind("v", onon.select_text)
 onon.bind("V", onon.select_lines)
+onon.bind("<C-v>", onon.select_block, { mode = "visual" })
 onon.bind("w", onon.next_word)
 onon.bind("b", onon.prev_word)
 onon.bind("e", onon.word_end)
 onon.bind("^", onon.line_start)
+onon.bind("0", onon.line_start, { mode = "visual" })
 onon.bind("$", onon.line_end)
 onon.bind("}", onon.next_paragraph)
 onon.bind("{", onon.prev_paragraph)
+onon.bind("o", onon.swap_ends, { mode = "visual" })
 onon.bind("H", onon.highlight_selection)
 onon.bind("i", onon.annotate)
 onon.bind("gn", onon.add_note)

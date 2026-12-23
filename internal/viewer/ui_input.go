@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"onon/internal/config"
 	"onon/internal/keys"
@@ -190,39 +189,39 @@ func (a *App) handleUIEditKey(view *uiView, key keys.Key, name string) bool {
 		return false
 	}
 	field, multiline := view.fields[target.id], a.takesLines(target)
-	switch name {
-	case "<CR>", "<C-CR>", "<D-CR>":
-		if view.onSubmit != nil {
-			view.onSubmit(a, target.id, target.input.Value)
+	if !a.boundForInsert(name) {
+		switch name {
+		case "<CR>", "<C-CR>", "<D-CR>":
+			if view.onSubmit != nil {
+				view.onSubmit(a, target.id, target.input.Value)
+				return true
+			}
+			if multiline {
+				a.newLine()
+			}
+			return multiline
+		}
+		if multiline && a.moveByLine(&field.layout, target.input.Cursor, key) {
 			return true
 		}
-		if multiline {
-			a.newLine()
+		if edit, ok := textEditFor(runtime.GOOS, name); ok {
+			edit(a)
+			return true
 		}
-		return multiline
 	}
-	if multiline && a.moveByLine(&field.layout, target.input.Cursor, key) {
+	switch action, _ := a.boundAction(name); {
+	case key.Types():
 		return true
-	}
-	if edit, ok := textEditFor(runtime.GOOS, name); ok {
-		edit(a)
-		return true
-	}
-	if _, ok := key.Text(); ok {
-		return true
-	}
-	switch action := typingKeyAction(a.sequenceLookup[name]); action {
-	case "new_line":
+	case action == "new_line":
 		if multiline {
 			a.runAction(action)
 			return true
 		}
-	case "edit_in_editor":
+	case action == "edit_in_editor":
 		a.runAction(action)
 		return true
 	}
-	// Option on macOS and AltGr elsewhere type characters of their own.
-	return key.Mod&(keys.Ctrl|keys.Cmd) == 0 && key.Mod&keys.Alt != 0 && utf8.RuneCountInString(key.Name) == 1
+	return false
 }
 
 // dragUIField stretches the selection of the field or prompt of view being

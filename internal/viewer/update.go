@@ -9,6 +9,7 @@ import (
 
 	"onon/internal/config"
 	"onon/internal/instance"
+	"onon/internal/keys"
 	"onon/internal/update"
 )
 
@@ -68,8 +69,8 @@ func (u *appUpdate) discard() {
 // updateKey is what to press to install an update: the key bound to that, or
 // without one the command.
 func (a *App) updateKey() string {
-	if keys := a.actionKeys()["install_update"]; len(keys) > 0 {
-		return keys[0]
+	if bound := a.actionKeys()["install_update"]; len(bound) > 0 {
+		return keys.BindingLabel(bound[0])
 	}
 	return ":install-update"
 }

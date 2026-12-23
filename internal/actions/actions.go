@@ -1,9 +1,13 @@
 package actions
 
+import "onon/internal/keys"
+
 type Action struct {
 	Name      string
 	Countable bool
 	Keys      []string
+	// Modes are its keys for one mode alone, by its name in the keys package.
+	Modes map[string][]string
 }
 
 var registry = []Action{
@@ -38,9 +42,7 @@ var registry = []Action{
 	{Name: "confirm", Keys: []string{"<CR>"}},
 	{Name: "new_line", Keys: []string{"<S-CR>"}},
 	{Name: "expand_prompt"},
-	// While text is typed, the keys of goto_page_prompt do edit_in_editor; see
-	// typingKeyActions in the viewer.
-	{Name: "edit_in_editor"},
+	{Name: "edit_in_editor", Modes: map[string][]string{keys.Insert: {"<C-g>"}}},
 	{Name: "zoom_in", Countable: true, Keys: []string{"+", "="}},
 	{Name: "zoom_out", Countable: true, Keys: []string{"-"}},
 	{Name: "reset_zoom", Keys: []string{"0"}},
@@ -57,18 +59,15 @@ var registry = []Action{
 	{Name: "clear_search"},
 	{Name: "select_text", Keys: []string{"v"}},
 	{Name: "select_lines", Keys: []string{"V"}},
-	// While select_text's cursor is on the page, the keys of paste, reset_zoom
-	// and outline do select_block, line_start and swap_ends; see
-	// caretKeyActions in the viewer.
-	{Name: "select_block"},
+	{Name: "select_block", Modes: map[string][]string{keys.Visual: {"<C-v>"}}},
 	{Name: "next_word", Countable: true, Keys: []string{"w"}},
 	{Name: "prev_word", Countable: true, Keys: []string{"b"}},
 	{Name: "word_end", Countable: true, Keys: []string{"e"}},
-	{Name: "line_start", Keys: []string{"^"}},
+	{Name: "line_start", Keys: []string{"^"}, Modes: map[string][]string{keys.Visual: {"0"}}},
 	{Name: "line_end", Keys: []string{"$"}},
 	{Name: "next_paragraph", Countable: true, Keys: []string{"}"}},
 	{Name: "prev_paragraph", Countable: true, Keys: []string{"{"}},
-	{Name: "swap_ends"},
+	{Name: "swap_ends", Modes: map[string][]string{keys.Visual: {"o"}}},
 	{Name: "highlight_selection", Keys: []string{"H"}},
 	{Name: "annotate", Keys: []string{"i"}},
 	{Name: "add_note", Keys: []string{"gn"}},
@@ -136,4 +135,9 @@ func IsBuiltin(name string) bool {
 func IsCountable(name string) bool {
 	action, ok := byName[name]
 	return ok && action.Countable
+}
+
+// HasKeysFor reports whether the action name comes with keys for mode alone.
+func HasKeysFor(name, mode string) bool {
+	return len(byName[name].Modes[mode]) > 0
 }

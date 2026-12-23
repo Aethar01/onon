@@ -1,6 +1,10 @@
 package viewer
 
-import "strings"
+import (
+	"strings"
+
+	"onon/internal/config"
+)
 
 // A prompt asks one question in the status bar and passes the answer, taken
 // exactly as typed, to a callback when Enter is pressed. One that takes lines
@@ -14,6 +18,8 @@ type promptState struct {
 	lines  bool   // the answer may be of more than one line
 	masked bool   // the answer is a secret, shown as stars
 	cancel func() // called if the prompt is closed without an answer
+	// generation is of the Lua that asked, or 0 for onon's own.
+	generation int
 }
 
 func (a *App) askPrompt(label, initial string, answer func(string)) {
@@ -21,8 +27,23 @@ func (a *App) askPrompt(label, initial string, answer func(string)) {
 	a.ask(promptState{label: label, answer: answer}, initial)
 }
 
-// ask asks p, leaving a list it was asked from open.
+// AskPrompt asks what Lua does, over any menu it was asked from.
+func (a *App) AskPrompt(prompt config.Prompt) error {
+	answer := func(text string, ok bool) {
+		a.afterLuaViewCallback("prompt", prompt.Answer(text, ok))
+	}
+	a.ask(promptState{
+		label: prompt.Label, lines: prompt.Lines, masked: prompt.Secret, generation: prompt.Generation,
+		answer: func(text string) { answer(text, true) },
+		cancel: func() { answer("", false) },
+	}, prompt.Text)
+	return nil
+}
+
+// ask asks p in place of any prompt open, leaving a list it was asked from
+// open.
 func (a *App) ask(p promptState, initial string) {
+	a.closePrompt()
 	a.closePromptEditor()
 	p.prefix = " " + p.label + ": "
 	a.promptState = p
@@ -62,14 +83,30 @@ func (a *App) expandPrompt() {
 	}
 }
 
-// cancelPrompt forgets the prompt without an answer.
-func (a *App) cancelPrompt() {
-	a.setMode(modeNormal) // while it is known where the prompt sat
-	cancel := a.promptState.cancel
-	a.promptState = promptState{}
-	if cancel != nil {
+// closePrompt closes the prompt open, if one is, without an answer. What asked
+// is told once it has closed, and may ask again.
+func (a *App) closePrompt() {
+	if cancel := a.dropPrompt(); cancel != nil {
 		cancel()
 	}
+}
+
+// dropPrompt is closePrompt, but returns what tells whatever asked.
+func (a *App) dropPrompt() (cancel func()) {
+	switch a.mode {
+	case modeNormal:
+		return nil
+	case modePassword:
+		a.passwordPrompt = pendingPasswordPrompt{}
+	case modePrompt:
+		cancel = a.promptState.cancel
+	}
+	a.closeCompletion()
+	a.setMode(modeNormal) // while it is known where the prompt sat
+	a.promptState = promptState{}
+	a.input.Reset()
+	a.ignoreText = ""
+	return cancel
 }
 
 // inputMasked reports whether what is typed is a secret.

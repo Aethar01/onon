@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
+	"golang.org/x/image/font/basicfont"
 )
 
 // What onon reads keys for beside the page goes by their bindings, so a key
@@ -105,4 +106,59 @@ func TestGoToPageIsABinding(t *testing.T) {
 	if app.caret == nil || app.caret.at.page != 0 {
 		t.Fatalf("the cursor did not go with it: %+v", app.caret)
 	}
+}
+
+func TestBindingsForInsertModeComeBeforeWhatTheKeysEdit(t *testing.T) {
+	app := luaUITestApp(t, "")
+	app.fontFace = basicfont.Face7x13
+	app.setKeyBindings(map[string]string{"<C-w>": "zoom_in", "insert <C-w>": "expand_prompt", "insert <CR>": "new_line", "<CR>": "confirm"})
+	app.ask(promptState{label: "Note", lines: true}, "two words")
+	app.handleSDLKeyDown(keyDown(sdl.KeycodeW, sdl.KeymodCtrl))
+	if !app.promptPopped || app.input.Value != "two words" {
+		t.Fatalf("Ctrl-W, bound for insert mode, left %q, popped %t", app.input.Value, app.promptPopped)
+	}
+	app.handleSDLKeyDown(keyDown(sdl.KeycodeReturn, 0))
+	if app.mode != modePrompt || app.input.Value != "two words\n" {
+		t.Fatalf("Enter, bound to new_line for insert mode, left mode %v with %q", app.mode, app.input.Value)
+	}
+	app.closePrompt()
+	if action, _ := app.boundAction("<C-w>"); action != "zoom_in" {
+		t.Fatalf("with nothing typed, Ctrl-W is %q", action)
+	}
+
+	evalLua(t, app, `
+view = onon.ui.create({
+  draw = function(canvas, box) canvas:input("note", 0, 0, box.w, { lines = 3 }) end,
+  on_submit = function() onon.message("submitted") end,
+})
+view:show()`)
+	view := app.activeUIView()
+	drawLuaView(t, app, view)
+	app.typeUIText("a")
+	app.viewKey(view, keyDown(sdl.KeycodeReturn, 0))
+	if got := view.fields["note"].input.Value; got != "a\n" || app.message == "submitted" {
+		t.Fatalf("Enter, bound to new_line for insert mode, left the field %q, message %q", got, app.message)
+	}
+}
+
+func TestModesAsLuaSeesThem(t *testing.T) {
+	app := caretApp(t, []string{"one two"})
+	want := func(mode string) {
+		t.Helper()
+		if got := app.Mode(); got != mode {
+			t.Fatalf("the mode is %q, want %q", got, mode)
+		}
+	}
+	want("normal")
+	tokens(app, "v")
+	want("visual")
+	app.runAction("command_mode")
+	want("command")
+	app.askPrompt("Name", "", func(string) {})
+	want("insert")
+	app.closePrompt()
+	app.openKeybindMenu(false)
+	want("normal")
+	app.keybindMenu.view.searching = true
+	want("insert")
 }

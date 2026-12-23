@@ -59,9 +59,8 @@ func (a *App) Mode() string {
 		return "goto"
 	case modeSearch:
 		return "search"
-	default:
-		return "normal"
 	}
+	return a.keyMode()
 }
 
 func (a *App) Search(query string, backward bool) error {

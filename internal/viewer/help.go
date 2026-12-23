@@ -7,6 +7,7 @@ import (
 
 	commandmeta "onon/internal/commands"
 	"onon/internal/config"
+	"onon/internal/keys"
 )
 
 // Help rows carry what Enter does in their id, with the payload in value.
@@ -145,12 +146,17 @@ type actionBindings struct {
 // bindingsByAction lists each bound action with its keys and mouse
 // bindings, sorted by action name.
 func (a *App) bindingsByAction() []actionBindings {
-	keys := a.actionKeys()
-	for button, action := range a.mouseBindings {
-		keys[action] = append(keys[action], button)
+	bindings := a.actionKeys()
+	for _, names := range bindings {
+		for i, name := range names {
+			names[i] = keys.BindingLabel(name)
+		}
 	}
-	result := make([]actionBindings, 0, len(keys))
-	for action, bound := range keys {
+	for button, action := range a.mouseBindings {
+		bindings[action] = append(bindings[action], button)
+	}
+	result := make([]actionBindings, 0, len(bindings))
+	for action, bound := range bindings {
 		slices.Sort(bound)
 		result = append(result, actionBindings{action: action, keys: bound})
 	}

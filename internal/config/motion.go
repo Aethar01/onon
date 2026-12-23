@@ -90,7 +90,7 @@ type motionTargetInfo struct {
 var enterExit, change = []Moment{MomentEnter, MomentExit}, []Moment{MomentChange}
 
 var motionTargets = [MotionTargetCount]motionTargetInfo{
-	MotionPanel:             {"panel", "Menus, panels and completion opening and closing. A slide comes in from the side the view is anchored to. A view given another size glides to it in the time it takes to open.", enterExit, nil},
+	MotionPanel:             {"panel", "Menus, panels, completion and a prompt's box opening and closing. A slide comes in from the side the view is anchored to. A view given another size glides to it in the time it takes to open.", enterExit, nil},
 	MotionRows:              {"rows", "A list's rows as its view opens and closes, one after another with stagger.", enterExit, nil},
 	MotionSelection:         {"selection", "The selected row's highlight moving to another row: glide moves it there, other tracks bring the new one in and take the old one out. keys, set by name, is its move when the pointer did not make it, as change unless set; press, its tracks as Enter or the pointer holds it down, and the row is then chosen as they are let go.", change, []Moment{MomentKeys, MomentPress}},
 	MotionOverviewSelection: {"overview_selection", "The outline round the overview's selected page moving to another, as selection does, keys too.", change, []Moment{MomentKeys}},

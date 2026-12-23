@@ -166,14 +166,14 @@ func Menus() []Menu {
 // action alone: the item's Key while it is bound, else one with all of
 // prefer's modifiers if there is one, as a system shows its own shortcuts
 // with, then the one with the fewest modifiers. Sequences of more than one
-// key cannot be shown.
+// key cannot be shown, nor those for one mode alone.
 func Shortcut(bindings map[string]string, item Item, prefer keys.Mod) (keys.Key, bool) {
 	if seq, err := keys.ParseSequence(item.Key); err == nil && len(seq) == 1 && bindings[item.Key] == item.Action {
 		return seq[0], true
 	}
 	var candidates []keys.Key
 	for binding, bound := range bindings {
-		if bound != item.Action {
+		if mode, _ := keys.SplitBinding(binding); mode != "" || bound != item.Action {
 			continue
 		}
 		if seq, err := keys.ParseSequence(binding); err == nil && len(seq) == 1 {

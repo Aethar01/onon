@@ -343,9 +343,9 @@ func (a *App) handleMarkToken(token string) bool {
 	mode := a.pendingMark
 	a.pendingMark = ""
 	switch {
-	case a.sequenceLookup[token] == "close" && !isMarkName(token):
+	case a.boundTo(token, "close") && !isMarkName(token):
 		a.message = ""
-	case mode == "jump" && (token == "'" || a.sequenceLookup[token] == "jump_mark" && !isMarkName(token)):
+	case mode == "jump" && (token == "'" || a.boundTo(token, "jump_mark") && !isMarkName(token)):
 		a.jumpPrevious() // the key pressed twice, as '' in Vim
 	case !isMarkName(token):
 		a.message = "mark must be a letter"
@@ -372,7 +372,7 @@ func (a *App) handleRepeatableToken(token string) bool {
 	if a.pendingCount != "" || len(a.sequence) > 0 {
 		return false
 	}
-	action, ok := a.sequenceLookup[token]
+	action, ok := a.boundAction(token)
 	if !ok || !a.isCountableAction(action) {
 		return false
 	}

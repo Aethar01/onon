@@ -102,8 +102,8 @@ func newLuaModule(L *lua.LState, rt *Runtime, cfg *Config) *lua.LTable {
 	L.SetField(mod, "clipboard", newLuaClipboardTable(L, rt))
 	L.SetField(mod, "formats", newLuaFormatsTable(L, rt))
 	registerLuaFunctions(L, mod, "onon.", []luaFunctionSpec{
-		{Signature: "onon.bind(key, action)", Function: luaBind(rt)},
-		{Signature: "onon.unbind(key)", Function: luaUnbind(rt)},
+		{Signature: "onon.bind(key, action[, opts])", Function: luaBind(rt)},
+		{Signature: "onon.unbind(key[, opts])", Function: luaUnbind(rt)},
 		{Signature: "onon.bind_mouse(event, action)", Function: luaBindMouse(rt)},
 		{Signature: "onon.unbind_mouse(event)", Function: luaUnbindMouse(rt)},
 		{Signature: "onon.message([text])", Function: luaMessage(rt, cfg)},
@@ -111,6 +111,7 @@ func newLuaModule(L *lua.LState, rt *Runtime, cfg *Config) *lua.LTable {
 		{Signature: "onon.open(path)", Function: luaOpen(rt)},
 		{Signature: "onon.load_document(path[, callback])", Function: luaLoadDocument(rt)},
 		{Signature: "onon.register_scheme(name, resolve)", Function: luaRegisterScheme(rt)},
+		{Signature: "onon.prompt(spec, callback)", Function: luaPrompt(rt)},
 		{Signature: "onon.pick_file(callback)", Function: luaPickFile(rt)},
 		{Signature: "onon.pick_directory(callback)", Function: luaPickDirectory(rt)},
 		{Signature: "onon.schedule(callback)", Function: luaSchedule(rt)},
@@ -797,18 +798,36 @@ func (r *Runtime) registerCallback(fn *lua.LFunction) string {
 }
 
 // setKeyBinding stores a binding under the key's canonical name, so every
-// spelling of a key replaces, and unbindKey removes, the same entry.
-func (r *Runtime) setKeyBinding(key, action string) error {
-	seq, err := keys.ParseSequence(key)
+// spelling of a key replaces, and unbindKey removes, the same entry. mode is the
+// one it is for, as keys.Modes has them, or "" for every one.
+func (r *Runtime) setKeyBinding(mode, key, action string) error {
+	name, err := checkBinding(mode, key)
 	if err != nil {
 		return err
 	}
-	if err := checkFirstKey(seq[0]); err != nil {
-		return err
-	}
-	r.cfg.KeyBindings[keys.Format(seq)] = action
+	r.cfg.KeyBindings[name] = action
 	r.dirty = true
 	return nil
+}
+
+// checkBinding is the name of a binding, or an error for one that could never
+// run.
+func checkBinding(mode, key string) (string, error) {
+	name, err := keys.NewBinding(mode, key)
+	if err != nil {
+		return "", err
+	}
+	seq, err := keys.ParseSequence(key)
+	if err != nil {
+		return "", err
+	}
+	if mode, _ := keys.SplitBinding(name); mode != keys.Insert {
+		return name, checkFirstKey(seq[0])
+	}
+	if len(seq) > 1 || seq[0].Types() {
+		return "", fmt.Errorf("a binding for insert mode takes one key that types nothing, such as <C-g>")
+	}
+	return name, nil
 }
 
 // checkFirstKey refuses the keys the viewer reads before any binding: digits
@@ -820,12 +839,12 @@ func checkFirstKey(key keys.Key) error {
 	return nil
 }
 
-func (r *Runtime) unbindKey(key string) error {
-	key, err := keys.Normalize(key)
+func (r *Runtime) unbindKey(mode, key string) error {
+	name, err := keys.NewBinding(mode, key)
 	if err != nil {
 		return err
 	}
-	delete(r.cfg.KeyBindings, key)
+	delete(r.cfg.KeyBindings, name)
 	r.dirty = true
 	return nil
 }

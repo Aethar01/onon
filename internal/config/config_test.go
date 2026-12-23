@@ -15,6 +15,7 @@ import (
 )
 
 type stubHost struct {
+	prompt           Prompt
 	actions          []string
 	opened           string
 	ui               UIOverlay
@@ -65,6 +66,11 @@ func (h *stubHost) ExecuteAction(action string) error {
 
 func (h *stubHost) Open(path string) error {
 	h.opened = path
+	return nil
+}
+
+func (h *stubHost) AskPrompt(prompt Prompt) error {
+	h.prompt = prompt
 	return nil
 }
 
@@ -1093,13 +1099,8 @@ func TestDefaultBindingsAreValid(t *testing.T) {
 	}
 	for _, system := range goos {
 		for key := range actions.DefaultBindingsFor(system) {
-			seq, err := keys.ParseSequence(key)
-			if err != nil || keys.Format(seq) != key {
-				t.Errorf("default key %q parses to %v, %v", key, seq, err)
-				continue
-			}
-			if err := checkFirstKey(seq[0]); err != nil {
-				t.Errorf("default key %q can never run: %v", key, err)
+			if name, err := checkBinding(keys.SplitBinding(key)); err != nil || name != key {
+				t.Errorf("default key %q is taken as %q, %v", key, name, err)
 			}
 		}
 	}

@@ -639,10 +639,8 @@ func (a *App) drawFrameContents() error {
 			return err
 		}
 	}
-	if _, floating := a.floatingPrompt(); floating {
-		if err := a.drawPromptBox(a.renderer); err != nil {
-			return err
-		}
+	if err := a.drawFloatingPrompt(a.renderer); err != nil {
+		return err
 	}
 	_ = a.drawOnEdge(edgeKey{kind: edgeTabBar}, a.layoutEdges().tabBar, func() error {
 		a.drawTabBar(a.renderer)

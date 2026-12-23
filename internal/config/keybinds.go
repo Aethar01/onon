@@ -10,56 +10,67 @@ import (
 )
 
 // Keybindings changed in the viewer are kept in the session database, each
-// key with the action it runs, or with "" when it was unbound. They apply
-// over the defaults before config.lua runs, so the configuration still has
-// the last word.
+// under its keys.BindingName with the action it runs, or with "" when it was
+// unbound. They apply over the defaults before config.lua runs, so the
+// configuration still has the last word.
 
-func (r *Runtime) SetKeyBinding(key, action string) error {
+// SetKeyBinding binds the binding named name to action, and keeps it.
+func (r *Runtime) SetKeyBinding(name, action string) error {
 	if !r.actionExists(action) {
 		return fmt.Errorf("cannot persist unknown action %q", action)
 	}
-	key, err := keys.Normalize(key)
+	name, err := normalizeBinding(name)
 	if err != nil {
 		return err
 	}
-	if err := r.setKeyBinding(key, action); err != nil {
+	mode, key := keys.SplitBinding(name)
+	if err := r.setKeyBinding(mode, key, action); err != nil {
 		return err
 	}
-	return storeKeyBindings(map[string]string{key: action})
+	return storeKeyBindings(map[string]string{name: action})
 }
 
-func (r *Runtime) RebindKey(oldKey, newKey, action string) error {
+func normalizeBinding(name string) (string, error) {
+	return keys.NewBinding(keys.SplitBinding(name))
+}
+
+// RebindKey is SetKeyBinding in place of the binding named old.
+func (r *Runtime) RebindKey(old, name, action string) error {
 	if !r.actionExists(action) {
 		return fmt.Errorf("cannot persist unknown action %q", action)
 	}
-	oldKey, err := keys.Normalize(oldKey)
+	old, err := normalizeBinding(old)
 	if err != nil {
 		return err
 	}
-	newKey, err = keys.Normalize(newKey)
+	name, err = normalizeBinding(name)
 	if err != nil {
 		return err
 	}
-	if err := r.unbindKey(oldKey); err != nil {
+	// The new one first, so that a key that cannot be bound leaves the old.
+	mode, key := keys.SplitBinding(name)
+	if err := r.setKeyBinding(mode, key, action); err != nil {
 		return err
 	}
-	if err := r.setKeyBinding(newKey, action); err != nil {
+	if old == name {
+		return storeKeyBindings(map[string]string{name: action})
+	}
+	if err := r.unbindKey(keys.SplitBinding(old)); err != nil {
 		return err
 	}
-	changes := map[string]string{oldKey: ""}
-	changes[newKey] = action // after, so rebinding a key to itself keeps it
-	return storeKeyBindings(changes)
+	return storeKeyBindings(map[string]string{old: "", name: action})
 }
 
-func (r *Runtime) UnbindKey(key string) error {
-	key, err := keys.Normalize(key)
+// UnbindKey unbinds the binding named name, and keeps it so.
+func (r *Runtime) UnbindKey(name string) error {
+	name, err := normalizeBinding(name)
 	if err != nil {
 		return err
 	}
-	if err := r.unbindKey(key); err != nil {
+	if err := r.unbindKey(keys.SplitBinding(name)); err != nil {
 		return err
 	}
-	return storeKeyBindings(map[string]string{key: ""})
+	return storeKeyBindings(map[string]string{name: ""})
 }
 
 // applyStoredKeyBindings applies the keybindings changed in the viewer.
@@ -80,11 +91,12 @@ func (r *Runtime) applyStoredKeyBindings() {
 	sort.Strings(names)
 	var invalid []string
 	for _, key := range names {
+		mode, sequence := keys.SplitBinding(key)
 		var err error
 		if action := stored[key]; action == "" {
-			err = r.unbindKey(key)
+			err = r.unbindKey(mode, sequence)
 		} else {
-			err = r.setKeyBinding(key, action)
+			err = r.setKeyBinding(mode, sequence, action)
 		}
 		if err != nil {
 			log.Printf("stored keybindings: dropping %q: %v", key, err)
