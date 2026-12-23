@@ -103,8 +103,7 @@ var themes = map[string]Theme{
 			HintForeground: hex("#211d18"), Presentation: hex("#12100d"),
 		},
 		Font: defaultThemeFont, Radius: 3, Padding: 8, Shadow: true, StatusBarStyle: "bar", StatusBarPadding: 10, TabBarStyle: "bar",
-		Motion:   defaultMotion,
-		Elements: birchElements(),
+		Motion: defaultMotion,
 	},
 	// The flat grey look of earlier releases: greys, with yellow for
 	// highlights.
@@ -125,14 +124,6 @@ var themes = map[string]Theme{
 		Motion:   stillMotion,
 		Elements: classicElements(),
 	},
-}
-
-// birchElements mark a note with a slip of paper, its corner cut and two
-// lines written on it.
-func birchElements() [ElementCount]Style {
-	var elements [ElementCount]Style
-	elements[ElementNoteMark].Shape = some(Shape{Kind: "path", Path: "M10%,0 H64% L90%,26% V100% H10% Z M27%,42% V52% H73% V42% Z M27%,64% V74% H60% V64% Z"})
-	return elements
 }
 
 // classicElements keep the classic theme's link hints the yellow tags

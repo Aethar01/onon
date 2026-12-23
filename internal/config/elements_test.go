@@ -590,17 +590,17 @@ end
 	}
 }
 
-func TestBuiltInThemesMarkNotesTheirOwnWay(t *testing.T) {
-	seen := map[string]string{}
+func TestBuiltInThemesMarkNotes(t *testing.T) {
+	marks := map[string]string{}
 	for _, name := range ThemeNames() {
 		theme, _ := Preset(name)
 		st := theme.Style(ElementNoteMark)
 		if _, err := ParsePath(st.Shape.V.Path); err != nil || st.Shape.V.Kind != "path" {
 			t.Errorf("%s: mark %+v: %v", name, st.Shape.V, err)
 		}
-		if other := seen[st.Shape.V.Path]; other != "" {
-			t.Errorf("%s and %s have the same mark", name, other)
-		}
-		seen[st.Shape.V.Path] = name
+		marks[name] = st.Shape.V.Path
+	}
+	if marks["moss"] != marks["birch"] || marks["classic"] == marks["moss"] {
+		t.Errorf("marks are %v, want moss and birch to share one and classic its own", marks)
 	}
 }
