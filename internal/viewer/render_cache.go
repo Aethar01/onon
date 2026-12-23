@@ -314,8 +314,8 @@ func (a *App) newThumbnail(page int, rect image.Rectangle, scale float64) *rende
 		return nil
 	}
 	cleared := a.withRenderTarget(tex, func() {
-		sdl.SetRenderDrawColor(a.renderer, 0, 0, 0, 0)
-		sdl.RenderClear(a.renderer)
+		setRenderDrawColor(a.renderer, 0, 0, 0, 0)
+		renderClear(a.renderer)
 	})
 	if !cleared {
 		destroyTexture(tex)
@@ -332,14 +332,14 @@ func (a *App) drawIntoThumbnail(thumb, src *renderedTile) {
 		W: float32(float64(src.rect.Dx()) * ratio),
 		H: float32(float64(src.rect.Dy()) * ratio),
 	}
-	a.withRenderTarget(thumb.texture, func() { sdl.RenderTexture(a.renderer, src.texture, nil, &dst) })
+	a.withRenderTarget(thumb.texture, func() { renderTexture(a.renderer, src.texture, nil, &dst) })
 }
 
 func (a *App) withRenderTarget(tex *sdl.Texture, draw func()) bool {
-	old := sdl.GetRenderTarget(a.renderer)
-	if !sdl.SetRenderTarget(a.renderer, tex) {
+	old := getRenderTarget(a.renderer)
+	if !setRenderTarget(a.renderer, tex) {
 		return false
 	}
 	draw()
-	return sdl.SetRenderTarget(a.renderer, old)
+	return setRenderTarget(a.renderer, old)
 }

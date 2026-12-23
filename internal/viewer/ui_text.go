@@ -16,6 +16,14 @@ import (
 // text field, is laid out, drawn with its selection and cursor, composed
 // with an input method, and found under the pointer the same way.
 
+// appendMasked appends s to b as maskText masks it.
+func appendMasked(b []byte, s string) []byte {
+	for range utf8.RuneCountInString(s) {
+		b = append(b, "•"...)
+	}
+	return b
+}
+
 // maskText is text hidden as a password is.
 func maskText(s string) string {
 	return strings.Repeat("•", utf8.RuneCountInString(s))
@@ -192,7 +200,7 @@ func (a *App) drawTextSelection(renderer *sdl.Renderer, l *textLayout, input *te
 			x1 += float32(measureText(l.face, " ")) // the newline or space it runs on past
 		}
 		y := l.y + float32(i*l.lineHeight)
-		a.drawBox(renderer, &st, sdl.FRect{X: x0, Y: y, W: max(1, x1-x0), H: float32(l.lineHeight)})
+		a.drawBox(renderer, st, sdl.FRect{X: x0, Y: y, W: max(1, x1-x0), H: float32(l.lineHeight)})
 	}
 }
 
@@ -213,9 +221,9 @@ func (a *App) drawTextCursor(renderer *sdl.Renderer, l *textLayout, input *textI
 	ctx := layerCtx{rect: box(x), side: "bottom", auto: float64(l.lineHeight)}
 	in, prev, out, leaving := a.changeLayers(changeKey, int(math.Round(float64(at))), anim, ctx)
 	if leaving {
-		_ = a.drawLayer(out, box(float32(prev)), func() error { a.drawBox(renderer, &st, box(float32(prev))); return nil })
+		_ = a.drawLayer(out, box(float32(prev)), func() error { a.drawBox(renderer, st, box(float32(prev))); return nil })
 	}
-	_ = a.drawLayer(in, box(x), func() error { a.drawBox(renderer, &st, box(x)); return nil })
+	_ = a.drawLayer(in, box(x), func() error { a.drawBox(renderer, st, box(x)); return nil })
 	a.placeTextInputArea(x, y, l.lineHeight)
 }
 
@@ -238,7 +246,7 @@ func (a *App) drawComposition(renderer *sdl.Renderer, l *textLayout, start, n in
 	}
 	x0, y := l.at(start)
 	x1, _ := l.at(start + n)
-	st := a.style(config.ElementCursor)
+	st := *a.style(config.ElementCursor)
 	st.Fill.V = clr
 	a.drawBox(renderer, &st, sdl.FRect{X: x0, Y: y + float32(l.lineHeight) - a.hairline(), W: x1 - x0, H: a.hairline()})
 }

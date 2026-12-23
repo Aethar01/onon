@@ -369,7 +369,7 @@ func textureFromPixels(renderer *sdl.Renderer, w, h int, pix []byte, stride int)
 			return nil, sdlError("update texture")
 		}
 	}
-	if !sdl.SetTextureBlendMode(tex, sdl.BlendModeBlend) {
+	if !setTextureBlendMode(tex, sdl.BlendModeBlend) {
 		sdl.DestroyTexture(tex)
 		return nil, sdlError("set texture blend mode")
 	}
@@ -411,7 +411,7 @@ func textTexture(renderer *sdl.Renderer, face font.Face, s string) (*sdl.Texture
 	}
 	// The drawer leaves premultiplied pixels, which blended as straight
 	// alpha would darken every anti-aliased edge a second time.
-	if !sdl.SetTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
+	if !setTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
 		sdl.DestroyTexture(tex)
 		return nil, 0, 0, 0, sdlError("set texture blend mode")
 	}
@@ -439,11 +439,11 @@ type cachedTextTexture struct {
 	tintA   uint8
 }
 
-func (a *App) drawText(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color) error {
+func (a *App) drawText(renderer *sdl.Renderer, s string, x, baselineY int, clr color.RGBA) error {
 	return a.drawTextFace(renderer, s, x, baselineY, clr, false)
 }
 
-func (a *App) drawTextFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color, heading bool) error {
+func (a *App) drawTextFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.RGBA, heading bool) error {
 	face := a.fontFace
 	if heading {
 		face = a.headingFont()
@@ -458,7 +458,7 @@ func (a *App) drawTextFace(renderer *sdl.Renderer, s string, x, baselineY int, c
 // single texture for one-quad rendering; one-off/dynamic strings (e.g. while
 // typing or scrolling fast) draw directly from the glyph atlas with zero
 // texture creation or eviction churn.
-func (a *App) drawTextWithFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color, face font.Face, embolden bool) error {
+func (a *App) drawTextWithFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.RGBA, face font.Face, embolden bool) error {
 	if s == "" {
 		return nil
 	}
@@ -487,16 +487,15 @@ func (a *App) drawTextWithFace(renderer *sdl.Renderer, s string, x, baselineY in
 	return a.drawCachedText(renderer, entry, x, baselineY, clr, embolden, shift)
 }
 
-func (a *App) drawCachedText(renderer *sdl.Renderer, entry *cachedTextTexture, x, baselineY int, clr color.Color, embolden bool, shift float32) error {
+func (a *App) drawCachedText(renderer *sdl.Renderer, entry *cachedTextTexture, x, baselineY int, clr color.RGBA, embolden bool, shift float32) error {
 	tintCachedText(entry, clr)
-	dst := &a.drawRects[0] // the app's own, which SDL is given without an allocation
-	*dst = sdl.FRect{X: float32(x), Y: float32(baselineY - entry.ascent), W: float32(entry.width), H: float32(entry.height)}
-	if err := renderBool(sdl.RenderTexture(renderer, entry.texture, nil, dst), "render text"); err != nil {
+	dst := sdl.FRect{X: float32(x), Y: float32(baselineY - entry.ascent), W: float32(entry.width), H: float32(entry.height)}
+	if err := renderBool(renderTexture(renderer, entry.texture, nil, &dst), "render text"); err != nil {
 		return err
 	}
 	if embolden {
 		dst.X += shift
-		return renderBool(sdl.RenderTexture(renderer, entry.texture, nil, dst), "render text")
+		return renderBool(renderTexture(renderer, entry.texture, nil, &dst), "render text")
 	}
 	return nil
 }
@@ -510,20 +509,20 @@ func (a *App) headingFont() font.Face {
 }
 
 // tintText sets a premultiplied texture's colour and alpha modulation to clr.
-func tintText(tex *sdl.Texture, clr color.Color) {
+func tintText(tex *sdl.Texture, clr color.RGBA) {
 	r, g, b, a := clr.RGBA()
 	alpha := uint16(a >> 8)
 	pr := uint8((uint16(r>>8)*alpha + 127) / 255)
 	pg := uint8((uint16(g>>8)*alpha + 127) / 255)
 	pb := uint8((uint16(b>>8)*alpha + 127) / 255)
-	sdl.SetTextureColorMod(tex, pr, pg, pb)
-	sdl.SetTextureAlphaMod(tex, uint8(alpha))
+	setTextureColorMod(tex, pr, pg, pb)
+	setTextureAlphaMod(tex, uint8(alpha))
 }
 
 // tintCachedText sets entry's texture colour and alpha modulation to clr
 // (premultiplied by alpha, matching white premultiplied text textures),
 // skipping the SDL calls when the modulation already matches.
-func tintCachedText(entry *cachedTextTexture, clr color.Color) {
+func tintCachedText(entry *cachedTextTexture, clr color.RGBA) {
 	r, g, b, a := clr.RGBA()
 	alpha := uint16(a >> 8)
 	pr := uint8((uint16(r>>8)*alpha + 127) / 255)
@@ -533,8 +532,8 @@ func tintCachedText(entry *cachedTextTexture, clr color.Color) {
 	if entry.tinted && entry.tintR == pr && entry.tintG == pg && entry.tintB == pb && entry.tintA == pa {
 		return
 	}
-	sdl.SetTextureColorMod(entry.texture, pr, pg, pb)
-	sdl.SetTextureAlphaMod(entry.texture, pa)
+	setTextureColorMod(entry.texture, pr, pg, pb)
+	setTextureAlphaMod(entry.texture, pa)
 	entry.tinted = true
 	entry.tintR, entry.tintG, entry.tintB, entry.tintA = pr, pg, pb, pa
 }
@@ -625,18 +624,19 @@ func (s *sdlState) Close() {
 	}
 }
 
+// fillRect fills rect in clr.
 func fillRect(renderer *sdl.Renderer, rect sdl.FRect, clr color.RGBA) error {
-	if !sdl.SetRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
+	if !setRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
 		return sdlError("set draw color")
 	}
-	return renderBool(sdl.RenderFillRect(renderer, &rect), "fill rect")
+	return renderBool(renderFillRect(renderer, &rect), "fill rect")
 }
 
 func strokeRect(renderer *sdl.Renderer, rect sdl.FRect, clr color.RGBA, width int) error {
 	if width < 1 {
 		width = 1
 	}
-	if !sdl.SetRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
+	if !setRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
 		return sdlError("set draw color")
 	}
 	for i := 0; i < width; i++ {

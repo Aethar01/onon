@@ -77,6 +77,7 @@ type tweenKey struct {
 	kind string
 	view *uiView
 	text string
+	tab  uintptr // a tab, by its address, so that it is not kept from being freed
 	sub  uint8
 }
 

@@ -346,8 +346,8 @@ func (a *App) drawOverviewSelection(renderer *sdl.Renderer) {
 	if leaving {
 		if x0, y0, x1, y1, ok := a.overviewSpreadRect(prev); ok {
 			was := outline(x0, y0, x1, y1)
-			_ = a.drawLayer(out, was, func() error { a.drawBox(renderer, &st, was); return nil })
+			_ = a.drawLayer(out, was, func() error { a.drawBox(renderer, st, was); return nil })
 		}
 	}
-	_ = a.drawLayer(in, rect, func() error { a.drawBox(renderer, &st, rect); return nil })
+	_ = a.drawLayer(in, rect, func() error { a.drawBox(renderer, st, rect); return nil })
 }

@@ -339,7 +339,7 @@ func TestStatusLayoutIsLaidOutOncePerFrame(t *testing.T) {
 	if got := app.statusLayout(); got != first {
 		t.Fatalf("layout changed within a frame: %+v, then %+v", first, got)
 	}
-	app.drawing, app.frameStatus = false, nil
+	app.drawing, app.frameStatusValid = false, false
 	if got := app.statusLayout(); got.left == first.left {
 		t.Fatalf("layout outside a frame kept %q", got.left)
 	}

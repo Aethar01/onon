@@ -369,11 +369,11 @@ func (a *App) drawTitleBar(renderer *sdl.Renderer) error {
 	return a.drawLayer(ly, strip, func() error {
 		first, last := l.buttonRect(titleButtonMinimize), l.buttonRect(titleButtonClose)
 		bar := a.style(config.ElementTitleBar)
-		a.drawBox(renderer, &bar, sdl.FRect{X: first.X, Y: 0, W: last.X + last.W - first.X, H: first.H})
+		a.drawBox(renderer, bar, sdl.FRect{X: first.X, Y: 0, W: last.X + last.W - first.X, H: first.H})
 		scale := a.displayScale()
 		for b := titleButtonMinimize; b <= titleButtonClose; b++ {
 			r := l.buttonRect(b)
-			glyph := a.textColor(&bar, false)
+			glyph := a.textColor(bar, false)
 			// The button pressed, or with none pressed the one under the
 			// pointer, is lit.
 			if t.pressed == b || t.hovered == b && t.pressed == titleButtonNone {
@@ -385,8 +385,8 @@ func (a *App) drawTitleBar(renderer *sdl.Renderer) error {
 				if t.pressed == b {
 					st.Opacity.V *= 0.8 // pressed, a little fainter
 				}
-				a.drawBox(renderer, &st, r)
-				glyph = a.textColor(&st, false)
+				a.drawBox(renderer, st, r)
+				glyph = a.textColor(st, false)
 			}
 			if err := a.drawTitleBarGlyph(renderer, b, r, glyph, scale); err != nil {
 				return err
@@ -421,7 +421,7 @@ func (a *App) drawTitleBarGlyph(renderer *sdl.Renderer, b titleButton, r sdl.FRe
 		}
 		return fillRect(renderer, sdl.FRect{X: x + size - stroke, Y: y, W: stroke, H: front}, clr)
 	case titleButtonClose:
-		if !sdl.SetRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
+		if !setRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
 			return sdlError("set draw color")
 		}
 		for i := float32(0); i < stroke; i++ {

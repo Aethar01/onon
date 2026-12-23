@@ -117,7 +117,7 @@ func BenchmarkUIStatusPromptFrame(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		app.beginMotionFrame()
-		app.frameStatus = nil
+		app.frameStatusValid = false
 		if err := app.drawStatusBar(app.renderer); err != nil {
 			b.Fatal(err)
 		}

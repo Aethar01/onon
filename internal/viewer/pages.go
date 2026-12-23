@@ -81,8 +81,7 @@ func (a *App) drawSinglePage(renderer *sdl.Renderer) {
 func (a *App) drawPage(renderer *sdl.Renderer, page int, x, y, width, height float64) {
 	// A page turned by quarter turns is styled as the page element; the
 	// style's box would not fit one turned otherwise.
-	st, fill := &a.pageStyles[0], &a.pageStyles[1]
-	*st = a.style(config.ElementPage)
+	st, fill := a.style(config.ElementPage), &a.pageFill
 	styled := math.Mod(normalizeRotation(a.rotation), 90) == 0
 	box := sdl.FRect{X: float32(x), Y: float32(y), W: float32(width), H: float32(height)}
 	if styled {
@@ -247,12 +246,12 @@ func (a *App) drawTile(renderer *sdl.Renderer, tile *renderedTile, x, y float64,
 	if !ok {
 		return
 	}
-	a.drawRects[0] = dst
 	if normalizeRotation(a.rotation) == 0 {
-		sdl.RenderTexture(renderer, tile.texture, nil, &a.drawRects[0])
+		renderTexture(renderer, tile.texture, nil, &dst)
 		return
 	}
-	sdl.RenderTextureRotated(renderer, tile.texture, nil, &a.drawRects[0], a.rotation, nil, sdl.FlipNone)
+	a.rotatedRect = dst
+	sdl.RenderTextureRotated(renderer, tile.texture, nil, &a.rotatedRect, a.rotation, nil, sdl.FlipNone)
 }
 
 // tileRect is where a tile of the page whose screen origin is (x, y) is
@@ -287,7 +286,7 @@ func (a *App) drawPageBackground(renderer *sdl.Renderer, x, y float64, page int)
 		m := a.pageMetrics[page]
 		return fillRect(renderer, sdl.FRect{X: float32(x), Y: float32(y), W: float32(m.width * a.scale), H: float32(m.height * a.scale)}, clr)
 	}
-	return renderBool(sdl.RenderGeometry(renderer, nil, pageBackgroundVertices(x, y, a.pageMetrics[page].bounds, a.scale, a.rotation, clr), []int32{0, 1, 2, 1, 3, 2}), "render geometry")
+	return renderBool(renderGeometry(renderer, nil, pageBackgroundVertices(x, y, a.pageMetrics[page].bounds, a.scale, a.rotation, clr), []int32{0, 1, 2, 1, 3, 2}), "render geometry")
 }
 
 func pageBackgroundVertices(x, y float64, bounds mupdf.Rect, scale, rotation float64, clr color.RGBA) []sdl.Vertex {
@@ -437,7 +436,11 @@ func (a *App) setWantedTiles(visible, nearby []tileCandidate) {
 	}
 	wanted := make(map[tileKey]bool, len(visible)+len(nearby))
 	onScreen := make(map[tileKey]bool, len(visible))
-	protected := make(map[tileKey]bool, 2*len(visible))
+	protected := a.cache.protected // the cache's alone, where the worker reads the others
+	if protected == nil {
+		protected = make(map[tileKey]bool, 2*len(visible))
+	}
+	clear(protected)
 	a.tileKeys = a.tileKeys[:0]
 	for _, c := range visible {
 		wanted[c.key], onScreen[c.key] = true, true

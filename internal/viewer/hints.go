@@ -125,11 +125,11 @@ func (a *App) drawLinkHints(renderer *sdl.Renderer) {
 	}
 	viewportW, viewportH := a.viewportSize()
 	st := a.style(config.ElementHint)
-	face := a.styleFace(&st)
+	face := a.styleFace(st)
 	metrics := face.Metrics()
 	ascent, descent := metrics.Ascent.Ceil(), metrics.Descent.Ceil()
 	padTop, padRight, padBottom, padLeft := a.insets(st.Padding.V)
-	fg, typedFG := a.textColor(&st, false), a.textColor(&st, true)
+	fg, typedFG := a.textColor(st, false), a.textColor(st, true)
 	for _, hint := range a.hints.hints {
 		if !strings.HasPrefix(hint.label, a.hints.typed) {
 			continue
@@ -142,7 +142,7 @@ func (a *App) drawLinkHints(renderer *sdl.Renderer) {
 		w := float64(measureText(face, hint.label)) + float64(padLeft+padRight)
 		box := hintBox(minX, minY, maxY, math.Round(w), math.Round(float64(ascent+descent)+float64(padTop+padBottom)), float64(viewportW), float64(viewportH), float64(a.px(1)))
 		box.X, box.Y = float32(math.Round(float64(box.X))), float32(math.Round(float64(box.Y)))
-		a.drawBox(renderer, &st, box)
+		a.drawBox(renderer, st, box)
 		left, baseline := int(box.X+padLeft), int(math.Round(float64(box.Y+padTop)))+ascent
 		typedW := measureText(face, a.hints.typed)
 		a.drawTextFace(renderer, a.hints.typed, left, baseline, typedFG, st.Bold.V)

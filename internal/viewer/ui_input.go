@@ -333,7 +333,7 @@ func (c *elementCanvas) Input(id string, x, y, w float64, o config.InputOptions)
 		element = config.ElementInputFocused
 	}
 	st := a.style(element)
-	face := a.styleFace(&st)
+	face := a.styleFace(st)
 	if face == nil {
 		return 0, 0
 	}
@@ -348,13 +348,13 @@ func (c *elementCanvas) Input(id string, x, y, w float64, o config.InputOptions)
 		renderer = nil // laid out, for the keys and the pointer, but not drawn
 	}
 	if renderer != nil {
-		a.drawBox(renderer, &st, rect)
+		a.drawBox(renderer, st, rect)
 	}
 	left := int(math.Round(float64(rect.X + padLeft)))
 	f.layout = a.drawEditBox(renderer, editBox{
 		input: &f.input, display: f.display(), placeholder: o.Placeholder, face: face,
 		x: left, y: int(math.Round(float64(rect.Y + padTop))), width: int(rect.X+rect.W-padRight) - left, lines: f.lines,
-		scroll: &f.scroll, focused: focused, textColor: a.textColor(&st, false), phColor: a.textColor(&st, true),
+		scroll: &f.scroll, focused: focused, textColor: a.textColor(st, false), phColor: a.textColor(st, true),
 		compositionColor: st.Text.V, cursor: tweenKey{kind: "cursor", view: view, text: id + "\x00" + f.input.Value},
 	})
 	c.restoreClip()
@@ -375,23 +375,23 @@ func (a *App) drawPromptHeader(renderer *sdl.Renderer, view *uiView, rect sdl.FR
 	st := a.style(config.ElementHeader)
 	height := a.modalListHeaderHeight()
 	top := rect.Y + float32(a.modalListHeadHeight()-height)
-	a.drawBox(renderer, &st, sdl.FRect{X: rect.X, Y: top, W: rect.W, H: float32(height)})
+	a.drawBox(renderer, st, sdl.FRect{X: rect.X, Y: top, W: rect.W, H: float32(height)})
 	_, padRight, _, padLeft := a.insets(st.Padding.V)
 	baseline := int(top) + a.modalListBaselineOffset(height)
 	x, end := int(rect.X+padLeft), int(rect.X+rect.W-padRight)
-	face := a.styleFace(&st)
+	face := a.styleFace(st)
 	label := a.style(config.ElementPrompt)
-	a.drawTextFace(renderer, view.prompt, x, baseline, a.textColor(&label, false), st.Bold.V)
+	a.drawTextFace(renderer, view.prompt, x, baseline, a.textColor(label, false), st.Bold.V)
 	x += measureText(face, view.prompt) + a.ipx(st.Gap.V)
 	if view.query != "" && !view.noFilter {
 		count := formatCount(shown, total)
 		w := measureText(a.fontFace, count)
-		a.drawText(renderer, count, end-w, baseline, a.textColor(&st, true))
+		a.drawText(renderer, count, end-w, baseline, a.textColor(st, true))
 		end -= w + a.ipx(st.Gap.V)
 	}
 	if view.detail != "" {
 		w := measureText(a.fontFace, view.detail)
-		a.drawText(renderer, view.detail, end-w, baseline, a.textColor(&st, true))
+		a.drawText(renderer, view.detail, end-w, baseline, a.textColor(st, true))
 		end -= w + a.ipx(st.Gap.V)
 	}
 	textTop := baseline - a.fontFace.Metrics().Ascent.Ceil()
@@ -400,7 +400,7 @@ func (a *App) drawPromptHeader(renderer *sdl.Renderer, view *uiView, rect sdl.FR
 		input: &view.promptInput, display: view.promptInput.Value, face: a.fontFace,
 		x: x, y: textTop, width: max(1, end-x), lines: 1, scroll: &view.promptScroll,
 		focused:   a.keyView() == view && view.promptFocused(),
-		textColor: a.textColor(&st, false), phColor: a.textColor(&st, true), compositionColor: st.Text.V,
+		textColor: a.textColor(st, false), phColor: a.textColor(st, true), compositionColor: st.Text.V,
 		cursor: tweenKey{kind: "cursor", view: view, text: view.promptInput.Value},
 	})
 }

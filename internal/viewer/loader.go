@@ -27,7 +27,7 @@ var startTime = time.Now()
 func (a *App) drawInkLoader(renderer *sdl.Renderer, x, y, width, height float64, elapsed time.Duration) {
 	st := a.style(config.ElementLoader)
 	rect := sdl.FRect{X: float32(x), Y: float32(y), W: float32(width), H: float32(height)}
-	a.drawElement(renderer, &st, rect, func() { a.drawInkDrops(renderer, x, y, width, height, elapsed, a.styleColor(st.Fill.V, st.Opacity.V)) })
+	a.drawElement(renderer, st, rect, func() { a.drawInkDrops(renderer, x, y, width, height, elapsed, a.styleColor(st.Fill.V, st.Opacity.V)) })
 }
 
 // drawInkDrops draws the loader's drops in ink.
@@ -64,5 +64,5 @@ func fillEllipse(renderer *sdl.Renderer, cx, cy, rx, ry float64, clr color.RGBA)
 		vertices = append(vertices, sdl.Vertex{Position: sdl.FPoint{X: float32(cx + rx*math.Cos(angle)), Y: float32(cy + ry*math.Sin(angle))}, Color: fc})
 		indices = append(indices, 0, int32(1+i), int32(1+(i+1)%inkEllipseSides))
 	}
-	sdl.RenderGeometry(renderer, nil, vertices, indices)
+	renderGeometry(renderer, nil, vertices, indices)
 }

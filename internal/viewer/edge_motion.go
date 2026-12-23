@@ -157,9 +157,10 @@ func (a *App) stepEdgeMotion() {
 }
 
 // edgeItemsMoving is what is laid out along the edges: what lines them,
-// and the bars still sliding out.
+// and the bars still sliding out. It is good until it is next called.
 func (a *App) edgeItemsMoving() []edgeItem {
-	items := a.edgeItems()
+	items := a.appendEdgeItems(a.edgesMoving[:0])
+	defer func() { a.edgesMoving = items }()
 	m := &a.edgeMotion
 	if !m.active {
 		return items

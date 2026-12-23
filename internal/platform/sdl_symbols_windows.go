@@ -2,23 +2,13 @@
 
 package platform
 
-import (
-	"syscall"
+import "syscall"
 
-	"github.com/ebitengine/purego"
-)
-
-// LoadSDLSymbol points dst, a pointer to a func variable, at the SDL function
-// name, for functions the SDL binding leaves out.
-func LoadSDLSymbol(name string, dst any) error {
+// SDLSymbol is the address of the SDL function name.
+func SDLSymbol(name string) (uintptr, error) {
 	handle, err := syscall.LoadLibrary("SDL3.dll")
 	if err != nil {
-		return err
+		return 0, err
 	}
-	sym, err := syscall.GetProcAddress(handle, name)
-	if err != nil {
-		return err
-	}
-	purego.RegisterFunc(dst, sym)
-	return nil
+	return syscall.GetProcAddress(handle, name)
 }

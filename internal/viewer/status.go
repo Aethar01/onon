@@ -1,7 +1,6 @@
 package viewer
 
 import (
-	"fmt"
 	"image/color"
 	"math"
 	"strconv"
@@ -29,12 +28,12 @@ type statusLayout struct {
 // statusLayout lays out the status bar. While a frame is drawn it is laid
 // out once, for the bar and the prompt's cursor and completion alike.
 func (a *App) statusLayout() statusLayout {
-	if a.frameStatus != nil {
-		return *a.frameStatus
+	if a.frameStatusValid {
+		return a.frameStatus
 	}
 	l := a.layoutStatus()
 	if a.drawing {
-		a.frameStatus = &l
+		a.frameStatus, a.frameStatusValid = l, true
 	}
 	return l
 }
@@ -103,7 +102,7 @@ func (a *App) statusBaselineOffset(h int) int {
 func (a *App) drawStatusBar(renderer *sdl.Renderer) error {
 	l := a.statusLayout()
 	status, leftStyle, rightStyle := a.style(config.ElementStatus), a.style(config.ElementStatusLeft), a.style(config.ElementStatusRight)
-	a.drawBox(renderer, &status, l.bar)
+	a.drawBox(renderer, status, l.bar)
 	// The sides grow and shrink with their text, the left from the bar's
 	// left edge and the right from its right.
 	// With a stretch, a side thins as it grows fast and swells as a spring
@@ -119,8 +118,8 @@ func (a *App) drawStatusBar(renderer *sdl.Renderer) error {
 	rightW = max(0, rightW)
 	leftBox := side(float64(l.bar.X), leftW, leftStretch)
 	rightBox := side(float64(l.bar.X+l.bar.W)-rightW, rightW, rightStretch)
-	a.drawBox(renderer, &leftStyle, leftBox)
-	a.drawBox(renderer, &rightStyle, rightBox)
+	a.drawBox(renderer, leftStyle, leftBox)
+	a.drawBox(renderer, rightStyle, rightBox)
 	// The left text scrolls with a long prompt, so it is clipped to its
 	// side, and to the side's box while that grows; the cursor's width
 	// past the end is kept visible. Text fading out keeps its room.
@@ -129,7 +128,7 @@ func (a *App) drawStatusBar(renderer *sdl.Renderer) error {
 	if l.left == "" && a.motion.fadingText != "" {
 		end = l.bar.X + l.bar.W - padRight
 	}
-	if boxDrawn(&leftStyle) {
+	if boxDrawn(leftStyle) {
 		end = min(end, leftBox.X+leftBox.W-padRight)
 	}
 	textW := end - float32(l.textX)
@@ -143,10 +142,10 @@ func (a *App) drawStatusBar(renderer *sdl.Renderer) error {
 	textBox := sdl.FRect{X: float32(l.textX), Y: l.bar.Y, W: textW, H: l.bar.H}
 	err := a.withClip(renderer, textBox, func() error {
 		if !a.promptInBar() {
-			return a.drawStatusMessage(renderer, l, &leftStyle)
+			return a.drawStatusMessage(renderer, l, leftStyle)
 		}
 		a.motion.fadingText = ""
-		return a.drawPromptText(renderer, a.promptLayout(), &leftStyle)
+		return a.drawPromptText(renderer, a.promptLayout(), leftStyle)
 	})
 	if err != nil {
 		return err
@@ -156,9 +155,9 @@ func (a *App) drawStatusBar(renderer *sdl.Renderer) error {
 	// where the side will be.
 	rightX := l.rightX + int(math.Round(float64(rightBox.X-l.rightArea.X)))
 	drawRight := func() error {
-		return a.drawText(renderer, l.right, rightX, l.baseline, a.textColor(&rightStyle, false))
+		return a.drawText(renderer, l.right, rightX, l.baseline, a.textColor(rightStyle, false))
 	}
-	if boxDrawn(&rightStyle) {
+	if boxDrawn(rightStyle) {
 		return a.withClip(renderer, rightBox, drawRight)
 	}
 	return drawRight()
@@ -200,7 +199,7 @@ func (a *App) drawPromptText(renderer *sdl.Renderer, p promptLayout, st *config.
 		clr  color.RGBA
 	}{
 		{a.formatStatusBar(before), fg},
-		{a.inputPrefix(), a.textColor(&prompt, false)},
+		{a.inputPrefix(), a.textColor(prompt, false)},
 		{shown, fg},
 		{a.formatStatusBar(after), fg},
 	}
@@ -294,11 +293,10 @@ func (a *App) promptOrigin() int {
 	l := a.promptLayout()
 	start := l.textX + l.start
 	display, left := a.inputDisplay()
-	prefix := a.inputPrefix()
-	prefixWidth := measureText(a.fontFace, prefix)
-	cursor := start + measureText(a.fontFace, prefix+left)
+	prefixWidth := measureText(a.fontFace, a.inputPrefix())
+	cursor := start + prefixWidth + measureText(a.fontFace, left)
 	limit := l.textEnd - measureText(a.fontFace, "  ") // leave room past the cursor
-	end := start + measureText(a.fontFace, prefix+display)
+	end := start + prefixWidth + measureText(a.fontFace, display)
 	switch {
 	case cursor-a.inputScroll > limit:
 		a.inputScroll = cursor - limit
@@ -352,128 +350,152 @@ func (a *App) uiLineHeight() int {
 	return max(metrics.Height.Ceil(), metrics.Ascent.Ceil()+metrics.Descent.Ceil())
 }
 
+// formatStatusBar is template with its tokens replaced. The status bar is
+// formatted several times a frame, mostly to what it was last time, so the
+// text is worked out in memory kept for it, and a string only made of it
+// when it has changed.
 func (a *App) formatStatusBar(template string) string {
-	// The template is read once, each token's value worked out only if
-	// it is there; the status bar is formatted several times a frame.
 	if !strings.ContainsAny(template, "{$") {
 		return template
 	}
-	var b strings.Builder
-	b.Grow(len(template) + 32)
+	b := a.statusText.buffer[:0]
 	for i := 0; i < len(template); {
 		switch c := template[i]; {
 		case c == '$' && strings.HasPrefix(template[i:], "$$"):
-			b.WriteByte('$')
+			b = append(b, '$')
 			i += 2
 			continue
 		case c == '{':
 			if end := strings.IndexByte(template[i:], '}'); end > 0 {
-				if value, ok := a.statusToken(template[i+1 : i+end]); ok {
-					b.WriteString(value)
+				// Its value is worked out only if it is there.
+				if with, ok := a.appendStatusToken(b, template[i+1:i+end]); ok {
+					b = with
 					i += end + 1
 					continue
 				}
 			}
 		}
-		b.WriteByte(template[i])
+		b = append(b, template[i])
 		i++
 	}
-	return b.String()
+	return a.statusText.text(template, b)
 }
 
-// statusToken is the value of the status bar token {name}, and false for
-// a name that is none.
-func (a *App) statusToken(name string) (string, bool) {
+// statusText keeps what each of the status bar's templates was last
+// formatted to.
+type statusText struct {
+	buffer []byte
+	last   map[string]string
+}
+
+// text is b, the text of template, as a string.
+func (s *statusText) text(template string, b []byte) string {
+	s.buffer = b
+	last, ok := s.last[template]
+	if ok && last == string(b) {
+		return last
+	}
+	if s.last == nil || !ok && len(s.last) >= 16 {
+		s.last = map[string]string{} // those of a config since changed go
+	}
+	last = string(b)
+	s.last[template] = last
+	return last
+}
+
+// appendStatusToken appends the value of the status bar token {name} to b,
+// and returns false for a name that is none.
+func (a *App) appendStatusToken(b []byte, name string) ([]byte, bool) {
 	switch name {
-	case "message", "input", "prompt":
-		message, input, prompt := a.statusMessage()
-		switch name {
-		case "input":
-			return input, true
-		case "prompt":
-			return prompt, true
+	case "message":
+		return a.appendStatusMessage(b), true
+	case "input":
+		switch {
+		case a.mode == modeNormal:
+		case a.inputMasked():
+			b = appendMasked(append(b, a.inputPrefix()...), a.input.Value)
+		default:
+			b = append(b, a.input.Value...)
 		}
-		return message, true
-	case "page", "label":
-		page, label := a.statusPage()
-		if name == "page" {
-			return page, true
+	case "prompt":
+		if a.mode == modeSearch {
+			b = append(b, a.searchPromptToken()...)
 		}
-		return label, true
+	case "page":
+		first, last := a.statusPages()
+		b = strconv.AppendInt(b, int64(first+1), 10)
+		if last != first {
+			b = strconv.AppendInt(append(b, '-'), int64(last+1), 10)
+		}
+	case "label":
+		first, last := a.statusPages()
+		b = a.appendPageLabel(b, first)
+		if last != first {
+			b = a.appendPageLabel(append(b, '-'), last)
+		}
 	case "total":
-		return strconv.Itoa(a.pageCount), true
+		b = strconv.AppendInt(b, int64(a.pageCount), 10)
 	case "mode":
-		return a.renderMode.String(), true
+		b = append(b, a.renderMode.String()...)
 	case "fit":
-		return a.fitMode.String(), true
+		b = append(b, a.fitMode.String()...)
 	case "rot":
-		return strconv.FormatFloat(a.rotation, 'f', 0, 64), true
+		b = strconv.AppendFloat(b, a.rotation, 'f', 0, 64)
 	case "zoom":
-		return strconv.FormatFloat(a.zoom*100, 'f', 0, 64) + "%", true
+		b = append(strconv.AppendFloat(b, a.zoom*100, 'f', 0, 64), '%')
 	case "dual":
-		return boolWord(a.dualPage, "dual", "single"), true
+		b = append(b, boolWord(a.dualPage, "dual", "single")...)
 	case "cover":
-		return boolWord(a.firstPageOffset, "cover", "flat"), true
+		b = append(b, boolWord(a.firstPageOffset, "cover", "flat")...)
 	case "search":
-		return a.searchStatusCounter(), true
+		if a.search.query != "" && len(a.search.order) > 0 && a.search.current >= 0 {
+			b = strconv.AppendInt(append(b, '['), int64(a.search.current+1), 10)
+			b = strconv.AppendInt(append(b, '/'), int64(len(a.search.order)), 10)
+			b = append(b, ']')
+		}
 	case "document":
-		if a.docName == "" {
-			return "", true
+		if a.docName != "" {
+			b = append(b, a.tabDisplayName(a.tab)...)
 		}
-		return a.tabDisplayName(a.tab), true
 	case "modified":
-		return boolWord(a.unsaved, "[+] ", ""), true
+		b = append(b, boolWord(a.unsaved, "[+] ", "")...)
+	default:
+		return b, false
 	}
-	return "", false
+	return b, true
 }
 
-// statusMessage is the status bar's message, a prompt's text in place of
-// it while the prompt is in the bar, with the text typed and the search
-// prompt's token.
-func (a *App) statusMessage() (message, input, prompt string) {
-	message = a.message
-	switch a.mode {
-	case modeCommand:
-		message, input = ":"+a.shownInput(a.input.Value), a.input.Value
-	case modeGotoPage:
-		message, input = " GOTO "+a.shownInput(a.input.Value), a.input.Value
-	case modeSearch:
-		prompt = a.searchPromptToken()
-		message, input = prompt+a.shownInput(a.input.Value), a.input.Value
-	case modePassword:
-		message = a.inputPrefix() + a.shownInput(a.input.Value)
-		input = message
-	case modePrompt:
-		message, input = a.inputPrefix()+a.shownInput(a.input.Value), a.input.Value
-		if a.promptState.masked {
-			input = message
-		}
-	}
+// appendStatusMessage appends the status bar's message to b, or the open
+// prompt's text in place of it while the prompt is in the bar.
+func (a *App) appendStatusMessage(b []byte) []byte {
 	if !a.promptInBar() {
-		message = a.message // the prompt is in a box of its own
+		return append(b, a.message...)
 	}
-	return message, input, prompt
+	b = append(b, a.inputPrefix()...)
+	if a.inputMasked() {
+		return appendMasked(b, a.input.Value)
+	}
+	return append(b, a.shownInput(a.input.Value)...)
 }
 
-// statusPage is the page shown, or the pages of a spread, as numbers and
-// as the document labels them.
-func (a *App) statusPage() (page, label string) {
-	page, label = strconv.Itoa(a.page+1), a.pageLabel(a.page)
+// statusPages are the first and last pages of the spread shown, or the
+// page shown, twice.
+func (a *App) statusPages() (first, last int) {
 	if a.dualPage && len(a.rows) > 0 && a.page >= 0 && a.page < len(a.pageToRow) {
-		row := a.rows[a.pageToRow[a.page]]
-		if len(row.pages) >= 2 {
-			page = strconv.Itoa(row.pages[0]+1) + "-" + strconv.Itoa(row.pages[len(row.pages)-1]+1)
-			label = a.pageLabel(row.pages[0]) + "-" + a.pageLabel(row.pages[len(row.pages)-1])
+		if pages := a.rows[a.pageToRow[a.page]].pages; len(pages) >= 2 {
+			return pages[0], pages[len(pages)-1]
 		}
 	}
-	return page, label
+	return a.page, a.page
 }
 
-func (a *App) pageLabel(page int) string {
+func (a *App) pageLabel(page int) string { return string(a.appendPageLabel(nil, page)) }
+
+func (a *App) appendPageLabel(b []byte, page int) []byte {
 	if page >= 0 && page < len(a.pageMetrics) && a.pageMetrics[page].label != "" {
-		return a.pageMetrics[page].label
+		return append(b, a.pageMetrics[page].label...)
 	}
-	return fmt.Sprintf("%d", page+1)
+	return strconv.AppendInt(b, int64(page+1), 10)
 }
 
 func (a *App) inputPrefix() string {

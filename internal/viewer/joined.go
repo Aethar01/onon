@@ -440,7 +440,7 @@ func (a *App) drawPageSelection(renderer *sdl.Renderer, page int, quads []mupdf.
 	fill, edge := a.styleColor(st.Fill.V, st.Opacity.V), a.styleColor(st.BorderColor.V, st.Opacity.V)
 	for _, s := range lines.shapes {
 		if s.slanted == nil {
-			a.drawJoinedShader(renderer, &st, s, left, top)
+			a.drawJoinedShader(renderer, st, s, left, top)
 		}
 		if fill.A > 0 {
 			a.fillJoined(renderer, s, left, top, fill)
@@ -474,16 +474,16 @@ func (a *App) fillJoined(renderer *sdl.Renderer, s *joinedShape, x, y int32, clr
 	premultiply := func(v uint8) uint8 { return uint8((int(v)*int(clr.A) + 127) / 255) }
 	clr.R, clr.G, clr.B = premultiply(clr.R), premultiply(clr.G), premultiply(clr.B)
 	if s.slanted != nil {
-		sdl.SetRenderDrawBlendMode(renderer, mode)
+		setRenderDrawBlendMode(renderer, mode)
 		paint := sdl.FColor{R: float32(clr.R) / 255, G: float32(clr.G) / 255, B: float32(clr.B) / 255, A: float32(clr.A) / 255}
 		var corners [4]sdl.Vertex
 		for _, line := range s.slanted {
 			for i, p := range line {
 				corners[i] = sdl.Vertex{Position: sdl.FPoint{X: p.X + float32(x), Y: p.Y + float32(y)}, Color: paint}
 			}
-			sdl.RenderGeometry(renderer, nil, corners[:], slantedTriangles)
+			renderGeometry(renderer, nil, corners[:], slantedTriangles)
 		}
-		sdl.SetRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
+		setRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
 	}
 	for i := range s.boxes {
 		box := &s.boxes[i]
@@ -493,9 +493,9 @@ func (a *App) fillJoined(renderer *sdl.Renderer, s *joinedShape, x, y int32, clr
 			continue
 		}
 		if box.round == [4]int32{} {
-			sdl.SetRenderDrawBlendMode(renderer, mode)
-			_ = a.fillRect(renderer, sdl.FRect{X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)}, clr)
-			sdl.SetRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
+			setRenderDrawBlendMode(renderer, mode)
+			_ = fillRect(renderer, sdl.FRect{X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)}, clr)
+			setRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
 			continue
 		}
 		shape := boxShape{Shape: config.Shape{Kind: "rect"}}
@@ -517,7 +517,7 @@ var slantedTriangles = []int32{0, 1, 2, 0, 2, 3}
 
 // drawJoinedBorder draws a border width wide just inside s's edge.
 func (a *App) drawJoinedBorder(renderer *sdl.Renderer, s *joinedShape, x, y, width int32, clr color.RGBA) {
-	sdl.SetRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
+	setRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
 	for _, e := range s.edges {
 		// Along the edge, on the right of the way it runs. A square corner
 		// is the sideways edge's, and is left out of the other.
@@ -545,7 +545,7 @@ func (a *App) drawJoinedBorder(renderer *sdl.Renderer, s *joinedShape, x, y, wid
 			}
 		}
 		if r.W > 0 && r.H > 0 && a.onScreen(r) {
-			_ = a.fillRect(renderer, sdl.FRect{X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)}, clr)
+			_ = fillRect(renderer, sdl.FRect{X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)}, clr)
 		}
 	}
 	for _, c := range s.corners {
@@ -642,7 +642,7 @@ func (a *App) drawJoinedShader(renderer *sdl.Renderer, st *config.Style, s *join
 		return
 	}
 	sh := &a.shaders
-	target := sdl.GetRenderTarget(renderer)
+	target := getRenderTarget(renderer)
 	box := s.bounds
 	box.X, box.Y = box.X+x, box.Y+y
 	var under *sdl.Texture
@@ -672,7 +672,7 @@ func (a *App) drawJoinedShader(renderer *sdl.Renderer, st *config.Style, s *join
 			float32(box.X - area.X), float32(area.Y + area.H - box.Y - box.H), float32(area.W), float32(area.H),
 		},
 	}}
-	sdl.SetTextureAlphaMod(under, uint8(255*min(1, st.Opacity.V*(1-a.motion.fade))+0.5))
+	setTextureAlphaMod(under, uint8(255*min(1, st.Opacity.V*(1-a.motion.fade))+0.5))
 	for i := range s.boxes {
 		piece := s.boxes[i].piece
 		dst := sdl.Rect{X: piece.X + x, Y: piece.Y + y, W: piece.W, H: piece.H}
@@ -687,7 +687,7 @@ func (a *App) drawJoinedShader(renderer *sdl.Renderer, st *config.Style, s *join
 		data := uniforms.Bytes()
 		sdlSetGPURenderStateFragmentUniforms(state, 0, unsafe.Pointer(&data[0]), uint32(len(data)))
 		sdlSetGPURenderState(renderer, state)
-		sdl.RenderTexture(renderer, under, nil, &sdl.FRect{X: float32(dst.X), Y: float32(dst.Y), W: float32(dst.W), H: float32(dst.H)})
+		renderTexture(renderer, under, nil, &sdl.FRect{X: float32(dst.X), Y: float32(dst.Y), W: float32(dst.W), H: float32(dst.H)})
 		sdlSetGPURenderState(renderer, nil)
 	}
 	sh.animated = sh.animated || program.usage.Time

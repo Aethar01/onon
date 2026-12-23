@@ -1,7 +1,6 @@
 package viewer
 
 import (
-	"fmt"
 	"image/color"
 	"math"
 	"slices"
@@ -533,12 +532,31 @@ func turnSides(s config.Sides, side string) config.Sides {
 }
 
 // barStyle is element's style, its sides turned to the bar's side.
-func (a *App) barStyle(element config.Element) config.Style {
-	st := a.style(element)
-	if side := a.tabBarSide(); side != "top" {
-		st.BorderSides.V = turnSides(st.BorderSides.V, side)
+func (a *App) barStyle(element config.Element) *config.Style {
+	st, side := a.style(element), a.tabBarSide()
+	if side == "top" {
+		return st
 	}
-	return st
+	t := &a.turnedStyles
+	if t.side != side || t.from != a.styles {
+		*t = turnedStyles{side: side, from: a.styles, styles: map[config.Element]*config.Style{}}
+	}
+	turned := t.styles[element]
+	if turned == nil {
+		copied := *st
+		copied.BorderSides.V = turnSides(st.BorderSides.V, side)
+		turned = &copied
+		t.styles[element] = turned
+	}
+	return turned
+}
+
+// turnedStyles are elements' styles, turned to a side of the window other
+// than the top, resolved from from.
+type turnedStyles struct {
+	side   string
+	from   *[config.ElementCount]config.Style
+	styles map[config.Element]*config.Style
 }
 
 // drawTabBar draws the tab bar, a tab being dragged over the others.
@@ -551,8 +569,8 @@ func (a *App) drawTabBar(renderer *sdl.Renderer) {
 		return
 	}
 	bar := a.barStyle(config.ElementTabBar)
-	if a.drawBoxParts(renderer, &bar, l.bar, boxBody) {
-		defer a.drawBoxParts(renderer, &bar, l.bar, boxBorder)
+	if a.drawBoxParts(renderer, bar, l.bar, boxBody) {
+		defer a.drawBoxParts(renderer, bar, l.bar, boxBorder)
 	}
 	// Tabs are clipped along the bar only, so the shadows of pills show,
 	// and only at an end the tabs are scrolled past, so the glow of the
@@ -634,17 +652,17 @@ func (a *App) drawTabBar(renderer *sdl.Renderer) {
 		pressed := make([]layer, len(tabs))
 		for i, t := range tabs {
 			ctx := layerCtx{rect: rects[i], side: "left", auto: float64(rects[i].W)}
-			pressed[i] = a.pressLayer(tweenKey{kind: "tab press", text: fmt.Sprintf("%p", t)}, t == a.tabBar.pressed, pressAnim, ctx)
+			pressed[i] = a.pressLayer(tweenKey{kind: "tab press", tab: handle(t)}, t == a.tabBar.pressed, pressAnim, ctx)
 		}
 		for _, i := range order {
 			_ = a.drawLayer(pressed[i], rects[i], func() error { a.drawTabBox(renderer, tabs[i], rects[i], cover(i)); return nil })
 		}
 		if leaving {
-			_ = a.drawLayer(out, was, func() error { a.drawBox(renderer, &st, was); return nil })
+			_ = a.drawLayer(out, was, func() error { a.drawBox(renderer, st, was); return nil })
 		}
 		if selected >= 0 {
 			_ = a.drawLayer(pressed[selected], indicator, func() error {
-				return a.drawLayer(in, indicator, func() error { a.drawBox(renderer, &st, indicator); return nil })
+				return a.drawLayer(in, indicator, func() error { a.drawBox(renderer, st, indicator); return nil })
 			})
 		}
 		names := a.cachedTabNames(tabs)
@@ -673,7 +691,7 @@ func (a *App) glideTab(l tabBarLayout, t *tab, r sdl.FRect) sdl.FRect {
 	anim := a.anim(config.MotionTabSelection, config.MomentChange)
 	anim.Stretch = 0
 	start, _ := l.along(r)
-	g := a.glideRect(tweenKey{kind: "tab place", text: fmt.Sprintf("%p", t)}, l.moved(r, start+l.scroll), nil, anim)
+	g := a.glideRect(tweenKey{kind: "tab place", tab: handle(t)}, l.moved(r, start+l.scroll), nil, anim)
 	start, _ = l.along(g)
 	return l.moved(g, start-l.scroll)
 }
@@ -719,7 +737,7 @@ func (a *App) tabHover(t *tab) float64 {
 	if hovered {
 		target, moment = 1, config.MomentEnter
 	}
-	return a.animate(tweenKey{kind: "tab hover", text: fmt.Sprintf("%p", t)}, target, a.anim(config.MotionHover, moment))
+	return a.animate(tweenKey{kind: "tab hover", tab: handle(t)}, target, a.anim(config.MotionHover, moment))
 }
 
 // drawTabBox draws t's own box at r, hovered as far as it is, and cleared
@@ -733,11 +751,11 @@ func (a *App) drawTabBox(renderer *sdl.Renderer, t *tab, r sdl.FRect, cover floa
 	_ = a.faded(show, func() error {
 		if hover < 1 {
 			st := a.barStyle(config.ElementTab)
-			_ = a.faded(1-hover, func() error { a.drawBox(renderer, &st, r); return nil })
+			_ = a.faded(1-hover, func() error { a.drawBox(renderer, st, r); return nil })
 		}
 		if hover > 0 {
 			st := a.barStyle(config.ElementTabHover)
-			_ = a.faded(hover, func() error { a.drawBox(renderer, &st, r); return nil })
+			_ = a.faded(hover, func() error { a.drawBox(renderer, st, r); return nil })
 		}
 		return nil
 	})
@@ -751,13 +769,13 @@ func (a *App) drawTabText(renderer *sdl.Renderer, t *tab, displayName string, r 
 	hovered := a.barStyle(config.ElementTabHover)
 	shown := a.barStyle(config.ElementTabSelected)
 	hover := a.tabHover(t)
-	st := &base
+	st := base
 	if cover >= 0.5 {
-		st = &shown
+		st = shown
 	}
 	colour := func(secondary bool) color.RGBA {
-		c := mixRGBA(a.textColor(&base, secondary), a.textColor(&hovered, secondary), hover)
-		return mixRGBA(c, a.textColor(&shown, secondary), cover)
+		c := mixRGBA(a.textColor(base, secondary), a.textColor(hovered, secondary), hover)
+		return mixRGBA(c, a.textColor(shown, secondary), cover)
 	}
 	_, padRight, _, padLeft := a.insets(st.Padding.V)
 	x := int(r.X + padLeft)

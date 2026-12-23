@@ -79,7 +79,7 @@ func (a *App) placeCompletion() {
 	width = clampInt(width, a.ipx(120), max(a.ipx(120), a.winW-2*margin))
 	shown := min(len(view.rows), max(1, a.config.CompletionMaxItems))
 	height := shown*a.modalListRowHeight() + int(math.Round(float64(padTop+padBottom)))
-	x := a.promptOrigin() + measureText(a.fontFace, a.inputPrefix()+a.input.Left()) - int(math.Round(float64(padLeft+rowPadLeft)))
+	x := a.promptOrigin() + measureText(a.fontFace, a.inputPrefix()) + measureText(a.fontFace, a.input.Left()) - int(math.Round(float64(padLeft+rowPadLeft)))
 	x = clampInt(x, margin, max(margin, a.winW-width-margin))
 	y, anchor := a.statusTop()-a.ipx(6), "bottom_left" // its bottom left at the point
 	if _, floating := a.floatingPrompt(); floating {

@@ -113,7 +113,7 @@ func (a *App) setViewport(r sdl.Rect, ok bool) {
 		return
 	}
 	if !ok && m.regionX == 0 && m.regionY == 0 {
-		sdl.SetRenderViewport(a.renderer, nil)
+		setRenderViewport(a.renderer, nil)
 		return
 	}
 	if !ok {
@@ -121,8 +121,7 @@ func (a *App) setViewport(r sdl.Rect, ok bool) {
 	}
 	r.X -= m.regionX
 	r.Y -= m.regionY
-	a.clipRects[0] = r
-	sdl.SetRenderViewport(a.renderer, &a.clipRects[0])
+	setRenderViewport(a.renderer, &r)
 }
 
 // beginOffset moves what is drawn by x, y, by moving the viewport. The
@@ -195,8 +194,8 @@ func (a *App) beginScaleXY(t *layerToken, kx, ky float64, rect sdl.FRect) {
 		return
 	}
 	r := a.renderer
-	target := sdl.GetRenderTarget(r)
-	if !sdl.SetRenderTarget(r, tex) {
+	target := getRenderTarget(r)
+	if !setRenderTarget(r, tex) {
 		return
 	}
 	*t = layerToken{skip: t.skip, active: t.active, moved: t.moved, hadViewport: t.hadViewport, viewport: t.viewport, clips: t.clips,
@@ -205,8 +204,8 @@ func (a *App) beginScaleXY(t *layerToken, kx, ky float64, rect sdl.FRect) {
 	m.layerDepth++
 	m.layersUsed = m.frame
 	m.scales = append(m.scales, layerScale{x: rect.X + rect.W/2 + float32(ox), y: rect.Y + rect.H/2 + float32(oy), kx: float32(kx), ky: float32(ky), tex: tex, x0: x0, y0: y0})
-	sdl.SetRenderDrawColor(r, 0, 0, 0, 0)
-	sdl.RenderClear(r)
+	setRenderDrawColor(r, 0, 0, 0, 0)
+	renderClear(r)
 	m.regionX, m.regionY = x0, y0
 	a.setViewport(m.viewport, m.hasViewport)
 	if n := len(a.clips); n > 0 {
@@ -222,13 +221,12 @@ func (a *App) endScale(t *layerToken) {
 	m.layerDepth--
 	m.scales = m.scales[:len(m.scales)-1]
 	m.regionX, m.regionY = t.regionX, t.regionY
-	sdl.SetRenderTarget(r, t.target)
+	setRenderTarget(r, t.target)
 	cx, cy, kx, ky := t.rect.X+t.rect.W/2, t.rect.Y+t.rect.H/2, t.kx, t.ky
 	left, top := float32(t.x0-t.ox), float32(t.y0-t.oy) // the region's corner within the viewport
-	src, dst := &a.drawRects[0], &a.drawRects[1]
-	*src = sdl.FRect{W: float32(t.w), H: float32(t.h)}
-	*dst = sdl.FRect{X: cx + (left-cx)*kx, Y: cy + (top-cy)*ky, W: float32(t.w) * kx, H: float32(t.h) * ky}
-	sdl.RenderTexture(r, t.tex, src, dst)
+	src := sdl.FRect{W: float32(t.w), H: float32(t.h)}
+	dst := sdl.FRect{X: cx + (left-cx)*kx, Y: cy + (top-cy)*ky, W: float32(t.w) * kx, H: float32(t.h) * ky}
+	renderTexture(r, t.tex, &src, &dst)
 }
 
 // layerTexture is a texture at least w by h for scaled layers depth deep
@@ -256,7 +254,7 @@ func (a *App) layerTexture(depth int, w, h int32) *sdl.Texture {
 		m.layers[depth] = nil
 		return nil
 	}
-	sdl.SetTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied)
+	setTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied)
 	sdl.SetTextureScaleMode(tex, sdl.ScaleModeLinear)
 	m.layers[depth] = tex
 	return tex

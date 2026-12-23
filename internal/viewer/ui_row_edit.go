@@ -112,7 +112,7 @@ func (a *App) drawRowEdit(renderer *sdl.Renderer, view *uiView, st *config.Style
 	}
 	top, lineHeight := baseline-face.Metrics().Ascent.Ceil(), faceLineHeight(face)
 	rule := a.style(config.ElementCursor)
-	a.drawBox(renderer, &rule, sdl.FRect{X: float32(x), Y: float32(top+lineHeight) + a.px(1), W: float32(width), H: a.lineWidth(1)})
+	a.drawBox(renderer, rule, sdl.FRect{X: float32(x), Y: float32(top+lineHeight) + a.px(1), W: float32(width), H: a.lineWidth(1)})
 	if display == "" && edit.placeholder != "" {
 		a.drawTextWithFace(renderer, edit.placeholder, end-cursorRoom-measureText(face, edit.placeholder), baseline, mutedColor, face, false)
 	}

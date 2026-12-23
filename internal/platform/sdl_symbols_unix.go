@@ -9,9 +9,8 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-// LoadSDLSymbol points dst, a pointer to a func variable, at the SDL function
-// name, for functions the SDL binding leaves out.
-func LoadSDLSymbol(name string, dst any) error {
+// SDLSymbol is the address of the SDL function name.
+func SDLSymbol(name string) (uintptr, error) {
 	var lastErr error
 	for _, library := range sdlLibraryNames() {
 		handle, err := purego.Dlopen(library, 1)
@@ -24,13 +23,12 @@ func LoadSDLSymbol(name string, dst any) error {
 			lastErr = err
 			continue
 		}
-		purego.RegisterFunc(dst, sym)
-		return nil
+		return sym, nil
 	}
 	if lastErr != nil {
-		return lastErr
+		return 0, lastErr
 	}
-	return fmt.Errorf("symbol not found")
+	return 0, fmt.Errorf("symbol not found")
 }
 
 func sdlLibraryNames() []string {

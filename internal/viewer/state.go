@@ -164,33 +164,35 @@ type layoutState struct {
 }
 
 type sdlState struct {
-	waker         *loopWaker
-	window        *sdl.Window
-	renderer      *sdl.Renderer
-	cursors       map[cursorKind]*sdl.Cursor
-	cursor        cursorKind // the cursor currently shown
-	iconBytes     []byte
-	fontFace      font.Face
-	headingFace   font.Face        // heavier, for titles; may be fontFace
-	uiScale       float64          // output pixels per logical pixel the UI font was loaded at
-	uiFont        config.ThemeFont // the font setting the UI font was loaded from
-	deferFontLoad bool             // defer initial font load until openWindow knows display scale
-	fontWarning   string           // the last font warning logged, so a reload does not repeat it
-	clips         []sdl.Rect       // the clip rects withClip has in place, innermost last
-	textCache     textTextureCache
-	glyphAtlas    glyphAtlas
-	shaders       shaderService                      // the theme's shaders
-	masks         maskCache                          // the theme's shapes, rasterised
-	styles        *[config.ElementCount]config.Style // the theme's styles, resolved; nil until drawn
-	pathKeys      pathKeys                           // draw functions' paths, packed
-	canvas        canvasCache                        // what canvases draw beyond the UI font
-	drawRects     [2]sdl.FRect                       // rects handed to SDL while drawing, kept to save allocating them
-	clipRects     [2]sdl.Rect                        // integer rects handed to SDL for clip/viewport without heap escapes
-	pageBoxes     []sdl.Rect                         // where the pages drawn this frame are, while they are drawn
-	shownPages    []shownPage                        // the pages drawn this frame, kept to save allocating them
-	pageStyles    [2]config.Style                    // the page element's style, likewise
-	shadowParts   outsideRects                       // where a page's shadow falls, likewise
-	frameStart    time.Time                          // when the current animation frame began
+	waker          *loopWaker
+	window         *sdl.Window
+	renderer       *sdl.Renderer
+	cursors        map[cursorKind]*sdl.Cursor
+	cursor         cursorKind // the cursor currently shown
+	iconBytes      []byte
+	fontFace       font.Face
+	headingFace    font.Face        // heavier, for titles; may be fontFace
+	uiScale        float64          // output pixels per logical pixel the UI font was loaded at
+	uiFont         config.ThemeFont // the font setting the UI font was loaded from
+	deferFontLoad  bool             // defer initial font load until openWindow knows display scale
+	fontWarning    string           // the last font warning logged, so a reload does not repeat it
+	clips          []sdl.Rect       // the clip rects withClip has in place, innermost last
+	textCache      textTextureCache
+	glyphAtlas     glyphAtlas
+	shaders        shaderService                      // the theme's shaders
+	masks          maskCache                          // the theme's shapes, rasterised
+	styles         *[config.ElementCount]config.Style // the theme's styles, resolved; nil until drawn
+	pathKeys       pathKeys                           // draw functions' paths, packed
+	canvas         canvasCache                        // what canvases draw beyond the UI font
+	rotatedRect    sdl.FRect                          // a rotated tile's, kept as the binding would allocate it
+	pageBoxes      []sdl.Rect                         // where the pages drawn this frame are, while they are drawn
+	shownPages     []shownPage                        // the pages drawn this frame, kept to save allocating them
+	pageFill       config.Style                       // the page element's less its shadow and border
+	rowStyle       config.Style                       // the swatch being drawn's
+	selectedButton config.Style
+	turnedStyles   turnedStyles
+	shadowParts    outsideRects // where a page's shadow falls, likewise
+	frameStart     time.Time    // when the current animation frame began
 	// displayFrame is the window's display's refresh interval, or 0 when
 	// unknown; see animationFrameDuration.
 	displayFrame time.Duration
@@ -201,10 +203,13 @@ type sdlState struct {
 	menuBarShown bool
 	// drawing is set while drawFrame runs; frameStatus is the status bar's
 	// layout for that frame, once something has asked for it.
-	drawing         bool
-	frameStatus     *statusLayout
-	frameEdges      edgeLayout
-	frameEdgesValid bool
+	drawing          bool
+	frameStatus      statusLayout
+	frameStatusValid bool
+	statusText       statusText
+	frameEdges       edgeLayout
+	edgesMoving      []edgeItem // what edgeItemsMoving last gave, kept to save allocating it
+	frameEdgesValid  bool
 	// themeErrors are the theme's shapes and draw functions that failed,
 	// each reported once.
 	themeErrors map[any]bool

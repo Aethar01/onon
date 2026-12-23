@@ -448,7 +448,7 @@ func textureFromPremultipliedRGBA(renderer *sdl.Renderer, rgba *image.RGBA) (*sd
 		return nil, err
 	}
 	// image.RGBA's pixels are premultiplied.
-	if !sdl.SetTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
+	if !setTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
 		sdl.DestroyTexture(tex)
 		return nil, sdlError("set texture blend mode")
 	}
@@ -480,7 +480,7 @@ func (c *elementCanvas) Image(path string, x, y, w, h float64) (float64, float64
 	if dst := c.rect(x, y, w, h); img.texture != nil && c.visible(dst) {
 		a := c.app.styleColor(config.Color{RGB: [3]uint8{0xff, 0xff, 0xff}, Alpha: 1}, c.style.Opacity.V).A
 		tintText(img.texture, color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: a})
-		sdl.RenderTexture(c.renderer, img.texture, nil, &dst)
+		renderTexture(c.renderer, img.texture, nil, &dst)
 	}
 	return w, h, nil
 }
@@ -547,9 +547,9 @@ func (c *elementCanvas) Page(page int, x, y, w, h float64, area *config.PageArea
 	if tile, ok := a.cache.get(thumbnailKey(page)); ok {
 		alpha := a.styleColor(config.Color{RGB: [3]uint8{0xff, 0xff, 0xff}, Alpha: 1}, c.style.Opacity.V).A
 		// The thumbnail is the document's too, so it is left as it was.
-		sdl.SetTextureAlphaMod(tile.texture, alpha)
+		setTextureAlphaMod(tile.texture, alpha)
 		sdl.RenderTextureRotated(c.renderer, tile.texture, nil, &dst, a.rotation, nil, sdl.FlipNone)
-		sdl.SetTextureAlphaMod(tile.texture, 0xff)
+		setTextureAlphaMod(tile.texture, 0xff)
 	} else {
 		fillRect(c.renderer, box, a.styleColor(config.Color{RGB: a.palette().Page, Alpha: 1}, c.style.Opacity.V))
 	}
@@ -685,16 +685,16 @@ func (c *elementCanvas) pageArea(page int, box sdl.FRect, area config.PageArea) 
 			if !ok {
 				continue
 			}
-			sdl.SetTextureAlphaMod(tile.texture, alpha)
+			setTextureAlphaMod(tile.texture, alpha)
 			switch {
 			case outline != nil:
 				drawClippedTexture(c.renderer, tile.texture, dst, outline)
 			case normalizeRotation(a.rotation) == 0:
-				sdl.RenderTexture(c.renderer, tile.texture, nil, &dst)
+				renderTexture(c.renderer, tile.texture, nil, &dst)
 			default:
 				sdl.RenderTextureRotated(c.renderer, tile.texture, nil, &dst, a.rotation, nil, sdl.FlipNone)
 			}
-			sdl.SetTextureAlphaMod(tile.texture, 0xff)
+			setTextureAlphaMod(tile.texture, 0xff)
 		}
 		return nil
 	})
@@ -752,7 +752,8 @@ func (a *App) drawViewBody(renderer *sdl.Renderer, view *uiView, body sdl.FRect,
 	}
 	// The body is drawn at full strength, the panel's opacity being for
 	// the panel's own box.
-	st := a.style(view.element)
+	st := &view.bodyStyle
+	*st = *a.style(view.element)
 	st.Opacity.V = 1
 	var rowsErr error
 	// A view gliding to another size draws its body as it will be there,
@@ -762,7 +763,7 @@ func (a *App) drawViewBody(renderer *sdl.Renderer, view *uiView, body sdl.FRect,
 	box := pixelRect(body)
 	box.Y -= int32(math.Round(view.scrollPx))
 	canvas := &elementCanvas{
-		app: a, renderer: renderer, style: &st, box: box, drawDefault: func() { rowsErr = drawRows() },
+		app: a, renderer: renderer, style: st, box: box, drawDefault: func() { rowsErr = drawRows() },
 		view: view, pointerOver: a.viewUnderPointer() == view,
 	}
 	view.regions = view.regions[:0]
@@ -816,7 +817,7 @@ func (c *elementCanvas) boxOutline(box sdl.FRect) []point32 {
 	frame, _ := c.view.frameGeometry(a)
 	st := a.style(c.view.element)
 	pr := pixelRect(frame)
-	shape := a.boxShape(&st, pr)
+	shape := a.boxShape(st, pr)
 	if shape.radius == [4]float32{} {
 		return nil
 	}
@@ -862,7 +863,7 @@ func drawClipped(renderer *sdl.Renderer, texture *sdl.Texture, dst sdl.FRect, ou
 	for i := 1; i+1 < len(polygon); i++ {
 		indices = append(indices, 0, int32(i), int32(i+1))
 	}
-	sdl.RenderGeometry(renderer, texture, vertices, indices)
+	renderGeometry(renderer, texture, vertices, indices)
 }
 
 // clipConvex is the part of the convex polygon subject inside the convex

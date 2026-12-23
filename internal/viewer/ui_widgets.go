@@ -46,12 +46,12 @@ func (c *elementCanvas) Button(id string, x, y, w float64, label string) (float6
 	if c.renderer == nil || !c.visible(rect) {
 		return w, h
 	}
-	a.drawBox(c.renderer, &st, rect)
-	face := a.styleFace(&st)
+	a.drawBox(c.renderer, st, rect)
+	face := a.styleFace(st)
 	text := truncateText(face, label, int(rect.W-padLeft-padRight))
 	tx := rect.X + (rect.W-float32(measureText(face, text)))/2
 	baseline := int(rect.Y+padTop) + face.Metrics().Ascent.Ceil()
-	a.drawTextFace(c.renderer, text, int(math.Round(float64(tx))), baseline, a.textColor(&st, false), st.Bold.V)
+	a.drawTextFace(c.renderer, text, int(math.Round(float64(tx))), baseline, a.textColor(st, false), st.Bold.V)
 	c.restoreClip()
 	return w, h
 }
@@ -76,7 +76,7 @@ func (c *elementCanvas) Checkbox(id string, x, y float64, label string, checked 
 	if label != "" {
 		st := a.style(config.ElementRow)
 		baseline := int(rect.Y) + (int(rect.H)+a.fontFace.Metrics().Ascent.Ceil()-a.fontFace.Metrics().Descent.Ceil())/2
-		a.drawText(c.renderer, label, int(rect.X+rect.H)+a.ipx(8), baseline, a.textColor(&st, false))
+		a.drawText(c.renderer, label, int(rect.X+rect.H)+a.ipx(8), baseline, a.textColor(st, false))
 	}
 	return size + gap, size
 }
@@ -89,11 +89,11 @@ func (a *App) drawCheckbox(renderer *sdl.Renderer, box sdl.FRect, checked, focus
 		element = config.ElementInputFocused
 	}
 	st := a.style(element)
-	a.drawBox(renderer, &st, box)
+	a.drawBox(renderer, st, box)
 	if checked {
 		mark := a.style(config.ElementCheck)
 		inset := box.W / 4
-		a.drawBox(renderer, &mark, sdl.FRect{X: box.X + inset, Y: box.Y + inset, W: box.W - 2*inset, H: box.H - 2*inset})
+		a.drawBox(renderer, mark, sdl.FRect{X: box.X + inset, Y: box.Y + inset, W: box.W - 2*inset, H: box.H - 2*inset})
 	}
 }
 

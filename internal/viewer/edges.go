@@ -52,8 +52,10 @@ func (l edgeLayout) panel(view *uiView) sdl.FRect {
 
 // edgeItems is what lines the edges now, in their order, ties in the order
 // of the status bar, the tab bar, then the views in the order they opened.
-func (a *App) edgeItems() []edgeItem {
-	var items []edgeItem
+func (a *App) edgeItems() []edgeItem { return a.appendEdgeItems(nil) }
+
+// appendEdgeItems appends edgeItems to items, which are none.
+func (a *App) appendEdgeItems(items []edgeItem) []edgeItem {
 	if a.statusVisible() {
 		items = append(items, edgeItem{kind: edgeStatus, side: "bottom", order: a.config.StatusBarOrder})
 	}
@@ -75,18 +77,21 @@ func (a *App) layoutEdges() edgeLayout {
 	if a.frameEdgesValid {
 		return a.frameEdges
 	}
-	return a.computeLayoutEdges()
+	return a.computeLayoutEdges(edgeLayout{})
 }
 
-func (a *App) computeLayoutEdges() edgeLayout {
+// computeLayoutEdges lays the edges out in the slices of l, a layout no
+// longer used.
+func (a *App) computeLayoutEdges(l edgeLayout) edgeLayout {
 	rest := sdl.FRect{W: float32(max(a.winW, 1)), H: float32(max(a.winH, 1))}
 	if a.presentation == nil && a.nativeInset > 0 {
 		// The system's tab bar, over the top of the window.
 		inset := float32(a.nativeInset)
 		rest.Y, rest.H = inset, max(rest.H-inset, 1)
 	}
-	var l edgeLayout
-	var floating []edgeItem // laid over the document once it is known
+	l = edgeLayout{panels: l.panels[:0], views: l.views[:0]}
+	var kept [4]edgeItem
+	floating := kept[:0] // laid over the document once it is known
 	for _, item := range a.edgeItemsMoving() {
 		if a.edgeFloats(item) {
 			floating = append(floating, item)

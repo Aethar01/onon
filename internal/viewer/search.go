@@ -651,12 +651,12 @@ func (a *App) drawHighlightQuads(renderer *sdl.Renderer, quads []mupdf.Quad, pag
 		mode = sdl.BlendModeAdd
 		bg.A = 0xa0
 	}
-	sdl.SetRenderDrawBlendMode(renderer, mode)
+	setRenderDrawBlendMode(renderer, mode)
 	for _, quad := range quads {
 		minX, minY, maxX, maxY := a.quadScreenBounds(quad, page, x, y)
 		fillRect(renderer, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(maxX - minX), H: float32(maxY - minY)}, bg)
 	}
-	sdl.SetRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
+	setRenderDrawBlendMode(renderer, sdl.BlendModeBlend)
 }
 
 func (a *App) searchStatusMessage() string {
@@ -667,11 +667,4 @@ func (a *App) searchStatusMessage() string {
 		return fmt.Sprintf("search /%s", a.search.query)
 	}
 	return fmt.Sprintf("match %d/%d /%s", a.search.current+1, len(a.search.order), a.search.query)
-}
-
-func (a *App) searchStatusCounter() string {
-	if a.search.query == "" || len(a.search.order) == 0 || a.search.current < 0 {
-		return ""
-	}
-	return fmt.Sprintf("[%d/%d]", a.search.current+1, len(a.search.order))
 }

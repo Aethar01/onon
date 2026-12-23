@@ -706,5 +706,5 @@ func (a *App) drawCaret(renderer *sdl.Renderer) {
 	st := a.style(config.ElementPageCursor)
 	// A space can be thin, and some fonts give characters no width at all.
 	width := max(maxX-minX, float64(a.px(3)))
-	a.drawBox(renderer, &st, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(width), H: float32(maxY - minY)})
+	a.drawBox(renderer, st, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(width), H: float32(maxY - minY)})
 }

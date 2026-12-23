@@ -51,26 +51,26 @@ func (a *App) captureDocument() {
 		if tex == nil {
 			return
 		}
-		sdl.SetTextureBlendMode(tex, sdl.BlendModeBlend)
+		setTextureBlendMode(tex, sdl.BlendModeBlend)
 	}
-	target := sdl.GetRenderTarget(r)
-	if !sdl.SetRenderTarget(r, tex) {
+	target := getRenderTarget(r)
+	if !setRenderTarget(r, tex) {
 		if tex != m.docSwitchTex {
 			sdl.DestroyTexture(tex)
 		}
 		a.dropDocumentSwitch()
 		return
 	}
-	sdl.SetRenderDrawColor(r, 0, 0, 0, 0)
-	sdl.RenderClear(r)
+	setRenderDrawColor(r, 0, 0, 0, 0)
+	renderClear(r)
 	rect := a.documentRect()
 	bg := a.backgroundColor()
-	_ = a.fillRect(r, rect, bg)
+	_ = fillRect(r, rect, bg)
 	loader, redraw, now, animating := a.loaderVisible, a.pendingRedraw, m.now, m.animating
 	m.now = time.Now() // as it is now, between frames
 	a.drawDocument(r)
 	a.loaderVisible, a.pendingRedraw, m.now, m.animating = loader, redraw, now, animating
-	sdl.SetRenderTarget(r, target)
+	setRenderTarget(r, target)
 	if oldTex != nil && oldTex != tex {
 		sdl.DestroyTexture(oldTex)
 	}
@@ -180,7 +180,7 @@ func (a *App) drawDocument(renderer *sdl.Renderer) {
 		return a.drawLayer(out, rect, func() error {
 			sdl.SetTextureAlphaModFloat(s.tex, float32(1-a.motion.fade))
 			full := sdl.FRect{W: float32(a.winW), H: float32(a.winH)}
-			sdl.RenderTexture(renderer, s.tex, nil, &full)
+			renderTexture(renderer, s.tex, nil, &full)
 			return nil
 		})
 	})

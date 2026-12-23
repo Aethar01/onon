@@ -143,9 +143,10 @@ type uiCanvasBody struct {
 	// regions are those drawBody last named, and extent how far below the
 	// body's top it drew, which scrollPx scrolls into it; all in output
 	// pixels.
-	regions  []uiRegion
-	extent   float64
-	scrollPx float64
+	regions   []uiRegion
+	extent    float64
+	bodyStyle config.Style // the element's, at full strength, while the body is drawn
+	scrollPx  float64
 	// fields are the text fields drawBody has drawn, and controls where
 	// it last drew its buttons and check boxes. focusOrder holds what it
 	// drew last that the keys can reach, in order, and focus the one they
@@ -790,7 +791,7 @@ func (a *App) drawUIViewContent(renderer *sdl.Renderer, view *uiView, rect sdl.F
 		baseline := int(box.Y) + a.modalListBaselineOffset(a.modalListRowHeight())
 		// The titles line up with the cells, past the rows' prefix.
 		left := int(math.Round(float64(box.X+padLeft))) + a.rowPrefix(view, items, int(rect.W*0.35)).width()
-		a.drawCells(renderer, view, titles, left, int(math.Round(float64(box.X+box.W-padRight))), baseline, a.styleFace(&st), a.textColor(&st, false), st.Bold.V)
+		a.drawCells(renderer, view, titles, left, int(math.Round(float64(box.X+box.W-padRight))), baseline, a.styleFace(st), a.textColor(st, false), st.Bold.V)
 	}
 	drawRows := func() error {
 		if len(items) == 0 {
@@ -805,7 +806,7 @@ func (a *App) drawUIViewContent(renderer *sdl.Renderer, view *uiView, rect sdl.F
 			_, _, _, left := a.viewInsets(view)
 			_, _, _, rowLeft := a.insets(a.style(config.ElementRow).Padding.V)
 			baselineOffset := a.modalListBaselineOffset(a.modalListRowHeight())
-			return a.drawText(renderer, empty, int(math.Round(float64(listRect.X+left+rowLeft))), int(listRect.Y)+a.uiViewHeadHeight(view)+baselineOffset, a.textColor(&st, false))
+			return a.drawText(renderer, empty, int(math.Round(float64(listRect.X+left+rowLeft))), int(listRect.Y)+a.uiViewHeadHeight(view)+baselineOffset, a.textColor(st, false))
 		}
 		return a.drawUIListItems(renderer, listRect, rows, view, items)
 	}
@@ -873,22 +874,22 @@ func (a *App) drawUIListItems(renderer *sdl.Renderer, rect sdl.FRect, rows int, 
 		}
 		st := a.style(element)
 		if item.button && element == config.ElementRowSelected {
-			st = a.selectedButtonStyle(st)
+			st = a.selectedButtonStyle()
 		}
 		box := a.viewRowBox(view, rowRect, y, rowHeight)
 		if element == config.ElementButton {
 			// a framed box within the row
 			inset := a.px(3)
-			a.drawBox(renderer, &st, sdl.FRect{X: box.X + inset, Y: box.Y + inset, W: box.W - 2*inset, H: box.H - 2*inset})
+			a.drawBox(renderer, st, sdl.FRect{X: box.X + inset, Y: box.Y + inset, W: box.W - 2*inset, H: box.H - 2*inset})
 		} else if element != config.ElementRowSelected {
-			a.drawBox(renderer, &st, box)
+			a.drawBox(renderer, st, box)
 		}
 		_, padRight, _, padLeft := a.insets(st.Padding.V)
-		face := a.styleFace(&st)
+		face := a.styleFace(st)
 		textX, textEnd := int(math.Round(float64(box.X+padLeft))), int(math.Round(float64(box.X+box.W-padRight)))
 		baseline := y + baselineOffset
 		if item.heading {
-			if err := a.drawTextFace(renderer, truncateText(face, item.text, textEnd-textX), textX, baseline, a.textColor(&st, false), st.Bold.V); err != nil {
+			if err := a.drawTextFace(renderer, truncateText(face, item.text, textEnd-textX), textX, baseline, a.textColor(st, false), st.Bold.V); err != nil {
 				return err
 			}
 			return nil
@@ -900,16 +901,17 @@ func (a *App) drawUIListItems(renderer *sdl.Renderer, rect sdl.FRect, rows int, 
 			size := float32(a.uiLineHeight())
 			box := sdl.FRect{X: float32(textX), Y: float32(y) + (float32(rowHeight)-size)/2, W: size, H: size}
 			if item.swatch != nil {
-				swatchStyle := a.style(config.ElementSwatch)
+				swatchStyle := &a.rowStyle
+				*swatchStyle = *a.style(config.ElementSwatch)
 				swatchStyle.Fill.V = *item.swatch
-				a.drawBox(renderer, &swatchStyle, box)
+				a.drawBox(renderer, swatchStyle, box)
 			}
 			box.X += float32(prefix.swatch)
 			if item.checkbox {
 				a.drawCheckbox(renderer, box, item.checked, false)
 			}
 			if item.key != "" {
-				if err := a.drawText(renderer, a.truncateModalListText(item.key, prefix.key), textX+prefix.swatch+prefix.checkbox, baseline, a.textColor(&st, true)); err != nil {
+				if err := a.drawText(renderer, a.truncateModalListText(item.key, prefix.key), textX+prefix.swatch+prefix.checkbox, baseline, a.textColor(st, true)); err != nil {
 					return err
 				}
 			}
@@ -917,7 +919,7 @@ func (a *App) drawUIListItems(renderer *sdl.Renderer, rect sdl.FRect, rows int, 
 			// Markers take a column of their own, so the text of rows
 			// with and without one lines up.
 			if item.marker != "" {
-				if err := a.drawText(renderer, item.marker, textX, baseline, a.textColor(&st, true)); err != nil {
+				if err := a.drawText(renderer, item.marker, textX, baseline, a.textColor(st, true)); err != nil {
 					return err
 				}
 			}
@@ -928,11 +930,11 @@ func (a *App) drawUIListItems(renderer *sdl.Renderer, rect sdl.FRect, rows int, 
 		if edit := view.rowEdit; edit != nil && edit.row == item.index {
 			// The row's value is the text being typed.
 			label := truncateText(face, text, textEnd-textX)
-			if err := a.drawRowText(renderer, item, label, textX, baseline, face, &st); err != nil {
+			if err := a.drawRowText(renderer, item, label, textX, baseline, face, st); err != nil {
 				return err
 			}
 			labelEnd := textX + measureText(face, label)
-			a.drawRowEdit(renderer, view, &st, face, labelEnd+a.ipx(12), textEnd, baseline)
+			a.drawRowEdit(renderer, view, st, face, labelEnd+a.ipx(12), textEnd, baseline)
 			return nil
 		}
 		secondary := item.secondary
@@ -949,14 +951,14 @@ func (a *App) drawUIListItems(renderer *sdl.Renderer, rect sdl.FRect, rows int, 
 			textWidth -= secondaryWidth + a.ipx(12)
 		}
 		if len(view.columns) > 0 && item.cells != nil {
-			a.drawCells(renderer, view, item.cells, textX, textEnd, baseline, face, a.textColor(&st, false), st.Bold.V)
+			a.drawCells(renderer, view, item.cells, textX, textEnd, baseline, face, a.textColor(st, false), st.Bold.V)
 			return nil
 		}
-		if err := a.drawRowText(renderer, item, truncateText(face, text, textWidth), textX, baseline, face, &st); err != nil {
+		if err := a.drawRowText(renderer, item, truncateText(face, text, textWidth), textX, baseline, face, st); err != nil {
 			return err
 		}
 		if secondary != "" {
-			if err := a.drawText(renderer, secondary, textEnd-secondaryWidth, baseline, a.textColor(&st, true)); err != nil {
+			if err := a.drawText(renderer, secondary, textEnd-secondaryWidth, baseline, a.textColor(st, true)); err != nil {
 				return err
 			}
 		}
@@ -993,20 +995,20 @@ func (a *App) drawUIListItems(renderer *sdl.Renderer, rect sdl.FRect, rows int, 
 				press := a.pressLayer(tweenKey{kind: "selection press", view: view}, view.pressed,
 					a.viewAnim(view, config.MotionSelection, config.MomentPress), ctx)
 				if !leaving && in == restLayer && press == restLayer && !rowsMove {
-					a.drawBox(renderer, &st, box)
+					a.drawBox(renderer, st, box)
 					break
 				}
 				if leaving {
 					if was := slices.IndexFunc(items, func(r uiRow) bool { return r.index == prev }); was >= 0 {
 						wasBox := a.viewRowBox(view, rect, rowY(float64(was)), rowHeight)
 						_ = a.drawLayer(rowLayer(was), wasBox, func() error {
-							return a.drawLayer(out, wasBox, func() error { a.drawBox(renderer, &st, wasBox); return nil })
+							return a.drawLayer(out, wasBox, func() error { a.drawBox(renderer, st, wasBox); return nil })
 						})
 					}
 				}
 				_ = a.drawLayer(rowLayer(index), box, func() error {
 					return a.drawLayer(in, box, func() error {
-						return a.drawLayer(press, box, func() error { a.drawBox(renderer, &st, box); return nil })
+						return a.drawLayer(press, box, func() error { a.drawBox(renderer, st, box); return nil })
 					})
 				})
 				break
@@ -1054,8 +1056,9 @@ func (a *App) drawUIListItems(renderer *sdl.Renderer, rect sdl.FRect, rows int, 
 // selectedButtonStyle is a selected button row's style: the selected row's
 // band, with the button's weight and, unless the theme colours selected
 // text itself, its colour, so a button stays one when selected.
-func (a *App) selectedButtonStyle(selected config.Style) config.Style {
-	button := a.style(config.ElementButton)
+func (a *App) selectedButtonStyle() *config.Style {
+	selected, button := &a.selectedButton, a.style(config.ElementButton)
+	*selected = *a.style(config.ElementRowSelected)
 	selected.Bold = button.Bold
 	if !a.config.Theme.Elements[config.ElementRowSelected].Text.Set {
 		selected.Text = button.Text
@@ -1167,8 +1170,8 @@ func (a *App) listContentWidth(view *uiView) int {
 	rowStyle := a.style(config.ElementRow)
 	_, rowRight, _, rowLeft := a.insets(rowStyle.Padding.V)
 	headingStyle := a.style(config.ElementHeading)
-	headingFace := a.styleFace(&headingStyle)
-	rowFace := a.styleFace(&rowStyle)
+	headingFace := a.styleFace(headingStyle)
+	rowFace := a.styleFace(rowStyle)
 	detailGap := a.ipx(32)
 	widest := 0
 	cells := make([]int, len(view.columns))
@@ -1208,7 +1211,7 @@ func (a *App) listContentWidth(view *uiView) int {
 		st := a.style(config.ElementHeader)
 		_, right, _, left := a.insets(st.Padding.V)
 		title, detail := view.headerText(a, len(view.rows))
-		w := int(math.Ceil(float64(left+right))) + measureText(a.styleFace(&st), title)
+		w := int(math.Ceil(float64(left+right))) + measureText(a.styleFace(st), title)
 		if detail != "" {
 			w += a.ipx(st.Gap.V) + measureText(a.fontFace, detail)
 		}
