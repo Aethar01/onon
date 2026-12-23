@@ -235,11 +235,11 @@ onon.theme = onon.options.theme
 	if theme.Elements[ElementHint].Shape.V.Func == nil {
 		t.Fatal("the hint's shape function was lost")
 	}
-	// A preset sets no element overrides, so its plain table has none.
-	if tbl := luaThemeTable(rt.state, mustPreset(t, "birch")).RawGetString("elements").(*lua.LTable); tbl.Len() != 0 {
+	// A preset that sets no element overrides has none in its plain table.
+	if tbl := luaThemeTable(rt.state, mustPreset(t, "moss")).RawGetString("elements").(*lua.LTable); tbl.Len() != 0 {
 		t.Fatal("a preset's elements table should be empty")
 	}
-	if key, _ := luaThemeTable(rt.state, mustPreset(t, "birch")).RawGetString("elements").(*lua.LTable).Next(lua.LNil); key != lua.LNil {
+	if key, _ := luaThemeTable(rt.state, mustPreset(t, "moss")).RawGetString("elements").(*lua.LTable).Next(lua.LNil); key != lua.LNil {
 		t.Fatalf("a preset's elements table holds %v", key)
 	}
 }
@@ -587,5 +587,20 @@ end
 	want := "plain foreground false|coloured accent false|options muted true|both accent true|bold accent true"
 	if got := strings.Join(canvas.calls, "|"); got != want {
 		t.Fatalf("text drawn as %q, want %q", got, want)
+	}
+}
+
+func TestBuiltInThemesMarkNotesTheirOwnWay(t *testing.T) {
+	seen := map[string]string{}
+	for _, name := range ThemeNames() {
+		theme, _ := Preset(name)
+		st := theme.Style(ElementNoteMark)
+		if _, err := ParsePath(st.Shape.V.Path); err != nil || st.Shape.V.Kind != "path" {
+			t.Errorf("%s: mark %+v: %v", name, st.Shape.V, err)
+		}
+		if other := seen[st.Shape.V.Path]; other != "" {
+			t.Errorf("%s and %s have the same mark", name, other)
+		}
+		seen[st.Shape.V.Path] = name
 	}
 }
