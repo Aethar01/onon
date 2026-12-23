@@ -270,6 +270,7 @@ type editBox struct {
 	face                 font.Face
 	x, y, width, lines   int
 	scroll               *[2]int
+	last                 *textLayout // as it was last drawn, whose memory this takes
 	focused              bool
 	textColor, phColor   color.RGBA
 	compositionColor     config.Color
@@ -281,7 +282,7 @@ type editBox struct {
 func (a *App) drawEditBox(renderer *sdl.Renderer, b editBox) textLayout {
 	multiline := b.lines > 1
 	display, composeStart, composeLen := a.compose(b.input, b.display)
-	l := textLayout{face: b.face, lines: layoutLines(b.face, display, b.width, multiline), lineHeight: faceLineHeight(b.face)}
+	l := textLayout{face: b.face, lines: layoutLines(b.last.lines, b.face, display, b.width, multiline), lineHeight: faceLineHeight(b.face)}
 	cursorX, _ := l.at(b.input.Cursor)
 	if multiline {
 		line := l.line(b.input.Cursor)
@@ -354,7 +355,7 @@ func (c *elementCanvas) Input(id string, x, y, w float64, o config.InputOptions)
 	f.layout = a.drawEditBox(renderer, editBox{
 		input: &f.input, display: f.display(), placeholder: o.Placeholder, face: face,
 		x: left, y: int(math.Round(float64(rect.Y + padTop))), width: int(rect.X+rect.W-padRight) - left, lines: f.lines,
-		scroll: &f.scroll, focused: focused, textColor: a.textColor(st, false), phColor: a.textColor(st, true),
+		scroll: &f.scroll, last: &f.layout, focused: focused, textColor: a.textColor(st, false), phColor: a.textColor(st, true),
 		compositionColor: st.Text.V, cursor: tweenKey{kind: "cursor", view: view, text: id + "\x00" + f.input.Value},
 	})
 	c.restoreClip()
@@ -398,7 +399,7 @@ func (a *App) drawPromptHeader(renderer *sdl.Renderer, view *uiView, rect sdl.FR
 	view.promptRect = sdl.FRect{X: float32(x), Y: top, W: float32(max(1, end-x)), H: float32(height)}
 	view.promptLayout = a.drawEditBox(renderer, editBox{
 		input: &view.promptInput, display: view.promptInput.Value, face: a.fontFace,
-		x: x, y: textTop, width: max(1, end-x), lines: 1, scroll: &view.promptScroll,
+		x: x, y: textTop, width: max(1, end-x), lines: 1, scroll: &view.promptScroll, last: &view.promptLayout,
 		focused:   a.keyView() == view && view.promptFocused(),
 		textColor: a.textColor(st, false), phColor: a.textColor(st, true), compositionColor: st.Text.V,
 		cursor: tweenKey{kind: "cursor", view: view, text: view.promptInput.Value},

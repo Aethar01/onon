@@ -145,7 +145,10 @@ type uiCanvasBody struct {
 	// pixels.
 	regions   []uiRegion
 	extent    float64
-	bodyStyle config.Style // the element's, at full strength, while the body is drawn
+	canvas    elementCanvas // the body's, while it is drawn
+	drawRows  func()        // draws the rows on it
+	rowsErr   error         // of drawRows
+	bodyStyle config.Style  // the element's, at full strength, while the body is drawn
 	scrollPx  float64
 	// fields are the text fields drawBody has drawn, and controls where
 	// it last drew its buttons and check boxes. focusOrder holds what it
@@ -793,31 +796,33 @@ func (a *App) drawUIViewContent(renderer *sdl.Renderer, view *uiView, rect sdl.F
 		left := int(math.Round(float64(box.X+padLeft))) + a.rowPrefix(view, items, int(rect.W*0.35)).width()
 		a.drawCells(renderer, view, titles, left, int(math.Round(float64(box.X+box.W-padRight))), baseline, a.styleFace(st), a.textColor(st, false), st.Bold.V)
 	}
-	drawRows := func() error {
-		if len(items) == 0 {
-			if view.drawBody != nil {
-				return nil // a view that draws its body has no rows to miss
-			}
-			empty := "No items"
-			if view.empty != nil {
-				empty = view.empty(a, view)
-			}
-			st := a.style(config.ElementRowDisabled)
-			_, _, _, left := a.viewInsets(view)
-			_, _, _, rowLeft := a.insets(a.style(config.ElementRow).Padding.V)
-			baselineOffset := a.modalListBaselineOffset(a.modalListRowHeight())
-			return a.drawText(renderer, empty, int(math.Round(float64(listRect.X+left+rowLeft))), int(listRect.Y)+a.uiViewHeadHeight(view)+baselineOffset, a.textColor(st, false))
-		}
-		return a.drawUIListItems(renderer, listRect, rows, view, items)
-	}
 	var err error
 	if view.drawBody != nil {
-		err = a.drawViewBody(renderer, view, a.uiViewBody(view), drawRows)
+		err = a.drawViewBody(renderer, view, a.uiViewBody(view))
 	} else {
-		err = drawRows()
+		err = a.drawViewRows(renderer, view, listRect, rows, items)
 	}
 	a.drawViewScrollbar(renderer, view)
 	return err
+}
+
+// drawViewRows draws a view's rows, or that it has none.
+func (a *App) drawViewRows(renderer *sdl.Renderer, view *uiView, rect sdl.FRect, rows int, items []uiRow) error {
+	if len(items) > 0 {
+		return a.drawUIListItems(renderer, rect, rows, view, items)
+	}
+	if view.drawBody != nil {
+		return nil // a view that draws its body has no rows to miss
+	}
+	empty := "No items"
+	if view.empty != nil {
+		empty = view.empty(a, view)
+	}
+	st := a.style(config.ElementRowDisabled)
+	_, _, _, left := a.viewInsets(view)
+	_, _, _, rowLeft := a.insets(a.style(config.ElementRow).Padding.V)
+	baselineOffset := a.modalListBaselineOffset(a.modalListRowHeight())
+	return a.drawText(renderer, empty, int(math.Round(float64(rect.X+left+rowLeft))), int(rect.Y)+a.uiViewHeadHeight(view)+baselineOffset, a.textColor(st, false))
 }
 
 func (a *App) drawUIListItems(renderer *sdl.Renderer, rect sdl.FRect, rows int, view *uiView, items []uiRow) error {

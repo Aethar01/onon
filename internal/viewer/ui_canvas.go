@@ -449,7 +449,7 @@ func textureFromPremultipliedRGBA(renderer *sdl.Renderer, rgba *image.RGBA) (*sd
 	}
 	// image.RGBA's pixels are premultiplied.
 	if !setTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
-		sdl.DestroyTexture(tex)
+		destroyTexture(tex)
 		return nil, sdlError("set texture blend mode")
 	}
 	return tex, nil
@@ -618,7 +618,7 @@ func (a *App) canvasRendersUnasked() bool {
 
 // addCanvasRenders adds the thumbnails and tiles canvases drew to those
 // wanted, on screen and kept from eviction.
-func (a *App) addCanvasRenders(wanted, onScreen, protected map[tileKey]bool) {
+func (a *App) addCanvasRenders(wanted, onScreen, protected tileSet) {
 	for page := range a.canvas.thumbs {
 		key := thumbnailKey(page)
 		wanted[key], onScreen[key], protected[key] = true, true, true
@@ -677,7 +677,7 @@ func (c *elementCanvas) pageArea(page int, box sdl.FRect, area config.PageArea) 
 		}
 	}
 	if drawTiles == nil {
-		drawTiles = a.cache.pageTiles(page, version)
+		drawTiles = a.cache.pageTiles(nil, page, version)
 	}
 	a.withClip(c.renderer, box, func() error {
 		for _, tile := range drawTiles {
@@ -746,24 +746,33 @@ func (a *App) viewUnderPointer() *uiView {
 // If the function fails, the error is reported once, the rows are drawn in
 // its place, and it is not called again until the configuration changes.
 // A function that returns true is drawn again on the next frame.
-func (a *App) drawViewBody(renderer *sdl.Renderer, view *uiView, body sdl.FRect, drawRows func() error) error {
-	if a.themeErrors[view] {
-		return drawRows()
+func (a *App) drawViewBody(renderer *sdl.Renderer, view *uiView, body sdl.FRect) error {
+	if view.drawRows == nil {
+		view.drawRows = func() {
+			rect, rows := view.frameGeometry(a)
+			view.rowsErr = a.drawViewRows(view.canvas.renderer, view, rect, rows, view.visibleRows())
+		}
 	}
+	if a.themeErrors[view] {
+		view.canvas.renderer = renderer
+		view.drawRows()
+		return view.rowsErr
+	}
+	view.rowsErr = nil
 	// The body is drawn at full strength, the panel's opacity being for
 	// the panel's own box.
 	st := &view.bodyStyle
 	*st = *a.style(view.element)
 	st.Opacity.V = 1
-	var rowsErr error
 	// A view gliding to another size draws its body as it will be there,
 	// cut to what the frame shows of it now.
 	clip := body
 	body = a.uiViewLaidOutBody(view)
 	box := pixelRect(body)
 	box.Y -= int32(math.Round(view.scrollPx))
-	canvas := &elementCanvas{
-		app: a, renderer: renderer, style: st, box: box, drawDefault: func() { rowsErr = drawRows() },
+	canvas := &view.canvas
+	*canvas = elementCanvas{
+		app: a, renderer: renderer, style: st, box: box, drawDefault: view.drawRows,
 		view: view, pointerOver: a.viewUnderPointer() == view,
 	}
 	view.regions = view.regions[:0]
@@ -792,7 +801,7 @@ func (a *App) drawViewBody(renderer *sdl.Renderer, view *uiView, body sdl.FRect,
 	}
 	view.extent = canvas.extent
 	view.scrollPx = clampFloat(view.scrollPx, 0, math.Max(0, view.extent-float64(body.H)))
-	return rowsErr
+	return view.rowsErr
 }
 
 // panelOutline is the outline of the canvas's view's panel, in the window,

@@ -54,8 +54,10 @@ type renderService struct {
 	tileKeys           []tileKey // the keys of both, as of the last time they changed
 	tileKeysVisible    int       // how many of tileKeys are of visible tiles
 	tileKeysFor        *renderWorker
-	onScreenTiles      map[tileKey]bool
-	trimCachesAt       time.Time // when to trim the caches unless the view changes; zero once done
+	wantedTiles        tileSet
+	onScreenTiles      tileSet
+	overviewRenders    [2][]overviewRender // the thumbnails the overview wants: on screen, and near
+	trimCachesAt       time.Time           // when to trim the caches unless the view changes; zero once done
 }
 
 func (a *App) initRenderWorker() {

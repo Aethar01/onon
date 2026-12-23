@@ -47,12 +47,13 @@ type textLayout struct {
 }
 
 // layoutLines lays s out: on one line, or broken at newlines and between
-// words to at most width pixels in face.
-func layoutLines(face font.Face, s string, width int, multiline bool) []textLine {
+// words to at most width pixels in face. It has the memory of lines, those
+// there were before.
+func layoutLines(lines []textLine, face font.Face, s string, width int, multiline bool) []textLine {
+	lines = lines[:0]
 	if !multiline {
-		return []textLine{{text: s, end: utf8.RuneCountInString(s)}}
+		return append(lines, textLine{text: s, end: utf8.RuneCountInString(s)})
 	}
-	var lines []textLine
 	offset := 0
 	for para := range strings.SplitSeq(s, "\n") {
 		runes := []rune(para)

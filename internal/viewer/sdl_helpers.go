@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"unsafe"
 
 	"onon/internal/cache"
 	"onon/internal/config"
@@ -437,18 +436,18 @@ func textureFromNRGBA(renderer *sdl.Renderer, img *image.NRGBA) (*sdl.Texture, e
 }
 
 func textureFromPixels(renderer *sdl.Renderer, w, h int, pix []byte, stride int) (*sdl.Texture, error) {
-	tex := sdl.CreateTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, int32(w), int32(h))
+	tex := createTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, int32(w), int32(h))
 	if tex == nil {
 		return nil, sdlError("create texture")
 	}
 	if len(pix) > 0 {
-		if !sdl.UpdateTexture(tex, nil, unsafe.Pointer(&pix[0]), int32(stride)) {
-			sdl.DestroyTexture(tex)
+		if !updateTexture(tex, nil, pix, stride) {
+			destroyTexture(tex)
 			return nil, sdlError("update texture")
 		}
 	}
 	if !setTextureBlendMode(tex, sdl.BlendModeBlend) {
-		sdl.DestroyTexture(tex)
+		destroyTexture(tex)
 		return nil, sdlError("set texture blend mode")
 	}
 	return tex, nil
@@ -498,7 +497,7 @@ func textTexture(renderer *sdl.Renderer, face font.Face, s string) (*sdl.Texture
 	// The drawer leaves premultiplied pixels, which blended as straight
 	// alpha would darken every anti-aliased edge a second time.
 	if !setTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
-		sdl.DestroyTexture(tex)
+		destroyTexture(tex)
 		return nil, 0, 0, 0, sdlError("set texture blend mode")
 	}
 	return tex, width, height, ascent, nil
@@ -653,8 +652,10 @@ func (c *textTextureCache) noteSeen(key textTextureKey) bool {
 		delete(c.seen, key)
 		return true
 	}
-	if c.seen == nil || len(c.seen) >= maxTextTextureCacheEntries {
+	if c.seen == nil {
 		c.seen = make(map[textTextureKey]struct{}, 64)
+	} else if len(c.seen) >= maxTextTextureCacheEntries {
+		clear(c.seen)
 	}
 	c.seen[key] = struct{}{}
 	return false
@@ -682,6 +683,7 @@ func (c *textTextureCache) clear() {
 }
 
 func (s *sdlState) clearTextTextureCache() {
+	truncations = nil // which hold their faces
 	s.textCache.clear()
 	s.glyphAtlas.clear()
 }
@@ -697,7 +699,7 @@ func (s *sdlState) Close() {
 	s.closeUIFonts()
 	s.destroyCursors()
 	if s.autoscrollMarker != nil {
-		sdl.DestroyTexture(s.autoscrollMarker)
+		destroyTexture(s.autoscrollMarker)
 		s.autoscrollMarker = nil
 	}
 	if s.renderer != nil {

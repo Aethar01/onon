@@ -4,7 +4,6 @@ import (
 	"image"
 	"image/color"
 	"unicode/utf8"
-	"unsafe"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
 	"golang.org/x/image/font"
@@ -85,16 +84,16 @@ func (a *glyphAtlas) faceEntry(face font.Face) *atlasFace {
 }
 
 func (a *glyphAtlas) newPage(renderer *sdl.Renderer) (int, error) {
-	tex := sdl.CreateTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, glyphAtlasSize, glyphAtlasSize)
+	tex := createTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, glyphAtlasSize, glyphAtlasSize)
 	if tex == nil {
 		return -1, sdlError("create glyph atlas")
 	}
 	if !setTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
-		sdl.DestroyTexture(tex)
+		destroyTexture(tex)
 		return -1, sdlError("set glyph atlas blend mode")
 	}
-	if !sdl.SetTextureScaleMode(tex, sdl.ScaleModeNearest) {
-		sdl.DestroyTexture(tex)
+	if !setTextureScaleMode(tex, sdl.ScaleModeNearest) {
+		destroyTexture(tex)
 		return -1, sdlError("set glyph atlas scale mode")
 	}
 	a.pages = append(a.pages, glyphAtlasPage{
@@ -196,7 +195,7 @@ func (a *glyphAtlas) rasterGlyph(renderer *sdl.Renderer, face font.Face, r rune)
 		}
 	}
 	dstRect := sdl.Rect{X: int32(px), Y: int32(py), W: int32(w), H: int32(h)}
-	if !sdl.UpdateTexture(a.pages[pageIdx].tex, &dstRect, unsafe.Pointer(&pix[0]), int32(w*4)) {
+	if !updateTexture(a.pages[pageIdx].tex, &dstRect, pix, w*4) {
 		return atlasGlyph{}, sdlError("update glyph atlas")
 	}
 	const inv = 1.0 / float32(glyphAtlasSize)

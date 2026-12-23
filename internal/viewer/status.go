@@ -223,9 +223,10 @@ func (a *App) promptTextLayout(p promptLayout) textLayout {
 	display, _ := a.inputDisplay()
 	display, _, _ = a.compose(&a.input, display)
 	top, bottom := a.statusTextSpan(p.baseline)
+	a.promptLines = layoutLines(a.promptLines, a.fontFace, display, 0, false)
 	return textLayout{
 		face:       a.fontFace,
-		lines:      layoutLines(a.fontFace, display, 0, false),
+		lines:      a.promptLines,
 		x:          float32(a.promptOrigin() + measureText(a.fontFace, a.inputPrefix())),
 		y:          float32(top),
 		lineHeight: bottom - top,
@@ -378,29 +379,28 @@ func (a *App) formatStatusBar(template string) string {
 		b = append(b, template[i])
 		i++
 	}
-	return a.statusText.text(template, b)
+	return a.statusText.text(b)
 }
 
-// statusText keeps what each of the status bar's templates was last
-// formatted to.
+// statusText keeps the texts the status bar's templates were formatted to,
+// so that only one not seen lately is made.
 type statusText struct {
 	buffer []byte
-	last   map[string]string
+	texts  map[string]string
 }
 
-// text is b, the text of template, as a string.
-func (s *statusText) text(template string, b []byte) string {
+// text is b as a string.
+func (s *statusText) text(b []byte) string {
 	s.buffer = b
-	last, ok := s.last[template]
-	if ok && last == string(b) {
-		return last
+	text, ok := s.texts[string(b)]
+	if !ok {
+		if s.texts == nil || len(s.texts) >= 256 {
+			s.texts = map[string]string{}
+		}
+		text = string(b)
+		s.texts[text] = text
 	}
-	if s.last == nil || !ok && len(s.last) >= 16 {
-		s.last = map[string]string{} // those of a config since changed go
-	}
-	last = string(b)
-	s.last[template] = last
-	return last
+	return text
 }
 
 // appendStatusToken appends the value of the status bar token {name} to b,

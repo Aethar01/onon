@@ -223,6 +223,7 @@ type sdlState struct {
 	frameStatus      statusLayout
 	frameStatusValid bool
 	statusText       statusText
+	promptLines      []textLine // of the prompt in the status bar, as last drawn
 	frameEdges       edgeLayout
 	edgesMoving      []edgeItem // what edgeItemsMoving last gave, kept to save allocating it
 	frameEdgesValid  bool

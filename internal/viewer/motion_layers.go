@@ -241,21 +241,19 @@ func (a *App) layerTexture(depth int, w, h int32) *sdl.Texture {
 	}
 	tex := m.layers[depth]
 	if tex != nil {
-		var tw, th float32
-		sdl.GetTextureSize(tex, &tw, &th)
-		if int32(tw) >= w && int32(th) >= h {
+		if tex.W >= w && tex.H >= h {
 			return tex
 		}
-		w, h = max(w, int32(tw)), max(h, int32(th))
-		sdl.DestroyTexture(tex)
+		w, h = max(w, tex.W), max(h, tex.H)
+		destroyTexture(tex)
 	}
-	tex = sdl.CreateTexture(a.renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
+	tex = createTexture(a.renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
 	if tex == nil {
 		m.layers[depth] = nil
 		return nil
 	}
 	setTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied)
-	sdl.SetTextureScaleMode(tex, sdl.ScaleModeLinear)
+	setTextureScaleMode(tex, sdl.ScaleModeLinear)
 	m.layers[depth] = tex
 	return tex
 }
@@ -272,18 +270,21 @@ func (a *App) releaseLayers() {
 	}
 	for _, tex := range m.layers {
 		if tex != nil {
-			sdl.DestroyTexture(tex)
+			destroyTexture(tex)
 		}
 	}
 	m.layers = nil
 }
+
+// fadedBy is fade with a further fade to opacity within it.
+func fadedBy(fade, opacity float64) float64 { return 1 - (1-fade)*max(0, min(1, opacity)) }
 
 // faded runs draw with what it draws faded to opacity, within any fade
 // already in place.
 func (a *App) faded(opacity float64, draw func() error) error {
 	m := &a.motion
 	old := m.fade
-	m.fade = 1 - (1-old)*max(0, min(1, opacity))
+	m.fade = fadedBy(old, opacity)
 	defer func() { m.fade = old }()
 	return draw()
 }
@@ -309,11 +310,19 @@ func (a *App) drawScaledPanel(renderer *sdl.Renderer, l layer, rect sdl.FRect, d
 			X: cx + (b.rect.X-cx)*float32(kx) + float32(l.dx), Y: cy + (b.rect.Y-cy)*float32(ky) + float32(l.dy),
 			W: b.rect.W * float32(kx), H: b.rect.H * float32(ky),
 		}
-		st := b.st
-		for i := range st.Radius.V {
-			st.Radius.V[i] *= k
+		// Its corners are rounded to a quarter of a pixel, so that a panel
+		// growing takes a few masks, there the next time it does, rather
+		// than one for every frame.
+		st := &m.borderStyle
+		*st = b.st
+		for i, radius := range st.Radius.V {
+			quarter := 1 / (4 * float64(a.px(1)))
+			st.Radius.V[i] = math.Round(radius*k/quarter) * quarter
 		}
-		_ = a.faded(l.opacity, func() error { a.drawBoxParts(renderer, &st, r, boxBorder); return nil })
+		fade := m.fade
+		m.fade = fadedBy(fade, l.opacity)
+		a.drawBoxParts(renderer, st, r, boxBorder)
+		m.fade = fade
 	}
 	m.borders = m.borders[:0]
 	return err

@@ -121,7 +121,7 @@ func (a *App) drawRowEdit(renderer *sdl.Renderer, view *uiView, st *config.Style
 	f.rect = sdl.FRect{X: float32(x), Y: float32(top), W: float32(width), H: float32(lineHeight)}
 	f.layout = a.drawEditBox(renderer, editBox{
 		input: &f.input, display: display, face: face,
-		x: end - textW, y: top, width: max(1, textW), lines: 1, scroll: &f.scroll,
+		x: end - textW, y: top, width: max(1, textW), lines: 1, scroll: &f.scroll, last: &f.layout,
 		focused: a.keyView() == view, textColor: textColor, phColor: mutedColor,
 		compositionColor: st.Text.V,
 		cursor:           tweenKey{kind: "cursor", view: view, text: rowEditField + f.input.Value},

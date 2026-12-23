@@ -3,6 +3,7 @@ package viewer
 import (
 	"fmt"
 	"image"
+	"maps"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -45,27 +46,46 @@ type renderWorker struct {
 	requests   chan renderRequest
 	updates    chan renderUpdate
 	generation atomic.Int32
-	wanted     atomic.Value
-	visible    atomic.Value
 
-	mu    sync.Mutex
-	queue []renderRequest
+	mu              sync.Mutex
+	queue           []renderRequest
+	wanted, visible tileSet // nil until they are set
 
 	imageMu     sync.Mutex
 	imageBounds map[int][]mupdf.Rect
 }
 
 type renderSlot struct {
-	renderer  *mupdf.Renderer
-	rendering atomic.Pointer[tileKey] // nil when idle
+	renderer *mupdf.Renderer
+
+	mu        sync.Mutex
+	key       tileKey // of the tile being rendered
+	rendering bool
 }
 
 func (s *renderSlot) active() (tileKey, bool) {
-	key := s.rendering.Load()
-	if key == nil {
-		return tileKey{}, false
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.key, s.rendering
+}
+
+func (s *renderSlot) setActive(key tileKey, rendering bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.key, s.rendering = key, rendering
+}
+
+// tileSet is a set of tiles. The view's change as it scrolls, so they are
+// emptied and filled again rather than made anew, and the worker has copies.
+type tileSet map[tileKey]bool
+
+// emptied is s with nothing in it, made if there is none.
+func (s tileSet) emptied() tileSet {
+	if s == nil {
+		return tileSet{}
 	}
-	return *key, true
+	clear(s)
+	return s
 }
 
 func (s *renderSlot) cancel() {
@@ -157,8 +177,11 @@ func (w *renderWorker) SetGeneration(generation int) {
 
 // SetWanted replaces the set of tiles worth rendering and cancels a render
 // in progress that is no longer among them.
-func (w *renderWorker) SetWanted(keys map[tileKey]bool) {
-	w.wanted.Store(keys)
+func (w *renderWorker) SetWanted(keys tileSet) {
+	w.mu.Lock()
+	w.wanted = w.wanted.emptied()
+	maps.Copy(w.wanted, keys)
+	w.mu.Unlock()
 	for _, slot := range w.slots {
 		if key, ok := slot.active(); ok && !keys[key] {
 			slot.cancel()
@@ -167,12 +190,15 @@ func (w *renderWorker) SetWanted(keys map[tileKey]bool) {
 }
 
 // SetVisible replaces the set of on-screen tiles, which render first.
-func (w *renderWorker) SetVisible(keys map[tileKey]bool) {
-	w.visible.Store(keys)
+func (w *renderWorker) SetVisible(keys tileSet) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.visible = w.visible.emptied()
+	maps.Copy(w.visible, keys)
 }
 
 // CancelNotVisible cancels renders of tiles outside visible and returns them.
-func (w *renderWorker) CancelNotVisible(visible map[tileKey]bool) []tileKey {
+func (w *renderWorker) CancelNotVisible(visible tileSet) []tileKey {
 	var cancelled []tileKey
 	for _, slot := range w.slots {
 		if key, ok := slot.active(); ok && !visible[key] {
@@ -223,8 +249,7 @@ func (w *renderWorker) requestWanted(req renderRequest, gen int) bool {
 	if req.generation != gen {
 		return false
 	}
-	wanted, ok := w.wanted.Load().(map[tileKey]bool)
-	return !ok || wanted[req.key]
+	return w.wanted == nil || w.wanted[req.key]
 }
 
 func (w *renderWorker) run(slot *renderSlot) {
@@ -235,12 +260,12 @@ func (w *renderWorker) run(slot *renderSlot) {
 			return
 		}
 		slot.renderer.Arm()
-		slot.rendering.Store(&req.key)
+		slot.setActive(req.key, true)
 		rendered, err := slot.renderer.Render(req.key.page, req.scale, req.rect, req.aaLevel)
 		if err == nil && req.altColors {
 			remapPageColors(rendered.Image, req.altBackground, req.altForeground, w.keptImageRects(req, rendered))
 		}
-		slot.rendering.Store(nil)
+		slot.setActive(req.key, false)
 		var links []mupdf.Link
 		var annots []mupdf.Annotation
 		if err == nil && req.links {
@@ -308,13 +333,11 @@ func (w *renderWorker) keptImageRects(req renderRequest, rendered *mupdf.Rendere
 
 func (w *renderWorker) popNextRequest(queue []renderRequest) (renderRequest, []renderRequest, bool) {
 	gen := int(w.generation.Load())
-	wanted, hasWanted := w.wanted.Load().(map[tileKey]bool)
-	visible, hasVisible := w.visible.Load().(map[tileKey]bool)
 	priority := func(req renderRequest) int {
-		if !hasVisible {
+		if w.visible == nil {
 			return req.priority
 		}
-		if visible[req.key] {
+		if w.visible[req.key] {
 			return 0
 		}
 		if req.priority <= 0 {
@@ -325,7 +348,7 @@ func (w *renderWorker) popNextRequest(queue []renderRequest) (renderRequest, []r
 	best := -1
 	bestPrio := 0
 	for i, req := range queue {
-		if req.generation != gen || (hasWanted && !wanted[req.key]) {
+		if !w.requestWanted(req, gen) {
 			continue
 		}
 		p := priority(req)

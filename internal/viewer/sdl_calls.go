@@ -34,6 +34,10 @@ var (
 	sdlSetTextureBlendMode    = sdlFunction("SDL_SetTextureBlendMode")
 	sdlSetTextureColorMod     = sdlFunction("SDL_SetTextureColorMod")
 	sdlSetTextureAlphaMod     = sdlFunction("SDL_SetTextureAlphaMod")
+	sdlSetTextureScaleMode    = sdlFunction("SDL_SetTextureScaleMode")
+	sdlCreateTexture          = sdlFunction("SDL_CreateTexture")
+	sdlUpdateTexture          = sdlFunction("SDL_UpdateTexture")
+	sdlDestroyTexture         = sdlFunction("SDL_DestroyTexture")
 )
 
 // sdlFunction is the address of an SDL function. The binding has loaded SDL
@@ -56,6 +60,7 @@ var sdlMemory struct {
 	uniforms [4 << 10]byte
 	vertices []sdl.Vertex
 	indices  []int32
+	pixels   []byte
 }
 
 func callSDL(function uintptr, args ...uintptr) uintptr {
@@ -165,6 +170,31 @@ func setTextureColorMod(texture *sdl.Texture, r, g, b uint8) bool {
 
 func setTextureAlphaMod(texture *sdl.Texture, alpha uint8) bool {
 	return sdlTrue(callSDL(sdlSetTextureAlphaMod, handle(texture), uintptr(alpha)))
+}
+
+func setTextureScaleMode(texture *sdl.Texture, mode sdl.ScaleMode) bool {
+	return sdlTrue(callSDL(sdlSetTextureScaleMode, handle(texture), uintptr(mode)))
+}
+
+func createTexture(renderer *sdl.Renderer, format sdl.PixelFormat, access sdl.TextureAccess, w, h int32) *sdl.Texture {
+	ret := callSDL(sdlCreateTexture, handle(renderer), uintptr(format), uintptr(access), uintptr(w), uintptr(h))
+	return *(**sdl.Texture)(unsafe.Pointer(&ret))
+}
+
+// updateTexture fills rect of texture, or all of it if it is nil, with pixels,
+// whose rows are pitch bytes apart.
+func updateTexture(texture *sdl.Texture, rect *sdl.Rect, pixels []byte, pitch int) bool {
+	m := &sdlMemory
+	m.pixels = pixels // which keeps them off the stack, where they could move
+	ok := sdlTrue(callSDL(sdlUpdateTexture, handle(texture), keepRect(&m.rect, rect), handle(unsafe.SliceData(pixels)), uintptr(pitch)))
+	m.pixels = nil
+	return ok
+}
+
+func destroyTexture(texture *sdl.Texture) {
+	if texture != nil {
+		callSDL(sdlDestroyTexture, handle(texture))
+	}
 }
 
 // The shader functions, whose addresses renderStateSymbols loads, as an SDL

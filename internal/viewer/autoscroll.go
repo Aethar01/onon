@@ -283,7 +283,7 @@ func (a *App) drawAutoscrollMarker(renderer *sdl.Renderer) {
 func (a *App) drawAutoscrollGlyph(renderer *sdl.Renderer, key autoscrollMarkerKey, dst sdl.FRect) {
 	if a.autoscrollMarker == nil || a.autoscrollMarkerKey != key {
 		if a.autoscrollMarker != nil {
-			sdl.DestroyTexture(a.autoscrollMarker)
+			destroyTexture(a.autoscrollMarker)
 			a.autoscrollMarker = nil
 		}
 		tex, err := textureFromNRGBA(renderer, autoscrollMarkerGlyph(key.horizontal, key.vertical, key.fill, key.outline, key.stroke).rasterize(key.size))

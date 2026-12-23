@@ -272,13 +272,36 @@ func (a *App) truncateModalListText(s string, maxWidth int) string {
 	return truncateText(a.fontFace, s, maxWidth)
 }
 
-// truncateText shortens s with an ellipsis to fit maxWidth. Rows are
-// truncated on every frame, so the cut is found in one pass over s,
-// measuring each prefix with the ellipsis as the drawer would.
+// truncations are the texts shortened lately. Rows are truncated on every
+// frame, to what they were on the last.
+var truncations map[truncation]string
+
+type truncation struct {
+	face  font.Face
+	text  string
+	width int
+}
+
+// truncateText shortens s with an ellipsis to fit maxWidth.
 func truncateText(face font.Face, s string, maxWidth int) string {
 	if maxWidth <= 0 || measureText(face, s) <= maxWidth {
 		return s
 	}
+	key := truncation{face, s, maxWidth}
+	short, ok := truncations[key]
+	if !ok {
+		if truncations == nil || len(truncations) >= 1024 {
+			truncations = map[truncation]string{}
+		}
+		short = shortenText(face, s, maxWidth)
+		truncations[key] = short
+	}
+	return short
+}
+
+// shortenText is truncateText for a text wider than maxWidth. The cut is found
+// in one pass, measuring each prefix with the ellipsis as the drawer would.
+func shortenText(face font.Face, s string, maxWidth int) string {
 	const ellipsis = "..."
 	// The longest prefix, of at least one rune, that fits with the ellipsis.
 	dots, limit := font.MeasureString(face, ellipsis), fixed.I(maxWidth)

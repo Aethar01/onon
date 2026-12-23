@@ -2,7 +2,6 @@ package viewer
 
 import (
 	"cmp"
-	"container/list"
 	"image"
 	"math"
 	"slices"
@@ -46,7 +45,8 @@ type renderedTile struct {
 	texture *sdl.Texture
 	rect    image.Rectangle
 	scale   float64
-	lru     *list.Element
+	// older and newer are the tiles used before and after this one.
+	older, newer *renderedTile
 	// version is, for a thumbnail, the content of its last whole-page render.
 	version tileVersion
 	// isTarget and complete track thumbnails: whole-page renders are kept as
@@ -63,21 +63,48 @@ func (t *renderedTile) bytes() int64 {
 // tileCache holds rendered tiles and thumbnails in least-recently-used
 // order under a byte limit. Its zero value is empty and ready to use.
 type tileCache struct {
-	entries   map[tileKey]*renderedTile
-	byPage    map[int]map[tileKey]*renderedTile
-	lru       list.List
-	bytes     int64
-	byteLimit int64
+	entries map[tileKey]*renderedTile
+	byPage  map[int]map[tileKey]*renderedTile
+	// oldest and newest are the ends of the tiles in the order of their use.
+	oldest, newest *renderedTile
+	bytes          int64
+	byteLimit      int64
 	// protected tiles are on screen and never evicted.
-	protected map[tileKey]bool
+	protected tileSet
 }
 
 func (c *tileCache) get(key tileKey) (*renderedTile, bool) {
 	tile, ok := c.entries[key]
-	if ok {
-		c.lru.MoveToBack(tile.lru)
+	if ok && tile != c.newest {
+		c.unlink(tile)
+		c.link(tile)
 	}
 	return tile, ok
+}
+
+// link puts tile at the end of the order, as used last.
+func (c *tileCache) link(tile *renderedTile) {
+	tile.older, tile.newer = c.newest, nil
+	if c.newest != nil {
+		c.newest.newer = tile
+	} else {
+		c.oldest = tile
+	}
+	c.newest = tile
+}
+
+func (c *tileCache) unlink(tile *renderedTile) {
+	if tile.older != nil {
+		tile.older.newer = tile.newer
+	} else {
+		c.oldest = tile.newer
+	}
+	if tile.newer != nil {
+		tile.newer.older = tile.older
+	} else {
+		c.newest = tile.older
+	}
+	tile.older, tile.newer = nil, nil
 }
 
 func (c *tileCache) add(tile *renderedTile) {
@@ -91,7 +118,7 @@ func (c *tileCache) add(tile *renderedTile) {
 		page = map[tileKey]*renderedTile{}
 		c.byPage[tile.key.page] = page
 	}
-	tile.lru = c.lru.PushBack(tile.key)
+	c.link(tile)
 	c.entries[tile.key] = tile
 	page[tile.key] = tile
 	c.bytes += tile.bytes()
@@ -102,7 +129,7 @@ func (c *tileCache) remove(key tileKey) {
 	if !ok {
 		return
 	}
-	c.lru.Remove(tile.lru)
+	c.unlink(tile)
 	delete(c.entries, key)
 	delete(c.byPage[key.page], key)
 	if len(c.byPage[key.page]) == 0 {
@@ -121,9 +148,9 @@ func (c *tileCache) evictTo(limit int64) {
 	if c.byteLimit <= 0 {
 		return
 	}
-	for elem := c.lru.Front(); elem != nil && c.bytes > limit; {
-		key := elem.Value.(tileKey)
-		elem = elem.Next()
+	for tile := c.oldest; tile != nil && c.bytes > limit; {
+		key := tile.key
+		tile = tile.newer
 		if !c.protected[key] {
 			c.remove(key)
 		}
@@ -176,13 +203,12 @@ func (c *tileCache) retainPages(count int) {
 	}
 }
 
-// pageTiles returns a page's tiles in drawing order: the thumbnail, tiles
+// pageTiles appends to tiles a page's in drawing order: the thumbnail, tiles
 // of older versions, then tiles of the current version, each group from
 // lowest to highest resolution. A tile at a scale other than the current one
 // shows the same content, so the sharpest available ends up on top, for
 // example while the render scale catches up after zooming in.
-func (c *tileCache) pageTiles(page int, version tileVersion) []*renderedTile {
-	tiles := make([]*renderedTile, 0, len(c.byPage[page]))
+func (c *tileCache) pageTiles(tiles []*renderedTile, page int, version tileVersion) []*renderedTile {
 	for _, tile := range c.byPage[page] {
 		tiles = append(tiles, tile)
 	}
@@ -200,12 +226,6 @@ func (c *tileCache) pageTiles(page int, version tileVersion) []*renderedTile {
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.scale, b.scale))
 	})
 	return tiles
-}
-
-func destroyTexture(tex *sdl.Texture) {
-	if tex != nil {
-		sdl.DestroyTexture(tex)
-	}
 }
 
 // tileRect is the device-pixel rect of tile (x, y) within a page's device
@@ -309,7 +329,7 @@ func (a *App) replaceThumbnail(render *renderedTile, version tileVersion) {
 }
 
 func (a *App) newThumbnail(page int, rect image.Rectangle, scale float64) *renderedTile {
-	tex := sdl.CreateTexture(a.renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, int32(rect.Dx()), int32(rect.Dy()))
+	tex := createTexture(a.renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, int32(rect.Dx()), int32(rect.Dy()))
 	if tex == nil {
 		return nil
 	}

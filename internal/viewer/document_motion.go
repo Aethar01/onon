@@ -40,14 +40,14 @@ func (a *App) captureDocument() {
 		if m.docSwitchW == w && m.docSwitchH == h {
 			tex = m.docSwitchTex
 		} else {
-			sdl.DestroyTexture(m.docSwitchTex)
+			destroyTexture(m.docSwitchTex)
 			m.docSwitchTex, m.docSwitchW, m.docSwitchH = nil, 0, 0
 		}
 	} else if m.docSwitchTex != nil {
 		oldTex = m.docSwitchTex
 	}
 	if tex == nil {
-		tex = sdl.CreateTexture(r, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
+		tex = createTexture(r, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
 		if tex == nil {
 			return
 		}
@@ -56,7 +56,7 @@ func (a *App) captureDocument() {
 	target := getRenderTarget(r)
 	if !setRenderTarget(r, tex) {
 		if tex != m.docSwitchTex {
-			sdl.DestroyTexture(tex)
+			destroyTexture(tex)
 		}
 		a.dropDocumentSwitch()
 		return
@@ -72,7 +72,7 @@ func (a *App) captureDocument() {
 	a.loaderVisible, a.pendingRedraw, m.now, m.animating = loader, redraw, now, animating
 	setRenderTarget(r, target)
 	if oldTex != nil && oldTex != tex {
-		sdl.DestroyTexture(oldTex)
+		destroyTexture(oldTex)
 	}
 	m.docSwitchTex, m.docSwitchW, m.docSwitchH = tex, w, h
 	m.documentSwitch = &documentSwitch{tex: tex, rect: rect}
@@ -104,7 +104,7 @@ func (a *App) releaseDocumentSwitchTexture() {
 	m := &a.motion
 	m.documentSwitch = nil
 	if m.docSwitchTex != nil {
-		sdl.DestroyTexture(m.docSwitchTex)
+		destroyTexture(m.docSwitchTex)
 		m.docSwitchTex = nil
 		m.docSwitchW, m.docSwitchH = 0, 0
 	}

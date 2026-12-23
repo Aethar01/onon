@@ -85,7 +85,7 @@ func (p *backgroundPages) drop(window *App) {
 	for key, page := range p.kept {
 		if window == nil || key.window == window {
 			if page.texture != nil {
-				sdl.DestroyTexture(page.texture)
+				destroyTexture(page.texture)
 			}
 			delete(p.kept, key)
 		}
@@ -242,7 +242,7 @@ func (a *App) acceptBackgroundPage(s *backgroundDocuments, r backgroundPageResul
 		page.texture = tex
 	}
 	if old := d.pages.kept[key]; old != nil && old.texture != nil {
-		sdl.DestroyTexture(old.texture)
+		destroyTexture(old.texture)
 	}
 	d.pages.kept[key] = page
 	d.pages.evict(w)
@@ -266,7 +266,7 @@ func (p *backgroundPages) evict(w *App) {
 			return
 		}
 		if tex := p.kept[oldest].texture; tex != nil {
-			sdl.DestroyTexture(tex)
+			destroyTexture(tex)
 		}
 		delete(p.kept, oldest)
 	}

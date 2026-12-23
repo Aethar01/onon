@@ -356,7 +356,7 @@ func (a *App) shapeMask(renderer *sdl.Renderer, spec maskSpec) (*mask, bool) {
 		log.Printf("shape mask: %v", err)
 		return nil, false
 	}
-	sdl.SetTextureScaleMode(tex, sdl.ScaleModeNearest)
+	setTextureScaleMode(tex, sdl.ScaleModeNearest)
 	if spec.blend != 0 {
 		setTextureBlendMode(tex, spec.blend)
 	}

@@ -315,7 +315,7 @@ func (a *App) beginShaderFrame() {
 	}
 	if !s.needed {
 		if s.frame != nil && now.Sub(s.lastNeeded) > frameKeep {
-			sdl.DestroyTexture(s.frame)
+			destroyTexture(s.frame)
 			s.frame = nil
 		}
 		return
@@ -326,16 +326,16 @@ func (a *App) beginShaderFrame() {
 	}
 	if s.frame == nil || s.frameW != w || s.frameH != h {
 		if s.frame != nil {
-			sdl.DestroyTexture(s.frame)
+			destroyTexture(s.frame)
 		}
-		s.frame = sdl.CreateTexture(a.renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
+		s.frame = createTexture(a.renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
 		if s.frame == nil {
 			return
 		}
 		s.frameW, s.frameH = w, h
 		// It is copied whole, to a shader's backdrop and to the window.
 		setTextureBlendMode(s.frame, sdl.BlendModeNone)
-		sdl.SetTextureScaleMode(s.frame, sdl.ScaleModeNearest)
+		setTextureScaleMode(s.frame, sdl.ScaleModeNearest)
 	}
 	s.framing = setRenderTarget(a.renderer, s.frame)
 }
@@ -355,7 +355,7 @@ func (a *App) endShaderFrame() {
 	}
 	for size, b := range s.backdrops {
 		if s.count-b.used > 60 {
-			sdl.DestroyTexture(b.texture)
+			destroyTexture(b.texture)
 			delete(s.backdrops, size)
 		}
 	}
@@ -531,12 +531,11 @@ func (a *App) copyBackdrop(renderer *sdl.Renderer, backdrop, target *sdl.Texture
 // copyFlipped draws src of tex, as much of it as is in tex, over the
 // render target, which is w by h and takes all of src, bottom up.
 func copyFlipped(renderer *sdl.Renderer, tex *sdl.Texture, src sdl.FRect, w, h float32) {
-	var tw, th float32
-	if tex == nil || src.W <= 0 || src.H <= 0 || !sdl.GetTextureSize(tex, &tw, &th) {
+	if tex == nil || src.W <= 0 || src.H <= 0 {
 		return
 	}
 	x0, y0 := max(src.X, 0), max(src.Y, 0)
-	x1, y1 := min(src.X+src.W, tw), min(src.Y+src.H, th)
+	x1, y1 := min(src.X+src.W, float32(tex.W)), min(src.Y+src.H, float32(tex.H))
 	if x1 <= x0 || y1 <= y0 {
 		return
 	}
@@ -553,12 +552,12 @@ func (s *shaderService) blankTexture(renderer *sdl.Renderer) *sdl.Texture {
 	if s.blank != nil {
 		return s.blank
 	}
-	tex := sdl.CreateTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, 1, 1)
+	tex := createTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, 1, 1)
 	if tex == nil {
 		return nil
 	}
 	white := [4]uint8{255, 255, 255, 255}
-	sdl.UpdateTexture(tex, nil, unsafe.Pointer(&white[0]), 4)
+	updateTexture(tex, nil, white[:], 4)
 	setTextureBlendMode(tex, sdl.BlendModeBlend)
 	s.blank = tex
 	return tex
@@ -612,12 +611,12 @@ func (s *shaderService) backdrop(renderer *sdl.Renderer, w, h int32) *sdl.Textur
 			return b.texture
 		}
 	}
-	tex := sdl.CreateTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
+	tex := createTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
 	if tex == nil {
 		return nil
 	}
 	setTextureBlendMode(tex, sdl.BlendModeBlend)
-	sdl.SetTextureScaleMode(tex, sdl.ScaleModeLinear)
+	setTextureScaleMode(tex, sdl.ScaleModeLinear)
 	if s.backdrops == nil {
 		s.backdrops = map[[2]int32]*shaderBackdrop{}
 	}
@@ -796,15 +795,15 @@ func (s *shaderService) reset(renderer *sdl.Renderer) {
 // releaseTextures frees the frame's texture, the backdrops and the blank.
 func (s *shaderService) releaseTextures() {
 	if s.frame != nil {
-		sdl.DestroyTexture(s.frame)
+		destroyTexture(s.frame)
 		s.frame = nil
 	}
 	if s.blank != nil {
-		sdl.DestroyTexture(s.blank)
+		destroyTexture(s.blank)
 		s.blank = nil
 	}
 	for size, b := range s.backdrops {
-		sdl.DestroyTexture(b.texture)
+		destroyTexture(b.texture)
 		delete(s.backdrops, size)
 	}
 	s.needed = false

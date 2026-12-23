@@ -447,10 +447,9 @@ func (a *App) drawPageSelection(renderer *sdl.Renderer, part selectionPart, x, y
 		if a.selection.lines == nil {
 			a.selection.lines = map[int]*joinedLines{}
 		}
-		if len(a.selection.lines) >= 16 {
-			a.forgetHiddenLines()
+		if lines = a.takeHiddenLines(); lines == nil {
+			lines = &joinedLines{}
 		}
-		lines = &joinedLines{}
 		a.selection.lines[page] = lines
 	}
 	if lines.key != key {
@@ -472,13 +471,19 @@ func (a *App) drawPageSelection(renderer *sdl.Renderer, part selectionPart, x, y
 	}
 }
 
-// forgetHiddenLines drops the shapes of selected text no longer on screen.
-func (a *App) forgetHiddenLines() {
-	for page := range a.selection.lines {
+// takeHiddenLines is the shapes of selected text no longer on screen, to be
+// those of another page, once there are shapes for a good many pages.
+func (a *App) takeHiddenLines() *joinedLines {
+	if len(a.selection.lines) < 16 {
+		return nil
+	}
+	for page, lines := range a.selection.lines {
 		if x, y, ok := a.pageScreenOrigin(page); !ok || !a.pageOnScreen(page, x, y) {
 			delete(a.selection.lines, page)
+			return lines
 		}
 	}
+	return nil
 }
 
 func (a *App) pageOnScreen(page int, x, y float64) bool {

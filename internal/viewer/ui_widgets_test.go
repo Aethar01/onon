@@ -264,7 +264,7 @@ view:show()`)
 	frame, _ := view.frameGeometry(app)
 	view.promptRect = sdl.FRect{X: frame.X + 60, Y: frame.Y + 2, W: 100, H: 20} // as the header draws it
 	r := view.promptRect
-	view.promptLayout = textLayout{face: app.fontFace, lines: layoutLines(app.fontFace, "q", 0, false), x: r.X, y: r.Y, lineHeight: 13}
+	view.promptLayout = textLayout{face: app.fontFace, lines: layoutLines(nil, app.fontFace, "q", 0, false), x: r.X, y: r.Y, lineHeight: 13}
 	app.viewMouseButton(view, &sdl.MouseButtonEvent{Type: sdl.EventMouseButtonDown, Button: uint8(sdl.ButtonLeft), X: r.X + 1, Y: r.Y + 1})
 	app.viewMouseButton(view, &sdl.MouseButtonEvent{Type: sdl.EventMouseButtonUp, Button: uint8(sdl.ButtonLeft), X: r.X + 1, Y: r.Y + 1})
 	drawLuaView(t, app, view)

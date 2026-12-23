@@ -144,7 +144,8 @@ func (a *App) visiblePageTiles(page int, version tileVersion, x, y float64, view
 			}
 		}
 	}
-	return a.cache.pageTiles(page, version)
+	a.pageTilesDrawn = a.cache.pageTiles(a.pageTilesDrawn[:0], page, version)
+	return a.pageTilesDrawn
 }
 
 // finishPageBox draws what goes over a page: the canvas over the corners
@@ -439,13 +440,7 @@ func (a *App) setWantedTiles(visible, nearby []tileCandidate) {
 	if !canvas && a.wantedTilesUnchanged(visible, nearby) {
 		return
 	}
-	wanted := make(map[tileKey]bool, len(visible)+len(nearby))
-	onScreen := make(map[tileKey]bool, len(visible))
-	protected := a.cache.protected // the cache's alone, where the worker reads the others
-	if protected == nil {
-		protected = make(map[tileKey]bool, 2*len(visible))
-	}
-	clear(protected)
+	wanted, onScreen, protected := a.wantedTiles.emptied(), a.onScreenTiles.emptied(), a.cache.protected.emptied()
 	a.tileKeys = a.tileKeys[:0]
 	for _, c := range visible {
 		wanted[c.key], onScreen[c.key] = true, true
@@ -461,14 +456,20 @@ func (a *App) setWantedTiles(visible, nearby []tileCandidate) {
 		a.addCanvasRenders(wanted, onScreen, protected)
 		a.forgetWantedTiles()
 	}
-	a.cache.protected, a.onScreenTiles = protected, onScreen
+	a.wantedTiles, a.onScreenTiles, a.cache.protected = wanted, onScreen, protected
+	a.sendWantedTiles()
+}
+
+// sendWantedTiles tells the render worker the tiles wanted and those on
+// screen, and forgets requests for others.
+func (a *App) sendWantedTiles() {
 	if a.renderWorker != nil {
-		a.renderWorker.SetWanted(wanted)
-		a.renderWorker.SetVisible(onScreen)
+		a.renderWorker.SetWanted(a.wantedTiles)
+		a.renderWorker.SetVisible(a.onScreenTiles)
 		a.renderWorker.DrainUnwanted(a.renderGeneration)
 	}
 	for key := range a.renderPending {
-		if !wanted[key] {
+		if !a.wantedTiles[key] {
 			delete(a.renderPending, key)
 		}
 	}
@@ -521,7 +522,7 @@ func rectDistance(a, b image.Rectangle) int {
 	return gap(a.Min.X, a.Max.X, b.Min.X, b.Max.X) + gap(a.Min.Y, a.Max.Y, b.Min.Y, b.Max.Y)
 }
 
-func (a *App) preemptNonVisibleRender(visible map[tileKey]bool) {
+func (a *App) preemptNonVisibleRender(visible tileSet) {
 	if a.renderWorker == nil {
 		return
 	}
