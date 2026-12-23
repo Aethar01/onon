@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"unsafe"
@@ -17,6 +18,7 @@ import (
 	"onon/internal/config"
 
 	textfont "github.com/go-text/typesetting/font"
+	sfnt "github.com/go-text/typesetting/font/opentype"
 	"github.com/go-text/typesetting/fontscan"
 	"github.com/jupiterrider/purego-sdl3/sdl"
 	"golang.org/x/image/font"
@@ -199,29 +201,33 @@ func loadUIFontFaces(f config.ThemeFont, size int) (regular, heading font.Face, 
 	return basicfont.Face7x13, basicfont.Face7x13, fmt.Errorf("no interface font found (tried %s); set onon.theme.font.family or onon.theme.font.path", strings.Join(families, ", "))
 }
 
-var (
-	cachedSystemFontMapOnce sync.Once
-	cachedSystemFontMapMu   sync.Mutex
-	cachedSystemFontMap     *fontscan.FontMap
-	cachedSystemFontMapErr  error
-)
+// systemFontMap finds installed fonts, keeping each it finds whole in memory,
+// which is tens of megabytes for a variable one: it is forgotten at rest, and
+// made again in a moment.
+var systemFontMap struct {
+	mu sync.Mutex
+	*fontscan.FontMap
+}
 
 func withSystemFontMap(fn func(*fontscan.FontMap)) error {
-	cachedSystemFontMapOnce.Do(func() {
+	m := &systemFontMap
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.FontMap == nil {
 		fm := fontscan.NewFontMap(log.New(io.Discard, "", 0))
 		if err := fm.UseSystemFonts(""); err != nil {
-			cachedSystemFontMapErr = err
-			return
+			return err
 		}
-		cachedSystemFontMap = fm
-	})
-	if cachedSystemFontMapErr != nil {
-		return cachedSystemFontMapErr
+		m.FontMap = fm
 	}
-	cachedSystemFontMapMu.Lock()
-	defer cachedSystemFontMapMu.Unlock()
-	fn(cachedSystemFontMap)
+	fn(m.FontMap)
 	return nil
+}
+
+func forgetSystemFontMap() {
+	systemFontMap.mu.Lock()
+	systemFontMap.FontMap = nil
+	systemFontMap.mu.Unlock()
 }
 
 // loadInstalledFont loads the installed family closest to style and weight.
@@ -231,17 +237,89 @@ func loadInstalledFont(fontMap *fontscan.FontMap, family, style string, weight, 
 	if style == "italic" || style == "oblique" {
 		aspect.Style = textfont.StyleItalic
 	}
-	fontMap.SetQuery(fontscan.Query{Families: []string{family}, Aspect: aspect})
-	face := fontMap.ResolveFace('M')
-	if face == nil || face.Font == nil || !strings.EqualFold(face.Describe().Family, family) {
+	location, ok := closestFont(fontMap.FindSystemFonts(family), aspect)
+	if !ok {
 		return nil, fontscan.Location{}, fmt.Errorf("no installed font matches %q", family)
 	}
-	location := fontMap.FontLocation(face.Font)
-	if location.File == "" {
-		return nil, fontscan.Location{}, fmt.Errorf("no installed font location for %q", family)
-	}
 	loaded, err := loadFontFileAt(location.File, size, int(location.Index))
-	return loaded, location, err
+	if err != nil {
+		return nil, location, err
+	}
+	if _, ok := loaded.GlyphAdvance('M'); !ok {
+		closeFontFace(loaded)
+		return nil, location, fmt.Errorf("font %q has no letters", family)
+	}
+	return loaded, location, nil
+}
+
+// closestFont is the font of a family closest to aspect, as CSS has it: by
+// stretch, then style, then weight. It reads no more of each than says what
+// it is, where a fontscan.FontMap would load the one it finds whole.
+func closestFont(fonts []fontscan.Location, aspect textfont.Aspect) (closest fontscan.Location, found bool) {
+	var least [3]float32
+	var file string
+	var aspects []textfont.Aspect // of the fonts in file
+	for _, location := range fonts {
+		if location.File != file {
+			file, aspects = location.File, fontAspects(location.File)
+		}
+		if int(location.Index) >= len(aspects) {
+			continue
+		}
+		is := aspects[location.Index]
+		away := [3]float32{stretchDistance(is.Stretch, aspect.Stretch), 0, weightDistance(is.Weight, aspect.Weight)}
+		if is.Style != aspect.Style {
+			away[1] = 1
+		}
+		if !found || slices.Compare(away[:], least[:]) < 0 {
+			closest, least, found = location, away, true
+		}
+	}
+	return closest, found
+}
+
+// stretchDistance puts any narrower than wanted before any wider.
+func stretchDistance(is, want textfont.Stretch) float32 {
+	if is > want {
+		return 100 + float32(is-want)
+	}
+	return float32(want - is)
+}
+
+// weightDistance puts any heavier than wanted before any lighter when more
+// than 500 is wanted, and otherwise after, but for those up to 500 when at
+// least 400 is.
+func weightDistance(is, want textfont.Weight) float32 {
+	switch {
+	case is >= want && (want > 500 || want >= 400 && is <= 500):
+		return float32(is - want)
+	case is <= want:
+		return 1000 + float32(want-is)
+	default:
+		return 2000 + float32(is-want)
+	}
+}
+
+// fontAspects reads the style, weight and stretch of each font in a file.
+func fontAspects(path string) []textfont.Aspect {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	fonts, err := sfnt.NewLoaders(file)
+	if err != nil {
+		return nil
+	}
+	aspects := make([]textfont.Aspect, len(fonts))
+	var buffer []byte
+	for i, f := range fonts {
+		var is textfont.Description
+		is, buffer = textfont.Describe(f, buffer)
+		is.Aspect.SetDefaults()
+		aspects[i] = is.Aspect
+	}
+	return aspects
 }
 
 func loadFontFile(path string, size int) (font.Face, error) {
