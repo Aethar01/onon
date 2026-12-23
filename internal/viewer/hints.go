@@ -108,7 +108,7 @@ func (a *App) handleHintToken(token string) bool {
 	}
 	if prefix != "" {
 		a.hints.typed = prefix
-	} else if a.sequenceLookup[token] == "close" { // a key labels do not use
+	} else if a.boundTo(token, "close") { // a key labels do not use
 		a.cancelLinkHints()
 	}
 	return true

@@ -8,14 +8,22 @@ import (
 	"strings"
 	"time"
 
+	"onon/internal/actions"
 	"onon/internal/config"
 	"onon/internal/keys"
 )
 
 const addKeyLabel = "Add a key…"
 
+// addKeyWhenLabels are the buttons for a key for one situation alone, offered
+// for the actions that come with one.
+var addKeyWhenLabels = map[string]string{
+	keys.Typing:    "Add a key for typing…",
+	keys.Selecting: "Add a key for selecting…",
+}
+
 // The keybind menu lists every action with the keys bound to it. Choosing
-// one opens its keys beside it, under a button for a new one:
+// one opens its keys beside it, under a button or two for a new one:
 // choosing a key captures the keys to bind in its place, and the button
 // the keys of a new binding.
 type keybindMenuState struct {
@@ -23,16 +31,16 @@ type keybindMenuState struct {
 	keysView *uiView // the keys of action, over view
 	action   string
 	actions  []string // view's rows, in order
-	keys     []string // action's keys, keysView's rows after its button
+	keys     []string // action's keys, by name, keysView's rows after its buttons
 	// captured holds the keys pressed so far while capturing; they are
 	// bound as one chord once no key follows within sequence_timeout_ms.
 	capturing  bool
 	captured   []string
 	capturedAt time.Time
-	// captureKey is the key capture began on, which the keys captured
-	// replace, or empty for a new binding, whatever is chosen while they
-	// are pressed.
-	captureKey string
+	// captureKey is the binding capture began on, which the keys captured
+	// replace, or empty for a new one, and captureWhen the situation it is
+	// for, whatever is chosen while they are pressed.
+	captureKey, captureWhen string
 }
 
 func (a *App) toggleKeybindMenu() {
@@ -138,36 +146,38 @@ func (a *App) chooseKeybindRow(row uiRow) {
 	if m.capturing {
 		return // the keys being pressed are for the row already chosen
 	}
-	m.capturing, m.captured, m.captureKey = true, nil, ""
+	m.capturing, m.captured, m.captureKey, m.captureWhen = true, nil, "", row.value
 	if !row.button {
 		m.captureKey = row.value
+		m.captureWhen, _ = keys.SplitBinding(row.value)
 	}
 	a.refreshKeybindRows()
 }
 
 // selectedKey is the key of the selected row of the action's keys, if it
-// is one and not the button.
+// is one and not a button.
 func (a *App) selectedKey() (string, bool) {
 	m := &a.keybindMenu
 	if m.keysView == nil {
 		return "", false
 	}
-	i := m.keysView.selected - 1 // past the button
-	if i < 0 || i >= len(m.keys) {
-		return "", false
+	for _, row := range m.keysView.rows {
+		if row.index == m.keysView.selected && !row.button {
+			return row.value, true
+		}
 	}
-	return m.keys[i], true
+	return "", false
 }
 
-// actionKeys is each action bound to keys and its keys, sorted; help's
-// bindingsByAction adds the mouse's.
+// actionKeys is each action bound to keys and its bindings' names, sorted;
+// help's bindingsByAction adds the mouse's.
 func (a *App) actionKeys() map[string][]string {
 	bound := map[string][]string{}
 	for key, action := range a.config.KeyBindings {
 		bound[action] = append(bound[action], key)
 	}
-	for _, keys := range bound {
-		sort.Strings(keys)
+	for _, names := range bound {
+		slices.SortFunc(names, keys.CompareBindings)
 	}
 	return bound
 }
@@ -190,22 +200,33 @@ func (a *App) refreshKeybindRows() {
 		m.actions = actions
 		rows := make([]uiRow, len(actions))
 		for i, action := range actions {
-			rows[i] = uiRow{index: i, text: action, value: action, secondary: strings.Join(bound[action], "  ")}
+			rows[i] = uiRow{index: i, text: action, value: action, secondary: bindingLabels(bound[action])}
 		}
 		a.setUIViewRows(m.view, rows)
 	}
 	if m.keysView != nil {
 		m.keys = bound[m.action]
-		rows := []uiRow{{index: 0, text: addKeyLabel, button: true}}
-		for i, key := range m.keys {
-			rows = append(rows, uiRow{index: i + 1, text: key, value: key, hint: "Enter rebind, Del remove"})
+		rows := []uiRow{{text: addKeyLabel, button: true}}
+		for _, when := range keys.Situations {
+			if actions.HasKeysFor(m.action, when) {
+				rows = append(rows, uiRow{text: addKeyWhenLabels[when], value: when, button: true})
+			}
+		}
+		for _, name := range m.keys {
+			rows = append(rows, uiRow{text: keys.BindingLabel(name), value: name, hint: "Enter rebind, Del remove"})
+		}
+		for i := range rows {
+			rows[i].index = i
 		}
 		if m.capturing {
 			// The row being bound says so.
-			i := 0
-			if m.captureKey != "" {
-				i = slices.Index(m.keys, m.captureKey) + 1
-			}
+			i := slices.IndexFunc(rows, func(r uiRow) bool {
+				if m.captureKey != "" {
+					return !r.button && r.value == m.captureKey
+				}
+				return r.button && r.value == m.captureWhen
+			})
+			i = max(i, 0)
 			rows[i].secondary = "press keys, Esc cancels"
 			if len(m.captured) > 0 {
 				rows[i].secondary = strings.Join(m.captured, " ") + " …"
@@ -213,6 +234,14 @@ func (a *App) refreshKeybindRows() {
 		}
 		a.setUIViewRows(m.keysView, rows)
 	}
+}
+
+func bindingLabels(names []string) string {
+	labels := make([]string, len(names))
+	for i, name := range names {
+		labels[i] = keys.BindingLabel(name)
+	}
+	return strings.Join(labels, "  ")
 }
 
 // captureDeadline is when the keys captured so far are bound, or the zero
@@ -240,15 +269,15 @@ func (a *App) deleteSelectedKeybind() {
 	}
 }
 
-// unbindKey unbinds key, from the keybind menu, saying so.
-func (a *App) unbindKey(key string) {
+// unbindKey unbinds the binding named name, from the keybind menu, saying so.
+func (a *App) unbindKey(name string) {
 	if a.runtime == nil {
 		return
 	}
-	if err := a.runtime.UnbindKey(key); err != nil {
+	if err := a.runtime.UnbindKey(name); err != nil {
 		a.message = err.Error()
 	} else {
-		a.message = fmt.Sprintf("unbound %s", key)
+		a.message = fmt.Sprintf("unbound %s", keys.BindingLabel(name))
 	}
 	a.applyConfig(a.runtime.Config(), nil)
 	a.refreshKeybindRows()
@@ -266,16 +295,17 @@ func (a *App) rebindSelectedKey(key string) {
 		a.refreshKeybindRows()
 		return
 	}
+	name := keys.BindingName(m.captureWhen, key)
 	var err error
 	if m.captureKey == "" {
-		err = a.runtime.SetKeyBinding(key, m.action)
+		err = a.runtime.SetKeyBinding(name, m.action)
 	} else {
-		err = a.runtime.RebindKey(m.captureKey, key, m.action)
+		err = a.runtime.RebindKey(m.captureKey, name, m.action)
 	}
 	if err != nil {
 		a.message = err.Error()
 	} else {
-		a.message = fmt.Sprintf("bound %s to %s", key, m.action)
+		a.message = fmt.Sprintf("bound %s to %s", keys.BindingLabel(name), m.action)
 	}
 	a.applyConfig(a.runtime.Config(), nil)
 	a.refreshKeybindRows()

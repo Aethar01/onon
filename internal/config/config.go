@@ -56,7 +56,7 @@ type Config struct {
 	SequenceTimeoutMS     int
 	AnimationFrameMS      int
 	NormalMessage         string
-	KeyBindings           map[string]string
+	KeyBindings           map[string]string // actions by keys.BindingName
 	MouseBindings         map[string]string
 	SelectTextStart       string // top, middle or pointer
 	MouseTextSelect       bool

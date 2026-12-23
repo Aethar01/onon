@@ -1,6 +1,10 @@
 package actions
 
-import "runtime"
+import (
+	"runtime"
+
+	"onon/internal/keys"
+)
 
 // Platform is an operating system whose users expect keys of their own,
 // such as Cmd shortcuts on macOS. Its keys are bound there on top of each
@@ -81,21 +85,27 @@ func DefaultBindings() map[string]string {
 	return DefaultBindingsFor(runtime.GOOS)
 }
 
-// DefaultBindingsFor returns the default key bindings on goos: every
-// action's Keys, and the system's own keys when it has some.
+// DefaultBindingsFor returns the default key bindings on goos, by their names
+// in the keys package: every action's Keys and those it has for one situation,
+// and the system's own keys when it has some.
 func DefaultBindingsFor(goos string) map[string]string {
 	bindings := map[string]string{}
 	for _, action := range registry {
 		for _, key := range action.Keys {
 			bindings[key] = action.Name
 		}
+		for when, own := range action.When {
+			for _, key := range own {
+				bindings[keys.BindingName(when, key)] = action.Name
+			}
+		}
 	}
 	for _, platform := range platforms {
 		if platform.GOOS != goos {
 			continue
 		}
-		for name, keys := range platform.Keys {
-			for _, key := range keys {
+		for name, own := range platform.Keys {
+			for _, key := range own {
 				bindings[key] = name
 			}
 		}

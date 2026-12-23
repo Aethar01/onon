@@ -5,6 +5,8 @@ import (
 	"log"
 	"strings"
 
+	"onon/internal/keys"
+
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -16,20 +18,25 @@ import (
 //     sequence, such as `j`, `<PgDn>`, `<C-p>`, or `gg`. See
 //     [Key and mouse names](#key-and-mouse-names).
 //   - action: A bindable action such as onon.next_page, or a Lua callback.
+//   - opts: Optional table. `when` is the situation the binding is for:
+//     `"typing"` or `"selecting"`; see [When a key applies](#when-a-key-applies).
+//     Left out, it is for any.
 //
 // # Returns
 //
-// Nothing. A later binding replaces an earlier binding for the same key.
+// Nothing. A later binding replaces an earlier binding for the same key and
+// situation.
 //
 // # Errors
 //
-// Raises an error when the key or action is invalid.
+// Raises an error when the key, action or situation is invalid.
 //
 // # Example
 //
 //	onon.bind("<C-p>", function()
 //	  onon.page(1)
 //	end)
+//	onon.bind("<C-e>", onon.edit_in_editor, { when = "typing" })
 func luaBind(rt *Runtime) lua.LGFunction {
 	return func(L *lua.LState) int {
 		key := L.CheckString(1)
@@ -38,7 +45,7 @@ func luaBind(rt *Runtime) lua.LGFunction {
 		if err != nil {
 			L.RaiseError("bind %q: %v", key, err)
 		}
-		if err := rt.setKeyBinding(key, actionName); err != nil {
+		if err := rt.setKeyBinding(luaWhen(L, "bind", 3), key, actionName); err != nil {
 			L.RaiseError("bind %q: %v", key, err)
 		}
 		return 0
@@ -50,6 +57,8 @@ func luaBind(rt *Runtime) lua.LGFunction {
 // # Parameters
 //
 //   - key: The key or key sequence to remove.
+//   - opts: Optional table. `when` is the situation of the binding to remove,
+//     as in `onon.bind`; without it, the one for any situation is.
 //
 // # Returns
 //
@@ -57,19 +66,33 @@ func luaBind(rt *Runtime) lua.LGFunction {
 //
 // # Errors
 //
-// Raises an error when the key is invalid.
+// Raises an error when the key or situation is invalid.
 //
 // # Example
 //
 //	onon.unbind("<C-p>")
+//	onon.unbind("<C-g>", { when = "typing" })
 func luaUnbind(rt *Runtime) lua.LGFunction {
 	return func(L *lua.LState) int {
 		key := L.CheckString(1)
-		if err := rt.unbindKey(key); err != nil {
+		if err := rt.unbindKey(luaWhen(L, "unbind", 2), key); err != nil {
 			L.RaiseError("unbind %q: %v", key, err)
 		}
 		return 0
 	}
+}
+
+// luaWhen is the when of the options of bind or unbind, argument n.
+func luaWhen(L *lua.LState, name string, n int) string {
+	when := L.OptTable(n, L.NewTable()).RawGetString("when")
+	if when == lua.LNil {
+		return ""
+	}
+	text, ok := when.(lua.LString)
+	if !ok || text == "" {
+		L.RaiseError("%s: when must be one of %s", name, strings.Join(keys.Situations, ", "))
+	}
+	return string(text)
 }
 
 // luaBindMouse binds a mouse event to an action or Lua callback.

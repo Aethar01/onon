@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"onon/internal/actions"
 	"onon/internal/keys"
@@ -28,23 +27,13 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 		return
 	}
 	if a.mode != modeNormal {
-		if a.handleInputEditKey(e) {
+		key, ok := keyToken(e)
+		if (!ok || !a.boundForTyping(keyName(key))) && a.editPromptKey(e) {
 			return
-		}
-		switch e.Key {
-		case sdl.KeycodeUp, sdl.KeycodeDown:
-			older := 1
-			if e.Key == sdl.KeycodeDown {
-				older = -1
-			}
-			completing := a.completion.view != nil && a.completion.view.visible
-			if !completing && a.stepPromptHistory(older) {
-				return
-			}
 		}
 		a.actionRepeated = e.Repeat
 		defer func() { a.actionRepeated = false }()
-		if key, ok := keyToken(e); ok && a.handleInputModeBinding(key) {
+		if ok && a.handleInputModeBinding(key) {
 			return
 		}
 	}
@@ -75,6 +64,24 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 	}
 }
 
+// editPromptKey does what a key does to the open prompt's text, or to which
+// of those typed before it shows.
+func (a *App) editPromptKey(e *sdl.KeyboardEvent) bool {
+	if a.handleInputEditKey(e) {
+		return true
+	}
+	if a.completion.view != nil && a.completion.view.visible {
+		return false
+	}
+	switch e.Key {
+	case sdl.KeycodeUp:
+		return a.stepPromptHistory(1)
+	case sdl.KeycodeDown:
+		return a.stepPromptHistory(-1)
+	}
+	return false
+}
+
 // ignoreKeyText drops the text a key types from the next text input event,
 // for a key that opened a prompt without being typed into it.
 func (a *App) ignoreKeyText(key keys.Key) {
@@ -83,34 +90,16 @@ func (a *App) ignoreKeyText(key keys.Key) {
 	}
 }
 
-// typingKeyActions are what keys bound to actions with no use while typing do
-// then, as caretKeyActions has them for the cursor on the page.
-var typingKeyActions = map[string]string{
-	"goto_page_prompt": "edit_in_editor",
-}
-
-func typingKeyAction(action string) string {
-	if own, ok := typingKeyActions[action]; ok {
-		return own
-	}
-	return action
-}
-
 // handleInputModeBinding runs the binding of a key that types no text while
-// a prompt is open. A character pressed with Alt alone is typed too: Option
-// on macOS and AltGr elsewhere type characters of their own.
+// a prompt is open.
 func (a *App) handleInputModeBinding(key keys.Key) bool {
-	if _, ok := key.Text(); ok {
+	if key.Types() {
 		return false
 	}
-	if key.Mod&(keys.Ctrl|keys.Cmd) == 0 && key.Mod&keys.Alt != 0 && utf8.RuneCountInString(key.Name) == 1 {
-		return false
-	}
-	action, ok := a.sequenceLookup[keyName(key)]
+	action, ok := a.boundAction(keyName(key))
 	if !ok {
 		return false
 	}
-	action = typingKeyAction(action)
 	if a.completion.view != nil && a.completion.view.visible {
 		switch action {
 		case "confirm", "show_completion", "next_completion", "prev_completion", "close":
@@ -382,7 +371,7 @@ func (a *App) handleCountToken(token string) bool {
 		a.message = a.pendingCount
 		return true
 	}
-	if a.pendingCount != "" && a.sequenceLookup[token] == "goto_page" {
+	if a.pendingCount != "" && a.boundTo(token, "goto_page") {
 		a.runAction("goto_page")
 		a.pendingCount = ""
 		return true
@@ -402,7 +391,7 @@ func (a *App) runCountAction(token string) bool {
 	if err != nil || count <= 0 {
 		return false
 	}
-	action, ok := a.sequenceLookup[token]
+	action, ok := a.boundAction(token)
 	if !ok || !a.isCountableAction(action) {
 		return false
 	}

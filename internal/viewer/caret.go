@@ -377,22 +377,6 @@ func (a *App) runCaretAction(action string) bool {
 	return true
 }
 
-// caretKeyActions are what keys bound to actions with no use in text do while
-// the caret is there. Only keys: a menu's or a command's action is itself.
-var caretKeyActions = map[string]string{
-	"reset_zoom": "line_start",
-	"outline":    "swap_ends",
-	"paste":      "select_block",
-}
-
-// runKeyAction runs the action a key sequence is bound to.
-func (a *App) runKeyAction(action string) {
-	if own, ok := caretKeyActions[action]; ok && a.caret != nil {
-		action = own
-	}
-	a.runAction(action)
-}
-
 // caretMotion is the motion of an action that only moves the caret.
 func (a *App) caretMotion(action string) func(caretPos) (caretPos, bool) {
 	switch action {

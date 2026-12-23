@@ -292,8 +292,9 @@ type inputState struct {
 	searchInput    searchMode
 	sequence       []string
 	sequenceAt     time.Time
-	sequenceLookup map[string]string
-	// sequencePrefixes holds every proper prefix of a bound sequence.
+	sequenceLookup map[string]string // by keys.BindingName
+	// sequencePrefixes holds every proper prefix of a bound sequence, named
+	// as the binding is.
 	sequencePrefixes map[string]struct{}
 	pendingCount     string
 	pendingMark      string

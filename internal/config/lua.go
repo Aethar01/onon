@@ -102,8 +102,8 @@ func newLuaModule(L *lua.LState, rt *Runtime, cfg *Config) *lua.LTable {
 	L.SetField(mod, "clipboard", newLuaClipboardTable(L, rt))
 	L.SetField(mod, "formats", newLuaFormatsTable(L, rt))
 	registerLuaFunctions(L, mod, "onon.", []luaFunctionSpec{
-		{Signature: "onon.bind(key, action)", Function: luaBind(rt)},
-		{Signature: "onon.unbind(key)", Function: luaUnbind(rt)},
+		{Signature: "onon.bind(key, action[, opts])", Function: luaBind(rt)},
+		{Signature: "onon.unbind(key[, opts])", Function: luaUnbind(rt)},
 		{Signature: "onon.bind_mouse(event, action)", Function: luaBindMouse(rt)},
 		{Signature: "onon.unbind_mouse(event)", Function: luaUnbindMouse(rt)},
 		{Signature: "onon.message([text])", Function: luaMessage(rt, cfg)},
@@ -797,18 +797,36 @@ func (r *Runtime) registerCallback(fn *lua.LFunction) string {
 }
 
 // setKeyBinding stores a binding under the key's canonical name, so every
-// spelling of a key replaces, and unbindKey removes, the same entry.
-func (r *Runtime) setKeyBinding(key, action string) error {
-	seq, err := keys.ParseSequence(key)
+// spelling of a key replaces, and unbindKey removes, the same entry. when is
+// the situation it is for, as keys.Situations has them, or "" for any.
+func (r *Runtime) setKeyBinding(when, key, action string) error {
+	name, err := checkBinding(when, key)
 	if err != nil {
 		return err
 	}
-	if err := checkFirstKey(seq[0]); err != nil {
-		return err
-	}
-	r.cfg.KeyBindings[keys.Format(seq)] = action
+	r.cfg.KeyBindings[name] = action
 	r.dirty = true
 	return nil
+}
+
+// checkBinding is the name of a binding, or an error for one that could never
+// run.
+func checkBinding(when, key string) (string, error) {
+	name, err := keys.NewBinding(when, key)
+	if err != nil {
+		return "", err
+	}
+	seq, err := keys.ParseSequence(key)
+	if err != nil {
+		return "", err
+	}
+	if when != keys.Typing {
+		return name, checkFirstKey(seq[0])
+	}
+	if len(seq) > 1 || seq[0].Types() {
+		return "", fmt.Errorf("a binding for typing takes one key that types nothing, such as <C-g>")
+	}
+	return name, nil
 }
 
 // checkFirstKey refuses the keys the viewer reads before any binding: digits
@@ -820,12 +838,12 @@ func checkFirstKey(key keys.Key) error {
 	return nil
 }
 
-func (r *Runtime) unbindKey(key string) error {
-	key, err := keys.Normalize(key)
+func (r *Runtime) unbindKey(when, key string) error {
+	name, err := keys.NewBinding(when, key)
 	if err != nil {
 		return err
 	}
-	delete(r.cfg.KeyBindings, key)
+	delete(r.cfg.KeyBindings, name)
 	r.dirty = true
 	return nil
 }

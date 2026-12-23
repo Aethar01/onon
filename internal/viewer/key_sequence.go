@@ -14,11 +14,11 @@ func (a *App) pushToken(token string) {
 	a.wakeAfter(time.Duration(a.config.SequenceTimeoutMS) * time.Millisecond)
 	for len(a.sequence) > 0 {
 		joined := strings.Join(a.sequence, "")
-		cmd, exact := a.sequenceLookup[joined]
+		cmd, exact := a.boundAction(joined)
 		prefix := a.hasPrefix(joined)
 		if exact && !prefix {
 			a.sequence = nil
-			a.runKeyAction(cmd)
+			a.runAction(cmd)
 			return
 		}
 		if exact && prefix {
@@ -43,31 +43,79 @@ func (a *App) expireSequence() {
 		return
 	}
 	joined := strings.Join(a.sequence, "")
-	if cmd, ok := a.sequenceLookup[joined]; ok {
+	if cmd, ok := a.boundAction(joined); ok {
 		a.sequence = nil
-		a.runKeyAction(cmd)
+		a.runAction(cmd)
 		return
 	}
 	a.sequence = nil
 }
 
-// setKeyBindings indexes key bindings, keyed by canonical sequence, for
-// dispatch.
+// setKeyBindings indexes key bindings, by their names, for dispatch.
 func (a *App) setKeyBindings(bindings map[string]string) {
 	a.sequenceLookup = maps.Clone(bindings)
 	a.sequencePrefixes = map[string]struct{}{}
 	for binding := range bindings {
 		// The configuration stores only sequences that parse.
-		seq, _ := keys.ParseSequence(binding)
+		when, sequence := keys.SplitBinding(binding)
+		seq, _ := keys.ParseSequence(sequence)
 		for n := 1; n < len(seq); n++ {
-			a.sequencePrefixes[keys.Format(seq[:n])] = struct{}{}
+			a.sequencePrefixes[keys.BindingName(when, keys.Format(seq[:n]))] = struct{}{}
 		}
 	}
 	a.updateMenuBar()
 }
 
-// hasPrefix reports whether a longer bound sequence starts with joined.
+// keySituation is the situation the keys are used in now, which bindings can
+// be for, or "" for none.
+func (a *App) keySituation() string {
+	if a.mode != modeNormal {
+		return keys.Typing
+	}
+	if view := a.keyView(); view != nil {
+		if _, ok := a.uiEditTarget(); ok || view.searching {
+			return keys.Typing
+		}
+		return ""
+	}
+	if a.caret != nil {
+		return keys.Selecting
+	}
+	return ""
+}
+
+// boundAction is the action sequence is bound to now: in the situation the
+// keys are used in, or else in any.
+func (a *App) boundAction(sequence string) (string, bool) {
+	if when := a.keySituation(); when != "" {
+		if action, ok := a.sequenceLookup[keys.BindingName(when, sequence)]; ok {
+			return action, true
+		}
+	}
+	action, ok := a.sequenceLookup[sequence]
+	return action, ok
+}
+
+// boundTo reports whether sequence is bound to action now.
+func (a *App) boundTo(sequence, action string) bool {
+	bound, ok := a.boundAction(sequence)
+	return ok && bound == action
+}
+
+// boundForTyping reports whether key has a binding for typing alone, which
+// comes before what the key does to the text.
+func (a *App) boundForTyping(key string) bool {
+	_, ok := a.sequenceLookup[keys.BindingName(keys.Typing, key)]
+	return ok
+}
+
+// hasPrefix reports whether a longer sequence bound now starts with joined.
 func (a *App) hasPrefix(joined string) bool {
+	if when := a.keySituation(); when != "" {
+		if _, ok := a.sequencePrefixes[keys.BindingName(when, joined)]; ok {
+			return true
+		}
+	}
 	_, ok := a.sequencePrefixes[joined]
 	return ok
 }

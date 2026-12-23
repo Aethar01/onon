@@ -93,7 +93,7 @@ func TestCaretKeysAreBindings(t *testing.T) {
 	}
 }
 
-func TestSharedKeysAreOnlyTheCaretsFromAKey(t *testing.T) {
+func TestKeysForSelectingAreTheCaretsAlone(t *testing.T) {
 	app := caretApp(t, []string{"one two three four"})
 	tokens(app, "v", "v", "e")
 	app.runAction("reset_zoom") // as :zoom reset does
@@ -103,14 +103,28 @@ func TestSharedKeysAreOnlyTheCaretsFromAKey(t *testing.T) {
 	}
 	tokens(app, "o")
 	if app.caret.at.char != 0 {
-		t.Fatalf("outline's key left the caret at %+v, not the other end", app.caret.at)
+		t.Fatalf("o left the caret at %+v, not the other end", app.caret.at)
 	}
 	bindings := maps.Clone(app.config.KeyBindings)
-	bindings["o"] = "next_word"
+	bindings["o"], bindings["selecting zz"] = "next_word", "next_word"
 	app.setKeyBindings(bindings)
 	tokens(app, "o")
+	if app.caret.at.char != len("one")-1 {
+		t.Fatalf("o bound for any situation replaced the one for selecting: %+v", app.caret.at)
+	}
+	tokens(app, "z", "z")
 	if app.caret.at.char != len("one ") {
-		t.Fatalf("o bound to next_word went to %+v", app.caret.at)
+		t.Fatalf("a sequence for selecting went to %+v", app.caret.at)
+	}
+	delete(bindings, "selecting o")
+	app.setKeyBindings(bindings)
+	tokens(app, "o")
+	if app.caret.at.char != len("one two ") {
+		t.Fatalf("o without its binding for selecting went to %+v", app.caret.at)
+	}
+	app.endCaret()
+	if tokens(app, "z"); len(app.sequence) != 0 {
+		t.Fatalf("without the caret, a sequence for selecting is waited for: %q", app.sequence)
 	}
 }
 

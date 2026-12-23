@@ -1,9 +1,14 @@
 package actions
 
+import "onon/internal/keys"
+
 type Action struct {
 	Name      string
 	Countable bool
 	Keys      []string
+	// When are its keys for one situation alone, by its name in the keys
+	// package.
+	When map[string][]string
 }
 
 var registry = []Action{
@@ -38,9 +43,7 @@ var registry = []Action{
 	{Name: "confirm", Keys: []string{"<CR>"}},
 	{Name: "new_line", Keys: []string{"<S-CR>"}},
 	{Name: "expand_prompt"},
-	// While text is typed, the keys of goto_page_prompt do edit_in_editor; see
-	// typingKeyActions in the viewer.
-	{Name: "edit_in_editor"},
+	{Name: "edit_in_editor", When: map[string][]string{keys.Typing: {"<C-g>"}}},
 	{Name: "zoom_in", Countable: true, Keys: []string{"+", "="}},
 	{Name: "zoom_out", Countable: true, Keys: []string{"-"}},
 	{Name: "reset_zoom", Keys: []string{"0"}},
@@ -57,18 +60,15 @@ var registry = []Action{
 	{Name: "clear_search"},
 	{Name: "select_text", Keys: []string{"v"}},
 	{Name: "select_lines", Keys: []string{"V"}},
-	// While select_text's cursor is on the page, the keys of paste, reset_zoom
-	// and outline do select_block, line_start and swap_ends; see
-	// caretKeyActions in the viewer.
-	{Name: "select_block"},
+	{Name: "select_block", When: map[string][]string{keys.Selecting: {"<C-v>"}}},
 	{Name: "next_word", Countable: true, Keys: []string{"w"}},
 	{Name: "prev_word", Countable: true, Keys: []string{"b"}},
 	{Name: "word_end", Countable: true, Keys: []string{"e"}},
-	{Name: "line_start", Keys: []string{"^"}},
+	{Name: "line_start", Keys: []string{"^"}, When: map[string][]string{keys.Selecting: {"0"}}},
 	{Name: "line_end", Keys: []string{"$"}},
 	{Name: "next_paragraph", Countable: true, Keys: []string{"}"}},
 	{Name: "prev_paragraph", Countable: true, Keys: []string{"{"}},
-	{Name: "swap_ends"},
+	{Name: "swap_ends", When: map[string][]string{keys.Selecting: {"o"}}},
 	{Name: "highlight_selection", Keys: []string{"H"}},
 	{Name: "annotate", Keys: []string{"i"}},
 	{Name: "add_note", Keys: []string{"gn"}},
@@ -136,4 +136,10 @@ func IsBuiltin(name string) bool {
 func IsCountable(name string) bool {
 	action, ok := byName[name]
 	return ok && action.Countable
+}
+
+// HasKeysFor reports whether the action name comes with keys for the situation
+// when alone.
+func HasKeysFor(name, when string) bool {
+	return len(byName[name].When[when]) > 0
 }

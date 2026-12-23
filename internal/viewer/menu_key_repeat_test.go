@@ -413,3 +413,34 @@ func TestSelectionMovedByKeysUsesKeysMoment(t *testing.T) {
 		t.Fatalf("the pointer's move = %+v, want change's", got)
 	}
 }
+
+func TestKeybindEditorKeepsWhenAKeyApplies(t *testing.T) {
+	app := testKeybindApp(t)
+	view := chooseAction(t, app, "edit_in_editor")
+	if len(view.rows) != 3 || view.rows[1].text != addKeyWhenLabels["typing"] || view.rows[2].text != "<C-g> (typing)" {
+		t.Fatalf("edit_in_editor's keys = %+v", view.rows)
+	}
+	press := func(row int, key sdl.Keycode) {
+		t.Helper()
+		view.selected = row
+		app.activateUIView(view)
+		app.viewKey(view, &sdl.KeyboardEvent{Type: sdl.EventKeyDown, Key: key, Mod: sdl.KeymodCtrl})
+		app.finishKeybindCapture(app.captureDeadline())
+	}
+	press(2, sdl.KeycodeY)
+	if _, kept := app.config.KeyBindings["typing <C-g>"]; kept || app.config.KeyBindings["typing <C-y>"] != "edit_in_editor" {
+		t.Fatalf("rebound to %q, message %q", app.keybindMenu.keys, app.message)
+	}
+	if app.config.KeyBindings["<C-g>"] != "goto_page_prompt" {
+		t.Fatal("rebinding a key for typing changed it elsewhere")
+	}
+	press(1, sdl.KeycodeK)
+	if app.config.KeyBindings["typing <C-k>"] != "edit_in_editor" || app.config.KeyBindings["<C-k>"] != "" {
+		t.Fatalf("a key for typing was added as %q", app.keybindMenu.keys)
+	}
+	view.selected = 2
+	app.deleteSelectedKeybind()
+	if slices.Contains(app.keybindMenu.keys, "typing <C-k>") || app.message != "unbound <C-k> (typing)" {
+		t.Fatalf("deleting left %q, message %q", app.keybindMenu.keys, app.message)
+	}
+}

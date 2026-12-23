@@ -40,7 +40,7 @@ func (a *App) viewKey(view *uiView, e *sdl.KeyboardEvent) {
 		a.pendingRedraw = true
 		return
 	}
-	action, bound := a.sequenceLookup[token]
+	action, bound := a.boundAction(token)
 	if !view.modal && action == "close" {
 		a.focusUIView(view, false)
 		return
@@ -99,7 +99,8 @@ func (a *App) typingAction(key keys.Key) string {
 	if _, ok := key.Text(); ok {
 		return ""
 	}
-	return a.sequenceLookup[keyName(key)]
+	action, _ := a.boundAction(keyName(key))
+	return action
 }
 
 // runUIViewAction runs an action bound to a key pressed in view: the
