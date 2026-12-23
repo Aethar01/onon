@@ -1303,6 +1303,7 @@ func newLuaElementsTable(L *lua.LState, rt *Runtime, cfg *Config, prefix string)
 		return 0
 	}))
 	L.SetMetatable(tbl, mt)
+	rt.watchLua(tbl)
 	return tbl
 }
 

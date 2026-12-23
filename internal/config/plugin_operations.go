@@ -94,6 +94,7 @@ func newPluginOperationHandle(L *lua.LState, r *Runtime, id int) *lua.LTable {
 		L.Push(lua.LBool(ok && op.generation == r.pluginGeneration))
 		return 1
 	}))
+	r.watchLua(handle)
 	return handle
 }
 

@@ -68,6 +68,10 @@ func (r *Runtime) initLuaState() *lua.LState {
 	installPluginPackagePath(L, r)
 	mod := newLuaModule(L, r, &r.cfg)
 	r.installConfigModule(L, mod)
+	r.watchLua(mod)
+	r.watchLua(L.GetGlobal("os"))
+	r.watchLua(L.GetGlobal("io"))
+	r.watchLua(L.GetField(L.GetGlobal("math"), "random"))
 	L.SetGlobal("onon", mod)
 	L.SetGlobal("bind", L.GetField(mod, "bind"))
 	L.SetGlobal("unbind", L.GetField(mod, "unbind"))
@@ -82,6 +86,7 @@ func (r *Runtime) updateLuaDocument() {
 		return
 	}
 	r.docTable = newLuaDocumentTable(r.state, r)
+	r.luaRuns++
 }
 
 func newLuaModule(L *lua.LState, rt *Runtime, cfg *Config) *lua.LTable {
@@ -610,6 +615,7 @@ func newLuaView(L *lua.LState, rt *Runtime, overlay UIOverlay) *lua.LTable {
 		}
 		return 1
 	}))
+	rt.watchLua(view)
 	return view
 }
 

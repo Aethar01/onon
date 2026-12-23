@@ -535,6 +535,7 @@ func (r *Runtime) newPluginInstance(L *lua.LState, manifest pluginManifest, spec
 		return 0
 	}))
 	L.SetMetatable(module, metatable)
+	r.watchLua(module)
 	r.plugins.active[id] = instance
 	r.plugins.activationOrder = append(r.plugins.activationOrder, id)
 	return instance, nil

@@ -140,6 +140,7 @@ type luaGeneration struct {
 	backgroundDocuments map[int]bool
 	pluginGeneration    int
 	draw                drawCache
+	luaRuns             uint64 // how often Lua other than draw functions has run
 	// loadingConfig is set while config.lua runs, which records its
 	// changes to the theme in themeOps and whether it assigns the theme
 	// whole in configSetsTheme; themeChoice is the theme picked with

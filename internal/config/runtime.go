@@ -300,6 +300,7 @@ func (r *Runtime) closeLuaState() {
 		r.state = nil
 	}
 	r.plugins = nil
+	r.draw = drawCache{}
 }
 
 func (r *Runtime) logf(format string, args ...any) {
@@ -431,7 +432,8 @@ func (r *Runtime) RunUIDraw(callback string, canvas Canvas, state DrawState) (bo
 	if !ok {
 		return false, fmt.Errorf("unknown lua callback: %s", callback)
 	}
-	again, err := r.runDraw(fn, canvas, state, 1)
+	r.luaRuns++ // a view's may change what elements' go by, unlike theirs
+	_, again, err := r.runDraw(fn, canvas, state, 1)
 	return lua.LVAsBool(again), err
 }
 
@@ -479,7 +481,14 @@ func (r *Runtime) callLua(params lua.P, args ...lua.LValue) (err error) {
 	})
 }
 
-func (r *Runtime) doLua(fn func() error) (err error) {
+func (r *Runtime) doLua(fn func() error) error {
+	r.luaRuns++
+	return r.runLua(fn)
+}
+
+// runLua is doLua for Lua that only draws, which changes nothing that a draw
+// function goes by. RunUIDraw, whose Lua may, counts itself.
+func (r *Runtime) runLua(fn func() error) (err error) {
 	r.luaCallDepth++
 	panicked := true
 	defer func() {

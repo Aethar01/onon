@@ -273,6 +273,8 @@ func luaBackgroundDocumentMetatable(L *lua.LState, r *Runtime) *lua.LTable {
 		}
 		return 1
 	}))
+	r.watchLua(mt)
+	r.watchLua(table)
 	return mt
 }
 

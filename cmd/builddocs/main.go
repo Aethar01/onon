@@ -413,6 +413,7 @@ func renderElementReference(b *strings.Builder) {
 		fmt.Fprintf(b, "| %s | %s |\n", markdownCode(row[0]), row[1])
 	}
 	b.WriteString("\nColours are written as in the elements table, and the element's `opacity` applies to them. Panels and the link preview draw their border over their contents, which they do only when the function called `canvas:default()`. If the function fails, the element is drawn as it would be without it, the error is reported once, and the function is not called again until the configuration changes.\n\n")
+	b.WriteString("onon keeps what the function drew and draws that again, rather than run it on every frame, while the box, the element and `alt` are the same and no other Lua has run. So it can build paths and colours freely, and costs nothing while nothing changes. One that reads `state.time`, calls a function of `onon`, `os` or `io` or `math.random`, or draws a page, an image or a value moving with `canvas:animate` runs on every frame, so for drawing that stays still, read options such as `onon.options.shaders` outside the function.\n\n")
 	b.WriteString("```lua\nonon.theme.elements.row_selected.draw = function(canvas, box, state)\n  canvas:default()\n  canvas:rect(0, 5, 3, box.h - 10, \"accent\", 1.5) -- a bar at the left\nend\n```\n")
 }
 

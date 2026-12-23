@@ -109,6 +109,7 @@ func newLuaDocumentTable(L *lua.LState, rt *Runtime) *lua.LTable {
 		}
 		return 0
 	}))
+	rt.watchLua(document)
 	return document
 }
 

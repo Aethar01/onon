@@ -213,7 +213,7 @@ type drawCache struct {
 	// args are the arguments of the draw functions running and, past them,
 	// of those that ran: a draw run from another, as a row's is from a
 	// view's canvas:default(), has its own, so as not to change its caller's.
-	args  []drawArgs
+	args  []*drawArgs
 	depth int      // the draw functions running
 	rect  []PathOp // canvas:rect's path
 	// configPath is the configuration file, which image paths not absolute
@@ -224,6 +224,11 @@ type drawCache struct {
 	paths      map[string][]PathOp
 	motions    map[string]Animation
 	numbers    luaNumbers
+	// kept is what the draw functions of elements drew, recorders note it, one
+	// for each draw running, and reads is what the innermost has read.
+	kept      map[drawingKey]*keptDrawing
+	recorders []*recorder
+	reads     drawReads
 	// elements are the names of the elements drawn.
 	elements [len(elementSpecs)]lua.LValue
 }
@@ -232,6 +237,50 @@ type drawCache struct {
 type drawArgs struct {
 	canvas     *lua.LUserData
 	box, state *lua.LTable
+	now        DrawState
+}
+
+// newDrawArgs makes arguments whose box gives its x and y, and state its time,
+// when they are read, noting that they were.
+func (c *drawCache) newDrawArgs(L *lua.LState) *drawArgs {
+	args := &drawArgs{canvas: L.NewUserData(), box: L.NewTable(), state: L.NewTable()}
+	L.SetMetatable(args.canvas, luaCanvasMetatable(L, c))
+	index := func(t *lua.LTable, read func(name string) lua.LValue) {
+		mt := L.NewTable()
+		L.SetField(mt, "__index", L.NewFunction(func(L *lua.LState) int {
+			name, _ := L.Get(2).(lua.LString)
+			L.Push(read(string(name)))
+			return 1
+		}))
+		L.SetMetatable(t, mt)
+	}
+	index(args.box, func(name string) lua.LValue {
+		switch name {
+		case "x":
+			c.reads.place = true
+			return c.numbers.value(args.now.X)
+		case "y":
+			c.reads.place = true
+			return c.numbers.value(args.now.Y)
+		}
+		return lua.LNil
+	})
+	index(args.state, func(name string) lua.LValue {
+		if name == "time" {
+			c.reads.changing = true
+			return c.numbers.value(args.now.Time)
+		}
+		return lua.LNil
+	})
+	return args
+}
+
+// unset clears a field a function may have set in place of one read through
+// the metatable.
+func unset(t *lua.LTable, key string) {
+	if t.RawGetString(key) != lua.LNil {
+		t.RawSetString(key, lua.LNil)
+	}
 }
 
 // setNumber sets a field of t, unless it is that already.
@@ -309,25 +358,23 @@ func (c *drawCache) path(s string) ([]PathOp, error) {
 	return ops, err
 }
 
-// RunDraw runs an element's draw function as fn(canvas, box, state). The
-// canvas is cleared afterwards, so one kept past the call cannot draw, and
-// box and state are the same tables on every call, saving their garbage
-// on every frame.
+// RunDraw draws an element with its draw function, as fn(canvas, box, state),
+// or as it drew before if it would draw the same (see drawKept). The canvas is
+// cleared afterwards, so one kept past the call cannot draw, and box and state
+// are the same tables on every call, saving their garbage on every frame.
 func (r *Runtime) RunDraw(fn *lua.LFunction, canvas Canvas, state DrawState) error {
-	_, err := r.runDraw(fn, canvas, state, 0)
-	return err
+	if r == nil || r.state == nil {
+		return fmt.Errorf("no Lua state")
+	}
+	return r.drawKept(fn, canvas, state)
 }
 
-// runDraw runs a draw function, returning what it returned when nret is 1.
-func (r *Runtime) runDraw(fn *lua.LFunction, canvas Canvas, state DrawState, nret int) (lua.LValue, error) {
-	if r == nil || r.state == nil {
-		return lua.LNil, fmt.Errorf("no Lua state")
-	}
+// runDraw runs a draw function, giving what it read and, when nret is 1, what
+// it returned as well.
+func (r *Runtime) runDraw(fn *lua.LFunction, canvas Canvas, state DrawState, nret int) (read drawReads, ret lua.LValue, err error) {
 	L := r.state
 	if r.draw.depth == len(r.draw.args) {
-		ud := L.NewUserData()
-		L.SetMetatable(ud, luaCanvasMetatable(L, &r.draw))
-		r.draw.args = append(r.draw.args, drawArgs{canvas: ud, box: L.NewTable(), state: L.NewTable()})
+		r.draw.args = append(r.draw.args, r.draw.newDrawArgs(L))
 	}
 	args := r.draw.args[r.draw.depth]
 	ud, box, st := args.canvas, args.box, args.state
@@ -336,17 +383,24 @@ func (r *Runtime) runDraw(fn *lua.LFunction, canvas Canvas, state DrawState, nre
 	}
 	r.draw.depth++
 	ud.Value = canvas
-	defer func() { ud.Value = nil; r.draw.depth-- }()
-	r.draw.setNumber(box, "x", state.X)
-	r.draw.setNumber(box, "y", state.Y)
+	outer := r.draw.reads
+	r.draw.reads = drawReads{}
+	defer func() {
+		ud.Value = nil
+		r.draw.depth--
+		read, r.draw.reads = r.draw.reads, outer
+	}()
+	args.now = state
+	unset(box, "x")
+	unset(box, "y")
+	unset(st, "time")
 	r.draw.setNumber(box, "w", state.W)
 	r.draw.setNumber(box, "h", state.H)
 	st.RawSetString("element", r.draw.element(state.Element))
 	st.RawSetString("alt", lua.LBool(state.Alt))
-	r.draw.setNumber(st, "time", state.Time)
 	r.draw.setNumber(st, "scroll", state.Scroll)
-	ret := lua.LValue(lua.LNil)
-	err := r.doLua(func() error {
+	ret = lua.LNil
+	err = r.runLua(func() error {
 		if err := L.CallByParam(lua.P{Fn: fn, NRet: nret, Protect: true}, ud, box, st); err != nil {
 			return err
 		}
@@ -356,7 +410,7 @@ func (r *Runtime) runDraw(fn *lua.LFunction, canvas Canvas, state DrawState, nre
 		}
 		return nil
 	})
-	return ret, err
+	return read, ret, err
 }
 
 // RunEasing runs a Lua easing, fn(p), returning how far through its
@@ -367,7 +421,7 @@ func (r *Runtime) RunEasing(fn *lua.LFunction, p float64) (float64, error) {
 	}
 	L := r.state
 	v := p
-	err := r.doLua(func() error {
+	err := r.runLua(func() error {
 		if err := L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, lua.LNumber(p)); err != nil {
 			return err
 		}
