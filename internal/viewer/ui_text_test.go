@@ -18,7 +18,7 @@ func lineTexts(lines []textLine) string {
 
 func TestLayoutLinesWrapAndKeepEveryRune(t *testing.T) {
 	face := basicfont.Face7x13 // 7 pixels a character
-	lines := layoutLines(face, "hello world foo\nabcdefghijklmnop", 77, true)
+	lines := layoutLines(nil, face, "hello world foo\nabcdefghijklmnop", 77, true)
 	if got, want := lineTexts(lines), "hello world |foo|abcdefghijk|lmnop"; got != want {
 		t.Fatalf("lines %q, want %q", got, want)
 	}
@@ -33,14 +33,14 @@ func TestLayoutLinesWrapAndKeepEveryRune(t *testing.T) {
 	if next != len([]rune("hello world foo\nabcdefghijklmnop")) {
 		t.Fatalf("lines end at %d", next)
 	}
-	if got := lineTexts(layoutLines(face, "one\n\nthree", 100, true)); got != "one||three" {
+	if got := lineTexts(layoutLines(nil, face, "one\n\nthree", 100, true)); got != "one||three" {
 		t.Fatalf("an empty paragraph is not a line: %q", got)
 	}
 }
 
 func TestTextLayoutMovesByLine(t *testing.T) {
 	face := basicfont.Face7x13
-	l := textLayout{face: face, lines: layoutLines(face, "abcdef\nxy\nlonger line", 200, true), lineHeight: 13}
+	l := textLayout{face: face, lines: layoutLines(nil, face, "abcdef\nxy\nlonger line", 200, true), lineHeight: 13}
 	if got := l.moveLines(4, 1); got != 9 {
 		t.Fatalf("down from column 4 of a long line to a short one = %d, want its end, 9", got)
 	}

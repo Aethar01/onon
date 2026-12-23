@@ -9,14 +9,15 @@ import (
 	"log"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
-	"unsafe"
 
 	"onon/internal/cache"
 	"onon/internal/config"
 
 	textfont "github.com/go-text/typesetting/font"
+	sfnt "github.com/go-text/typesetting/font/opentype"
 	"github.com/go-text/typesetting/fontscan"
 	"github.com/jupiterrider/purego-sdl3/sdl"
 	"golang.org/x/image/font"
@@ -199,29 +200,33 @@ func loadUIFontFaces(f config.ThemeFont, size int) (regular, heading font.Face, 
 	return basicfont.Face7x13, basicfont.Face7x13, fmt.Errorf("no interface font found (tried %s); set onon.theme.font.family or onon.theme.font.path", strings.Join(families, ", "))
 }
 
-var (
-	cachedSystemFontMapOnce sync.Once
-	cachedSystemFontMapMu   sync.Mutex
-	cachedSystemFontMap     *fontscan.FontMap
-	cachedSystemFontMapErr  error
-)
+// systemFontMap finds installed fonts, keeping each it finds whole in memory,
+// which is tens of megabytes for a variable one: it is forgotten at rest, and
+// made again in a moment.
+var systemFontMap struct {
+	mu sync.Mutex
+	*fontscan.FontMap
+}
 
 func withSystemFontMap(fn func(*fontscan.FontMap)) error {
-	cachedSystemFontMapOnce.Do(func() {
+	m := &systemFontMap
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.FontMap == nil {
 		fm := fontscan.NewFontMap(log.New(io.Discard, "", 0))
 		if err := fm.UseSystemFonts(""); err != nil {
-			cachedSystemFontMapErr = err
-			return
+			return err
 		}
-		cachedSystemFontMap = fm
-	})
-	if cachedSystemFontMapErr != nil {
-		return cachedSystemFontMapErr
+		m.FontMap = fm
 	}
-	cachedSystemFontMapMu.Lock()
-	defer cachedSystemFontMapMu.Unlock()
-	fn(cachedSystemFontMap)
+	fn(m.FontMap)
 	return nil
+}
+
+func forgetSystemFontMap() {
+	systemFontMap.mu.Lock()
+	systemFontMap.FontMap = nil
+	systemFontMap.mu.Unlock()
 }
 
 // loadInstalledFont loads the installed family closest to style and weight.
@@ -231,17 +236,89 @@ func loadInstalledFont(fontMap *fontscan.FontMap, family, style string, weight, 
 	if style == "italic" || style == "oblique" {
 		aspect.Style = textfont.StyleItalic
 	}
-	fontMap.SetQuery(fontscan.Query{Families: []string{family}, Aspect: aspect})
-	face := fontMap.ResolveFace('M')
-	if face == nil || face.Font == nil || !strings.EqualFold(face.Describe().Family, family) {
+	location, ok := closestFont(fontMap.FindSystemFonts(family), aspect)
+	if !ok {
 		return nil, fontscan.Location{}, fmt.Errorf("no installed font matches %q", family)
 	}
-	location := fontMap.FontLocation(face.Font)
-	if location.File == "" {
-		return nil, fontscan.Location{}, fmt.Errorf("no installed font location for %q", family)
-	}
 	loaded, err := loadFontFileAt(location.File, size, int(location.Index))
-	return loaded, location, err
+	if err != nil {
+		return nil, location, err
+	}
+	if _, ok := loaded.GlyphAdvance('M'); !ok {
+		closeFontFace(loaded)
+		return nil, location, fmt.Errorf("font %q has no letters", family)
+	}
+	return loaded, location, nil
+}
+
+// closestFont is the font of a family closest to aspect, as CSS has it: by
+// stretch, then style, then weight. It reads no more of each than says what
+// it is, where a fontscan.FontMap would load the one it finds whole.
+func closestFont(fonts []fontscan.Location, aspect textfont.Aspect) (closest fontscan.Location, found bool) {
+	var least [3]float32
+	var file string
+	var aspects []textfont.Aspect // of the fonts in file
+	for _, location := range fonts {
+		if location.File != file {
+			file, aspects = location.File, fontAspects(location.File)
+		}
+		if int(location.Index) >= len(aspects) {
+			continue
+		}
+		is := aspects[location.Index]
+		away := [3]float32{stretchDistance(is.Stretch, aspect.Stretch), 0, weightDistance(is.Weight, aspect.Weight)}
+		if is.Style != aspect.Style {
+			away[1] = 1
+		}
+		if !found || slices.Compare(away[:], least[:]) < 0 {
+			closest, least, found = location, away, true
+		}
+	}
+	return closest, found
+}
+
+// stretchDistance puts any narrower than wanted before any wider.
+func stretchDistance(is, want textfont.Stretch) float32 {
+	if is > want {
+		return 100 + float32(is-want)
+	}
+	return float32(want - is)
+}
+
+// weightDistance puts any heavier than wanted before any lighter when more
+// than 500 is wanted, and otherwise after, but for those up to 500 when at
+// least 400 is.
+func weightDistance(is, want textfont.Weight) float32 {
+	switch {
+	case is >= want && (want > 500 || want >= 400 && is <= 500):
+		return float32(is - want)
+	case is <= want:
+		return 1000 + float32(want-is)
+	default:
+		return 2000 + float32(is-want)
+	}
+}
+
+// fontAspects reads the style, weight and stretch of each font in a file.
+func fontAspects(path string) []textfont.Aspect {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	fonts, err := sfnt.NewLoaders(file)
+	if err != nil {
+		return nil
+	}
+	aspects := make([]textfont.Aspect, len(fonts))
+	var buffer []byte
+	for i, f := range fonts {
+		var is textfont.Description
+		is, buffer = textfont.Describe(f, buffer)
+		is.Aspect.SetDefaults()
+		aspects[i] = is.Aspect
+	}
+	return aspects
 }
 
 func loadFontFile(path string, size int) (font.Face, error) {
@@ -359,18 +436,18 @@ func textureFromNRGBA(renderer *sdl.Renderer, img *image.NRGBA) (*sdl.Texture, e
 }
 
 func textureFromPixels(renderer *sdl.Renderer, w, h int, pix []byte, stride int) (*sdl.Texture, error) {
-	tex := sdl.CreateTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, int32(w), int32(h))
+	tex := createTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, int32(w), int32(h))
 	if tex == nil {
 		return nil, sdlError("create texture")
 	}
 	if len(pix) > 0 {
-		if !sdl.UpdateTexture(tex, nil, unsafe.Pointer(&pix[0]), int32(stride)) {
-			sdl.DestroyTexture(tex)
+		if !updateTexture(tex, nil, pix, stride) {
+			destroyTexture(tex)
 			return nil, sdlError("update texture")
 		}
 	}
-	if !sdl.SetTextureBlendMode(tex, sdl.BlendModeBlend) {
-		sdl.DestroyTexture(tex)
+	if !setTextureBlendMode(tex, sdl.BlendModeBlend) {
+		destroyTexture(tex)
 		return nil, sdlError("set texture blend mode")
 	}
 	return tex, nil
@@ -385,6 +462,9 @@ func measureText(face font.Face, s string) int {
 	return d.MeasureString(s).Ceil()
 }
 
+// textPixels is what textTexture draws in, kept for the next text.
+var textPixels []byte
+
 // textTexture draws s in white, to be tinted as it is drawn.
 func textTexture(renderer *sdl.Renderer, face font.Face, s string) (*sdl.Texture, int, int, int, error) {
 	width := measureText(face, s)
@@ -397,7 +477,12 @@ func textTexture(renderer *sdl.Renderer, face font.Face, s string) (*sdl.Texture
 	if height <= 0 {
 		height = 1
 	}
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	if need := 4 * width * height; cap(textPixels) < need {
+		textPixels = make([]byte, need)
+	} else {
+		clear(textPixels[:need])
+	}
+	img := &image.RGBA{Pix: textPixels[:4*width*height], Stride: 4 * width, Rect: image.Rect(0, 0, width, height)}
 	d := &font.Drawer{
 		Dst:  img,
 		Src:  image.White,
@@ -411,8 +496,8 @@ func textTexture(renderer *sdl.Renderer, face font.Face, s string) (*sdl.Texture
 	}
 	// The drawer leaves premultiplied pixels, which blended as straight
 	// alpha would darken every anti-aliased edge a second time.
-	if !sdl.SetTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
-		sdl.DestroyTexture(tex)
+	if !setTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
+		destroyTexture(tex)
 		return nil, 0, 0, 0, sdlError("set texture blend mode")
 	}
 	return tex, width, height, ascent, nil
@@ -439,11 +524,11 @@ type cachedTextTexture struct {
 	tintA   uint8
 }
 
-func (a *App) drawText(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color) error {
+func (a *App) drawText(renderer *sdl.Renderer, s string, x, baselineY int, clr color.RGBA) error {
 	return a.drawTextFace(renderer, s, x, baselineY, clr, false)
 }
 
-func (a *App) drawTextFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color, heading bool) error {
+func (a *App) drawTextFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.RGBA, heading bool) error {
 	face := a.fontFace
 	if heading {
 		face = a.headingFont()
@@ -458,7 +543,7 @@ func (a *App) drawTextFace(renderer *sdl.Renderer, s string, x, baselineY int, c
 // single texture for one-quad rendering; one-off/dynamic strings (e.g. while
 // typing or scrolling fast) draw directly from the glyph atlas with zero
 // texture creation or eviction churn.
-func (a *App) drawTextWithFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.Color, face font.Face, embolden bool) error {
+func (a *App) drawTextWithFace(renderer *sdl.Renderer, s string, x, baselineY int, clr color.RGBA, face font.Face, embolden bool) error {
 	if s == "" {
 		return nil
 	}
@@ -487,16 +572,15 @@ func (a *App) drawTextWithFace(renderer *sdl.Renderer, s string, x, baselineY in
 	return a.drawCachedText(renderer, entry, x, baselineY, clr, embolden, shift)
 }
 
-func (a *App) drawCachedText(renderer *sdl.Renderer, entry *cachedTextTexture, x, baselineY int, clr color.Color, embolden bool, shift float32) error {
+func (a *App) drawCachedText(renderer *sdl.Renderer, entry *cachedTextTexture, x, baselineY int, clr color.RGBA, embolden bool, shift float32) error {
 	tintCachedText(entry, clr)
-	dst := &a.drawRects[0] // the app's own, which SDL is given without an allocation
-	*dst = sdl.FRect{X: float32(x), Y: float32(baselineY - entry.ascent), W: float32(entry.width), H: float32(entry.height)}
-	if err := renderBool(sdl.RenderTexture(renderer, entry.texture, nil, dst), "render text"); err != nil {
+	dst := sdl.FRect{X: float32(x), Y: float32(baselineY - entry.ascent), W: float32(entry.width), H: float32(entry.height)}
+	if err := renderBool(renderTexture(renderer, entry.texture, nil, &dst), "render text"); err != nil {
 		return err
 	}
 	if embolden {
 		dst.X += shift
-		return renderBool(sdl.RenderTexture(renderer, entry.texture, nil, dst), "render text")
+		return renderBool(renderTexture(renderer, entry.texture, nil, &dst), "render text")
 	}
 	return nil
 }
@@ -510,20 +594,20 @@ func (a *App) headingFont() font.Face {
 }
 
 // tintText sets a premultiplied texture's colour and alpha modulation to clr.
-func tintText(tex *sdl.Texture, clr color.Color) {
+func tintText(tex *sdl.Texture, clr color.RGBA) {
 	r, g, b, a := clr.RGBA()
 	alpha := uint16(a >> 8)
 	pr := uint8((uint16(r>>8)*alpha + 127) / 255)
 	pg := uint8((uint16(g>>8)*alpha + 127) / 255)
 	pb := uint8((uint16(b>>8)*alpha + 127) / 255)
-	sdl.SetTextureColorMod(tex, pr, pg, pb)
-	sdl.SetTextureAlphaMod(tex, uint8(alpha))
+	setTextureColorMod(tex, pr, pg, pb)
+	setTextureAlphaMod(tex, uint8(alpha))
 }
 
 // tintCachedText sets entry's texture colour and alpha modulation to clr
 // (premultiplied by alpha, matching white premultiplied text textures),
 // skipping the SDL calls when the modulation already matches.
-func tintCachedText(entry *cachedTextTexture, clr color.Color) {
+func tintCachedText(entry *cachedTextTexture, clr color.RGBA) {
 	r, g, b, a := clr.RGBA()
 	alpha := uint16(a >> 8)
 	pr := uint8((uint16(r>>8)*alpha + 127) / 255)
@@ -533,8 +617,8 @@ func tintCachedText(entry *cachedTextTexture, clr color.Color) {
 	if entry.tinted && entry.tintR == pr && entry.tintG == pg && entry.tintB == pb && entry.tintA == pa {
 		return
 	}
-	sdl.SetTextureColorMod(entry.texture, pr, pg, pb)
-	sdl.SetTextureAlphaMod(entry.texture, pa)
+	setTextureColorMod(entry.texture, pr, pg, pb)
+	setTextureAlphaMod(entry.texture, pa)
 	entry.tinted = true
 	entry.tintR, entry.tintG, entry.tintB, entry.tintA = pr, pg, pb, pa
 }
@@ -568,8 +652,10 @@ func (c *textTextureCache) noteSeen(key textTextureKey) bool {
 		delete(c.seen, key)
 		return true
 	}
-	if c.seen == nil || len(c.seen) >= maxTextTextureCacheEntries {
+	if c.seen == nil {
 		c.seen = make(map[textTextureKey]struct{}, 64)
+	} else if len(c.seen) >= maxTextTextureCacheEntries {
+		clear(c.seen)
 	}
 	c.seen[key] = struct{}{}
 	return false
@@ -597,6 +683,7 @@ func (c *textTextureCache) clear() {
 }
 
 func (s *sdlState) clearTextTextureCache() {
+	truncations = nil // which hold their faces
 	s.textCache.clear()
 	s.glyphAtlas.clear()
 }
@@ -612,7 +699,7 @@ func (s *sdlState) Close() {
 	s.closeUIFonts()
 	s.destroyCursors()
 	if s.autoscrollMarker != nil {
-		sdl.DestroyTexture(s.autoscrollMarker)
+		destroyTexture(s.autoscrollMarker)
 		s.autoscrollMarker = nil
 	}
 	if s.renderer != nil {
@@ -625,18 +712,19 @@ func (s *sdlState) Close() {
 	}
 }
 
+// fillRect fills rect in clr.
 func fillRect(renderer *sdl.Renderer, rect sdl.FRect, clr color.RGBA) error {
-	if !sdl.SetRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
+	if !setRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
 		return sdlError("set draw color")
 	}
-	return renderBool(sdl.RenderFillRect(renderer, &rect), "fill rect")
+	return renderBool(renderFillRect(renderer, &rect), "fill rect")
 }
 
 func strokeRect(renderer *sdl.Renderer, rect sdl.FRect, clr color.RGBA, width int) error {
 	if width < 1 {
 		width = 1
 	}
-	if !sdl.SetRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
+	if !setRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
 		return sdlError("set draw color")
 	}
 	for i := 0; i < width; i++ {

@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"onon/internal/config"
+	"onon/internal/textinput"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
 	"golang.org/x/image/font"
@@ -15,6 +16,14 @@ import (
 // Text being edited, in the status bar's prompt, a view's prompt or a
 // text field, is laid out, drawn with its selection and cursor, composed
 // with an input method, and found under the pointer the same way.
+
+// appendMasked appends s to b as maskText masks it.
+func appendMasked(b []byte, s string) []byte {
+	for range utf8.RuneCountInString(s) {
+		b = append(b, "•"...)
+	}
+	return b
+}
 
 // maskText is text hidden as a password is.
 func maskText(s string) string {
@@ -38,12 +47,13 @@ type textLayout struct {
 }
 
 // layoutLines lays s out: on one line, or broken at newlines and between
-// words to at most width pixels in face.
-func layoutLines(face font.Face, s string, width int, multiline bool) []textLine {
+// words to at most width pixels in face. It has the memory of lines, those
+// there were before.
+func layoutLines(lines []textLine, face font.Face, s string, width int, multiline bool) []textLine {
+	lines = lines[:0]
 	if !multiline {
-		return []textLine{{text: s, end: utf8.RuneCountInString(s)}}
+		return append(lines, textLine{text: s, end: utf8.RuneCountInString(s)})
 	}
-	var lines []textLine
 	offset := 0
 	for para := range strings.SplitSeq(s, "\n") {
 		runes := []rune(para)
@@ -148,7 +158,7 @@ func (l *textLayout) line(index int) int {
 func (l *textLayout) at(index int) (x, y float32) {
 	i := l.line(index)
 	ln := l.lines[i]
-	before, _ := splitAtRune(ln.text, index-ln.start)
+	before, _ := textinput.SplitAtRune(ln.text, index-ln.start)
 	return l.x + float32(measureText(l.face, before)), l.y + float32(i*l.lineHeight)
 }
 
@@ -192,7 +202,7 @@ func (a *App) drawTextSelection(renderer *sdl.Renderer, l *textLayout, input *te
 			x1 += float32(measureText(l.face, " ")) // the newline or space it runs on past
 		}
 		y := l.y + float32(i*l.lineHeight)
-		a.drawBox(renderer, &st, sdl.FRect{X: x0, Y: y, W: max(1, x1-x0), H: float32(l.lineHeight)})
+		a.drawBox(renderer, st, sdl.FRect{X: x0, Y: y, W: max(1, x1-x0), H: float32(l.lineHeight)})
 	}
 }
 
@@ -213,9 +223,9 @@ func (a *App) drawTextCursor(renderer *sdl.Renderer, l *textLayout, input *textI
 	ctx := layerCtx{rect: box(x), side: "bottom", auto: float64(l.lineHeight)}
 	in, prev, out, leaving := a.changeLayers(changeKey, int(math.Round(float64(at))), anim, ctx)
 	if leaving {
-		_ = a.drawLayer(out, box(float32(prev)), func() error { a.drawBox(renderer, &st, box(float32(prev))); return nil })
+		_ = a.drawLayer(out, box(float32(prev)), func() error { a.drawBox(renderer, st, box(float32(prev))); return nil })
 	}
-	_ = a.drawLayer(in, box(x), func() error { a.drawBox(renderer, &st, box(x)); return nil })
+	_ = a.drawLayer(in, box(x), func() error { a.drawBox(renderer, st, box(x)); return nil })
 	a.placeTextInputArea(x, y, l.lineHeight)
 }
 
@@ -226,7 +236,7 @@ func (a *App) compose(input *textInput, display string) (string, int, int) {
 	if a.composition == "" || a.editingInput() != input {
 		return display, 0, 0
 	}
-	left, right := splitAtRune(display, input.Cursor)
+	left, right := textinput.SplitAtRune(display, input.Cursor)
 	return left + a.composition + right, input.Cursor, utf8.RuneCountInString(a.composition)
 }
 
@@ -238,7 +248,7 @@ func (a *App) drawComposition(renderer *sdl.Renderer, l *textLayout, start, n in
 	}
 	x0, y := l.at(start)
 	x1, _ := l.at(start + n)
-	st := a.style(config.ElementCursor)
+	st := *a.style(config.ElementCursor)
 	st.Fill.V = clr
 	a.drawBox(renderer, &st, sdl.FRect{X: x0, Y: y + float32(l.lineHeight) - a.hairline(), W: x1 - x0, H: a.hairline()})
 }
@@ -251,10 +261,10 @@ func (a *App) placeTextInputArea(x, y float32, height int) {
 	if a.window == nil {
 		return
 	}
-	area := textInputArea(x, y, height, sdl.GetWindowPixelDensity(a.window))
+	area := textInputArea(x, y, height, windowPixelDensity(a.window))
 	if area != a.textInputArea {
 		a.textInputArea = area
-		sdl.SetTextInputArea(a.window, &area, 0)
+		sdl.SetTextInputArea(a.window, &a.textInputArea, 0)
 	}
 }
 

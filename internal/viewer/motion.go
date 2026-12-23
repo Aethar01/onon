@@ -62,6 +62,7 @@ type motionState struct {
 	// kept in borders and drawn sharp over the layer, as scaled, instead.
 	deferBorders bool
 	borders      []deferredBorder
+	borderStyle  config.Style // of the one being drawn
 }
 
 // deferredBorder is a panel's border to draw over its scaled layer.
@@ -77,6 +78,7 @@ type tweenKey struct {
 	kind string
 	view *uiView
 	text string
+	tab  uintptr // a tab, by its address, so that it is not kept from being freed
 	sub  uint8
 }
 

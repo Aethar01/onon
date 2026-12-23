@@ -212,12 +212,16 @@ func pxPoint(x, y float64) PathPoint { return PathPoint{Length{Px: x}, Length{Px
 // RoundedRectPath is the path of a rect at x, y, w by h, its corners
 // rounded clockwise from the top left by r, which must fit.
 func RoundedRectPath(x, y, w, h float64, r Corners) []PathOp {
-	ops := make([]PathOp, 1, 10)
-	ops[0] = PathOp{Op: 'M', Pts: [3]PathPoint{pxPoint(x+r[0], y)}}
+	return AppendRoundedRect(make([]PathOp, 0, 10), x, y, w, h, r)
+}
+
+// AppendRoundedRect appends RoundedRectPath's path to ops.
+func AppendRoundedRect(ops []PathOp, x, y, w, h float64, r Corners) []PathOp {
+	ops = append(ops, PathOp{Op: 'M', Pts: [3]PathPoint{pxPoint(x+r[0], y)}})
 	// Each corner: its point on the edge before it, its point on the
 	// edge after it, and the direction from the first to the corner.
 	type corner struct{ cx, cy, r, inX, inY, outX, outY float64 }
-	for _, c := range []corner{
+	for _, c := range [...]corner{
 		{x + w, y, r[1], -1, 0, 0, 1},
 		{x + w, y + h, r[2], 0, -1, -1, 0},
 		{x, y + h, r[3], 1, 0, 0, -1},

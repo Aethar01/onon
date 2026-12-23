@@ -43,16 +43,16 @@ func (a *App) modalListBaselineOffset(rowHeight int) int {
 // clipped to it, and its border over that.
 func (a *App) drawPanel(renderer *sdl.Renderer, element config.Element, rect sdl.FRect, drawContent func() error) error {
 	st := a.style(element)
-	border := a.drawBoxParts(renderer, &st, rect, boxBody)
+	border := a.drawBoxParts(renderer, st, rect, boxBody)
 	if err := a.withClip(renderer, rect, drawContent); err != nil {
 		return err
 	}
 	if border {
 		if m := &a.motion; m.deferBorders {
-			m.borders = append(m.borders, deferredBorder{st: st, rect: rect})
+			m.borders = append(m.borders, deferredBorder{st: *st, rect: rect})
 			return nil
 		}
-		a.drawBoxParts(renderer, &st, rect, boxBorder)
+		a.drawBoxParts(renderer, st, rect, boxBorder)
 	}
 	return nil
 }
@@ -65,15 +65,15 @@ func (a *App) drawModalListHeader(renderer *sdl.Renderer, view *uiView, rect sdl
 	st := a.style(config.ElementHeader)
 	height := a.modalListHeaderHeight()
 	top := rect.Y + float32(a.modalListHeadHeight()-height)
-	a.drawBox(renderer, &st, sdl.FRect{X: rect.X, Y: top, W: rect.W, H: float32(height)})
+	a.drawBox(renderer, st, sdl.FRect{X: rect.X, Y: top, W: rect.W, H: float32(height)})
 	_, padRight, _, padLeft := a.insets(st.Padding.V)
 	baseline := int(top) + a.modalListBaselineOffset(height)
 	x := int(rect.X + padLeft)
 	end := int(rect.X + rect.W - padRight)
-	face := a.styleFace(&st)
+	face := a.styleFace(st)
 	gap := a.ipx(st.Gap.V)
 	title, detail = fitHeader(face, a.fontFace, title, detail, end-x, gap)
-	if err := a.drawTextFace(renderer, title, x, baseline, a.textColor(&st, false), st.Bold.V); err != nil {
+	if err := a.drawTextFace(renderer, title, x, baseline, a.textColor(st, false), st.Bold.V); err != nil {
 		return err
 	}
 	if detail == "" {
@@ -81,9 +81,9 @@ func (a *App) drawModalListHeader(renderer *sdl.Renderer, view *uiView, rect sdl
 	}
 	x += measureText(face, title) + gap
 	if view != nil && view.searching && a.keyView() == view {
-		return a.drawModalSearchDetail(renderer, view, &st, detail, x, baseline)
+		return a.drawModalSearchDetail(renderer, view, st, detail, x, baseline)
 	}
-	return a.drawText(renderer, detail, x, baseline, a.textColor(&st, true))
+	return a.drawText(renderer, detail, x, baseline, a.textColor(st, true))
 }
 
 // drawModalSearchDetail draws a menu header's detail while search input is
@@ -93,7 +93,7 @@ func (a *App) drawModalSearchDetail(renderer *sdl.Renderer, view *uiView, st *co
 	muted := a.textColor(st, true)
 	active := a.textColor(st, false)
 	promptSt := a.style(config.ElementPrompt)
-	promptClr := a.textColor(&promptSt, false)
+	promptClr := a.textColor(promptSt, false)
 
 	drawCursor := func(cx int) {
 		m := a.fontFace.Metrics()
@@ -101,7 +101,7 @@ func (a *App) drawModalSearchDetail(renderer *sdl.Renderer, view *uiView, st *co
 		lineH := ascent + m.Descent.Ceil()
 		cy := float32(baseline - ascent)
 		cst := a.style(config.ElementCursor)
-		a.drawBox(renderer, &cst, sdl.FRect{
+		a.drawBox(renderer, cst, sdl.FRect{
 			X: float32(cx),
 			Y: cy,
 			W: a.lineWidth(cst.Width.V),
@@ -264,7 +264,7 @@ func (a *App) drawScrollbarThumb(renderer *sdl.Renderer, panel, thumb sdl.FRect)
 	w := max(1, a.px(st.Width.V))
 	thumb.X = panel.X + panel.W - margin - w
 	thumb.W = w
-	a.drawBox(renderer, &st, thumb)
+	a.drawBox(renderer, st, thumb)
 }
 
 // truncateModalListText shortens s with an ellipsis to fit maxWidth.
@@ -272,13 +272,36 @@ func (a *App) truncateModalListText(s string, maxWidth int) string {
 	return truncateText(a.fontFace, s, maxWidth)
 }
 
-// truncateText shortens s with an ellipsis to fit maxWidth. Rows are
-// truncated on every frame, so the cut is found in one pass over s,
-// measuring each prefix with the ellipsis as the drawer would.
+// truncations are the texts shortened lately. Rows are truncated on every
+// frame, to what they were on the last.
+var truncations map[truncation]string
+
+type truncation struct {
+	face  font.Face
+	text  string
+	width int
+}
+
+// truncateText shortens s with an ellipsis to fit maxWidth.
 func truncateText(face font.Face, s string, maxWidth int) string {
 	if maxWidth <= 0 || measureText(face, s) <= maxWidth {
 		return s
 	}
+	key := truncation{face, s, maxWidth}
+	short, ok := truncations[key]
+	if !ok {
+		if truncations == nil || len(truncations) >= 1024 {
+			truncations = map[truncation]string{}
+		}
+		short = shortenText(face, s, maxWidth)
+		truncations[key] = short
+	}
+	return short
+}
+
+// shortenText is truncateText for a text wider than maxWidth. The cut is found
+// in one pass, measuring each prefix with the ellipsis as the drawer would.
+func shortenText(face font.Face, s string, maxWidth int) string {
 	const ellipsis = "..."
 	// The longest prefix, of at least one rune, that fits with the ellipsis.
 	dots, limit := font.MeasureString(face, ellipsis), fixed.I(maxWidth)

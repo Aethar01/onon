@@ -508,22 +508,22 @@ onon.ui.create({
 	view := app.activeUIView()
 	body := app.uiViewBody(view)
 	rowsDrawn := 0
-	drawRows := func() error { rowsDrawn++; return nil }
-	if err := app.drawViewBody(nil, view, body, drawRows); err != nil {
+	view.drawRows = func() { rowsDrawn++ }
+	if err := app.drawViewBody(nil, view, body); err != nil {
 		t.Fatal(err)
 	}
 	if want := "panel " + strconv.Itoa(int(body.W)) + " 1"; app.message != want || rowsDrawn != 0 {
 		t.Fatalf("first draw: message %q rows %d, want %q and no rows", app.message, rowsDrawn, want)
 	}
 	// A failing function is reported, and the rows drawn in its place.
-	if err := app.drawViewBody(nil, view, body, drawRows); err != nil {
+	if err := app.drawViewBody(nil, view, body); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(app.message, "boom") || rowsDrawn != 1 {
 		t.Fatalf("failed draw: message %q rows %d", app.message, rowsDrawn)
 	}
 	app.message = ""
-	app.drawViewBody(nil, view, body, drawRows)
+	app.drawViewBody(nil, view, body)
 	if app.message != "" || rowsDrawn != 2 {
 		t.Fatalf("a failed function ran again: message %q rows %d", app.message, rowsDrawn)
 	}
@@ -691,7 +691,7 @@ func TestCanvasTextLines(t *testing.T) {
 // would.
 func drawLuaView(t *testing.T, app *App, view *uiView) {
 	t.Helper()
-	if err := app.drawViewBody(nil, view, app.uiViewBody(view), func() error { return nil }); err != nil {
+	if err := app.drawViewBody(nil, view, app.uiViewBody(view)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1003,7 +1003,7 @@ end)`
 	}
 	// Were it drawn all the same, its old draw function is not run.
 	app.message = ""
-	app.drawViewBody(nil, stale, app.uiViewBody(stale), func() error { return nil })
+	app.drawViewBody(nil, stale, app.uiViewBody(stale))
 	if app.message != "" {
 		t.Fatalf("a stale view's draw function ran: %q", app.message)
 	}

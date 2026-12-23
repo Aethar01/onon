@@ -276,14 +276,18 @@ func (a *App) drawAutoscrollMarker(renderer *sdl.Renderer) {
 	}
 	size := float32(key.size)
 	dst := sdl.FRect{X: a.autoscroll.anchor.X - size/2, Y: a.autoscroll.anchor.Y - size/2, W: size, H: size}
-	a.drawElement(renderer, &st, dst, func() { a.drawAutoscrollGlyph(renderer, key, dst) })
+	if !a.drawnByFunction(st) {
+		a.drawAutoscrollGlyph(renderer, key, dst)
+		return
+	}
+	a.runElementDraw(renderer, st, dst, boxAll, func() { a.drawAutoscrollGlyph(renderer, key, dst) })
 }
 
 // drawAutoscrollGlyph draws the marker key describes over dst.
 func (a *App) drawAutoscrollGlyph(renderer *sdl.Renderer, key autoscrollMarkerKey, dst sdl.FRect) {
 	if a.autoscrollMarker == nil || a.autoscrollMarkerKey != key {
 		if a.autoscrollMarker != nil {
-			sdl.DestroyTexture(a.autoscrollMarker)
+			destroyTexture(a.autoscrollMarker)
 			a.autoscrollMarker = nil
 		}
 		tex, err := textureFromNRGBA(renderer, autoscrollMarkerGlyph(key.horizontal, key.vertical, key.fill, key.outline, key.stroke).rasterize(key.size))
@@ -293,5 +297,5 @@ func (a *App) drawAutoscrollGlyph(renderer *sdl.Renderer, key autoscrollMarkerKe
 		}
 		a.autoscrollMarker, a.autoscrollMarkerKey = tex, key
 	}
-	sdl.RenderTexture(renderer, a.autoscrollMarker, nil, &dst)
+	renderTexture(renderer, a.autoscrollMarker, nil, &dst)
 }

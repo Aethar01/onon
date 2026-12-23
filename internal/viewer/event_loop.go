@@ -106,7 +106,7 @@ func (a *App) openWindow() error {
 	}
 	sdl.SetEventEnabled(sdl.EventDropFile, true)
 	a.setWindowTitle()
-	sdl.SetRenderDrawBlendMode(a.renderer, sdl.BlendModeBlend)
+	setRenderDrawBlendMode(a.renderer, sdl.BlendModeBlend)
 	sdl.SetDefaultTextureScaleMode(a.renderer, sdl.ScaleModeLinear)
 	a.syncWindowSize(nil)
 	if err := a.openInitialDocument(); err != nil {
@@ -262,12 +262,12 @@ func (a *App) eventWaitTimeoutMS() int {
 		return max(1, int((left+time.Millisecond-1)/time.Millisecond))
 	}
 	// Wake for the earliest pending deadline.
-	deadlines := []time.Time{a.captureDeadline(), a.previewDeadline(), a.notePreviewDeadline(), a.renderScaleReadyAt, a.shaderDeadline(), a.trimCachesAt}
+	deadlines := [...]time.Time{a.captureDeadline(), a.previewDeadline(), a.notePreviewDeadline(), a.renderScaleReadyAt, a.shaderDeadline(), a.trimCachesAt, {}, {}}
 	if wait := a.titleBarWaitTimeout(); wait > 0 {
-		deadlines = append(deadlines, time.Now().Add(wait))
+		deadlines[6] = time.Now().Add(wait)
 	}
 	if len(a.sequence) > 0 {
-		deadlines = append(deadlines, a.sequenceAt.Add(time.Duration(a.config.SequenceTimeoutMS)*time.Millisecond))
+		deadlines[7] = a.sequenceAt.Add(time.Duration(a.config.SequenceTimeoutMS) * time.Millisecond)
 	}
 	var deadline time.Time
 	for _, d := range deadlines {
@@ -294,10 +294,11 @@ func (a *App) eventWaitTimeoutMS() int {
 // that is in pixels; EventWindowResized gives the window's size in points,
 // half its pixels on a 2x display.
 func (a *App) syncWindowSize(e *sdl.WindowEvent) {
-	var w, h int32
-	if a.renderer != nil && sdl.GetRenderOutputSize(a.renderer, &w, &h) {
-		a.winW, a.winH = int(w), int(h)
-		return
+	if a.renderer != nil {
+		if w, h, ok := getRenderOutputSize(a.renderer); ok {
+			a.winW, a.winH = int(w), int(h)
+			return
+		}
 	}
 	if e != nil && e.Type == sdl.EventWindowPixelSizeChanged {
 		a.winW, a.winH = int(e.Data1), int(e.Data2)
@@ -526,7 +527,7 @@ func (a *App) syncTextInput() {
 	if !want {
 		a.composition = ""
 	}
-	if want == sdl.TextInputActive(a.window) {
+	if want == textInputActive(a.window) {
 		return
 	}
 	if want {
@@ -541,7 +542,7 @@ func (a *App) syncTextInput() {
 }
 
 func (a *App) stopTextInput() {
-	if a.window == nil || !sdl.TextInputActive(a.window) {
+	if a.window == nil || !textInputActive(a.window) {
 		return
 	}
 	if !sdl.StopTextInput(a.window) {
@@ -602,7 +603,7 @@ func (a *App) drawFrame() error {
 	if err != nil {
 		return err
 	}
-	sdl.RenderPresent(a.renderer)
+	renderPresent(a.renderer)
 	return nil
 }
 
@@ -613,20 +614,20 @@ func (a *App) drawFrameContents() error {
 	defer a.endShaderFrame() // if drawing fails
 	bg := a.backgroundColor()
 	a.showWindowColors(bg)
-	if !sdl.SetRenderDrawColor(a.renderer, bg.R, bg.G, bg.B, bg.A) {
+	if !setRenderDrawColor(a.renderer, bg.R, bg.G, bg.B, bg.A) {
 		return fmt.Errorf("SDL draw color failed: %s", sdl.GetError())
 	}
-	if !sdl.RenderClear(a.renderer) {
+	if !renderClear(a.renderer) {
 		return fmt.Errorf("SDL clear failed: %s", sdl.GetError())
 	}
 	a.frameStart = time.Now()
 	a.beginMotionFrame()
 	a.stepEdgeMotion()
-	a.frameEdges = a.computeLayoutEdges()
+	a.frameEdges = a.computeLayoutEdges(a.frameEdges)
 	a.frameEdgesValid = true
 	a.drawing = true
 	defer func() {
-		a.drawing, a.frameStatus = false, nil
+		a.drawing, a.frameStatusValid = false, false
 		a.frameEdgesValid = false
 	}()
 	message := a.message

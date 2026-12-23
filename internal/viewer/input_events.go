@@ -48,7 +48,7 @@ func (a *App) handleSDLKeyDown(e *sdl.KeyboardEvent) {
 	}
 	if a.mode == modeNormal {
 		if key, ok := keyToken(e); ok {
-			token := key.String()
+			token := keyName(key)
 			prevMode := a.mode
 			_, typing := a.uiEditTarget()
 			a.actionKeycode, a.actionRepeated = e.Key, e.Repeat
@@ -91,7 +91,7 @@ func (a *App) handleInputModeBinding(key keys.Key) bool {
 	if key.Mod&(keys.Ctrl|keys.Cmd) == 0 && key.Mod&keys.Alt != 0 && utf8.RuneCountInString(key.Name) == 1 {
 		return false
 	}
-	action, ok := a.sequenceLookup[key.String()]
+	action, ok := a.sequenceLookup[keyName(key)]
 	if !ok {
 		return false
 	}

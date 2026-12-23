@@ -59,8 +59,8 @@ func TestTileCacheReplacesAndRemovesByKey(t *testing.T) {
 		t.Fatalf("after replace: entries=%d bytes=%d", len(c.entries), c.bytes)
 	}
 	c.clear()
-	if len(c.entries) != 0 || len(c.byPage) != 0 || c.bytes != 0 || c.lru.Len() != 0 {
-		t.Fatalf("after clear: entries=%d pages=%d bytes=%d lru=%d", len(c.entries), len(c.byPage), c.bytes, c.lru.Len())
+	if len(c.entries) != 0 || len(c.byPage) != 0 || c.bytes != 0 || c.oldest != nil || c.newest != nil {
+		t.Fatalf("after clear: entries=%d pages=%d bytes=%d", len(c.entries), len(c.byPage), c.bytes)
 	}
 }
 
@@ -75,7 +75,7 @@ func TestPageTilesDrawSharpestTilesLast(t *testing.T) {
 	for _, tile := range []*renderedTile{current, stale, sharper, thumb, blurrier, testTile(1, 2, 0, 0, 8)} {
 		c.add(tile)
 	}
-	got := c.pageTiles(0, tileVersion{})
+	got := c.pageTiles(nil, 0, tileVersion{})
 	if want := []*renderedTile{thumb, stale, blurrier, current, sharper}; !slices.Equal(got, want) {
 		t.Fatalf("draw order = %v, want thumbnail, stale version, then by resolution", got)
 	}
@@ -208,7 +208,7 @@ func TestPrefetchAtHighZoomRequestsBoundedTiles(t *testing.T) {
 func TestVisibleRequestPreemptsPreviouslyVisibleRender(t *testing.T) {
 	old, visible := tileKey{page: 0}, tileKey{page: 1}
 	worker := &renderWorker{slots: []*renderSlot{{}}}
-	worker.slots[0].rendering.Store(&old)
+	worker.slots[0].setActive(old, true)
 	app := &App{
 		tab: &tab{
 			documentWorkers: documentWorkers{renderWorker: worker},
@@ -301,8 +301,8 @@ func TestRenderWorkerFreesUncollectedTilesOnClose(t *testing.T) {
 func TestCancelNotVisibleChecksEverySlot(t *testing.T) {
 	visible, offscreen := tileKey{page: 0}, tileKey{page: 4}
 	w := &renderWorker{slots: []*renderSlot{{}, {}, {}}}
-	w.slots[0].rendering.Store(&visible)
-	w.slots[1].rendering.Store(&offscreen)
+	w.slots[0].setActive(visible, true)
+	w.slots[1].setActive(offscreen, true)
 	if got := w.CancelNotVisible(map[tileKey]bool{visible: true}); !slices.Equal(got, []tileKey{offscreen}) {
 		t.Fatalf("cancelled = %v, want [%v]", got, offscreen)
 	}
@@ -467,10 +467,10 @@ func TestAltColorsToggleKeepsTilesUntilReplaced(t *testing.T) {
 	for key, req := range app.renderPending {
 		app.cache.add(&renderedTile{key: key, rect: req.rect, scale: key.scale})
 	}
-	shown := len(app.cache.pageTiles(0, app.tileVersion(0)))
+	shown := len(app.cache.pageTiles(nil, 0, app.tileVersion(0)))
 
 	app.setAltColors(true)
-	if got := len(app.cache.pageTiles(0, app.tileVersion(0))); got != shown || shown == 0 {
+	if got := len(app.cache.pageTiles(nil, 0, app.tileVersion(0))); got != shown || shown == 0 {
 		t.Fatalf("page draws %d tiles after the toggle, want the %d from before", got, shown)
 	}
 	app.renderWorker.requests = make(chan renderRequest, 128)
@@ -539,12 +539,16 @@ func TestIdleViewTrimsTheTileCache(t *testing.T) {
 		t.Fatalf("%d tiles are left as soon as the view changed, want all 20", got)
 	}
 	later := time.Now().Add(cacheTrimDelay)
+	app.pendingRedraw = false
 	app.trimIdleCaches(later)
 	if got := len(app.cache.entries); got != 5 {
 		t.Fatalf("%d tiles are left once idle, want a quarter of 20", got)
 	}
 	if _, ok := app.cache.entries[testTile(19, 7, 0, 0, 100).key]; !ok {
 		t.Fatal("the tile used last was dropped")
+	}
+	if !app.pendingRedraw {
+		t.Fatal("no frame is drawn for the GPU renderer to free what was dropped")
 	}
 	app.prefetchVisiblePages()
 	if !app.trimCachesAt.IsZero() {

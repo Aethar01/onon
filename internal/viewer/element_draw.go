@@ -15,26 +15,38 @@ import (
 // error is reported, the function is not called again until the config
 // changes, and the box is drawn as it would be without it.
 func (a *App) runDrawFunction(renderer *sdl.Renderer, st *config.Style, rect sdl.FRect, parts boxParts) bool {
-	return a.drawElement(renderer, st, rect, func() { a.drawDefaultBox(renderer, st, rect, parts) })
+	return a.runElementDraw(renderer, st, rect, parts, nil)
 }
 
-// drawElement draws an element over rect: with its style's draw function
-// if it has one, canvas:default() running drawDefault, and otherwise with
-// drawDefault. It reports whether the default was drawn.
-func (a *App) drawElement(renderer *sdl.Renderer, st *config.Style, rect sdl.FRect, drawDefault func()) bool {
-	if st.Draw.V == nil || a.themeErrors[st.Draw.V] {
-		drawDefault()
-		return true
-	}
+// drawnByFunction reports whether elements styled st are drawn by a draw
+// function: whether the style has one that has not failed.
+func (a *App) drawnByFunction(st *config.Style) bool {
+	return st.Draw.V != nil && !a.themeErrors[st.Draw.V]
+}
+
+// runElementDraw draws an element over rect with its style's draw function,
+// canvas:default() running drawDefault or, if that is nil, drawing parts of
+// the style's box. It reports whether the default was drawn.
+func (a *App) runElementDraw(renderer *sdl.Renderer, st *config.Style, rect sdl.FRect, parts boxParts, drawDefault func()) bool {
 	box := pixelRect(rect)
-	canvas := &elementCanvas{app: a, renderer: renderer, style: st, box: box, drawDefault: drawDefault}
+	// A draw function's default may run others', each on a canvas of its own.
+	if a.canvasDepth == len(a.canvases) {
+		a.canvases = append(a.canvases, &elementCanvas{})
+	}
+	canvas := a.canvases[a.canvasDepth]
+	a.canvasDepth++
+	defer func() {
+		*canvas = elementCanvas{}
+		a.canvasDepth--
+	}()
+	*canvas = elementCanvas{app: a, renderer: renderer, style: st, box: box, area: rect, parts: parts, drawDefault: drawDefault}
 	scale := float64(a.px(1))
 	state := config.DrawState{
 		Element: st.Element,
 		X:       float64(box.X) / scale, Y: float64(box.Y) / scale,
 		W: float64(box.W) / scale, H: float64(box.H) / scale,
 		Alt:  a.altColors,
-		Time: time.Since(startTime).Seconds(),
+		Time: a.drawTime(),
 	}
 	err := a.runtime.RunDraw(st.Draw.V, canvas, state)
 	canvas.Unclip()
@@ -47,20 +59,31 @@ func (a *App) drawElement(renderer *sdl.Renderer, st *config.Style, rect sdl.FRe
 	return canvas.drewDefault
 }
 
-// elementCanvas is the canvas a draw function draws an element's box, or
-// a plugin's view, on.
+// drawTime is the time draw functions are given: seconds since onon started,
+// the same for all that a frame draws.
+func (a *App) drawTime() float64 {
+	if a.drawing {
+		return a.frameStart.Sub(startTime).Seconds()
+	}
+	return time.Since(startTime).Seconds()
+}
+
 // Animate moves a value of the canvas's, as canvas:animate does, keyed
 // within the view it draws.
 func (c *elementCanvas) Animate(key string, target float64, anim config.Animation) float64 {
 	return c.app.animate(tweenKey{kind: "canvas", view: c.view, text: key}, target, anim)
 }
 
+// elementCanvas is the canvas a draw function draws an element's box, or
+// a plugin's view, on.
 type elementCanvas struct {
 	app         *App
 	renderer    *sdl.Renderer
 	style       *config.Style
 	box         sdl.Rect
-	drawDefault func()
+	drawDefault func() // nil for parts of the style's box over area
+	area        sdl.FRect
+	parts       boxParts
 	drewDefault bool
 	// clip is the canvas's own clip, while clipped.
 	clip    sdl.Rect
@@ -79,7 +102,11 @@ func (c *elementCanvas) Default() {
 		return
 	}
 	c.drewDefault = true
-	c.drawDefault()
+	if c.drawDefault != nil {
+		c.drawDefault()
+	} else {
+		c.app.drawDefaultBox(c.renderer, c.style, c.area, c.parts)
+	}
 	// What the default drew clipped itself, leaving the clip it found.
 	if c.clipped && c.renderer != nil {
 		c.app.setClip(c.renderer, &c.clip)
@@ -103,7 +130,8 @@ func (c *elementCanvas) drawPath(path []config.PathOp, clr config.Color, stroke 
 	if len(path) == 0 || c.box.W <= 0 || c.box.H <= 0 {
 		return
 	}
-	ops, bounds := fitPath(path, float32(c.box.W), float32(c.box.H), c.app.px(1))
+	ops, bounds := fitPath(c.app.fittedPath[:0], path, float32(c.box.W), float32(c.box.H), c.app.px(1))
+	c.app.fittedPath = ops
 	c.extend(float64(bounds.Y + bounds.H))
 	rgba := c.app.styleColor(clr, c.style.Opacity.V)
 	if rgba.A == 0 || c.renderer == nil {
@@ -119,9 +147,9 @@ func (c *elementCanvas) drawPath(path []config.PathOp, clr config.Color, stroke 
 
 // fitPath lays ops over a w by h box, scale output pixels to the logical
 // pixel, and returns them in output pixels from the top left of the whole
-// pixels they reach, with those pixels' place in the box. The bounds start
+// pixels they reach, appended to fitted, with those pixels' place in the box. The bounds start
 // on a whole pixel, so the path is rasterised as it would be over the box.
-func fitPath(ops []config.PathOp, w, h, scale float32) ([]config.PathOp, sdl.Rect) {
+func fitPath(fitted, ops []config.PathOp, w, h, scale float32) ([]config.PathOp, sdl.Rect) {
 	at := pathPlacer(0, 0, w, h, scale)
 	minX, minY := float32(math.Inf(1)), float32(math.Inf(1))
 	maxX, maxY := float32(math.Inf(-1)), float32(math.Inf(-1))
@@ -132,7 +160,7 @@ func fitPath(ops []config.PathOp, w, h, scale float32) ([]config.PathOp, sdl.Rec
 		}
 	}
 	if minX > maxX {
-		return nil, sdl.Rect{}
+		return fitted, sdl.Rect{}
 	}
 	left, top := math.Floor(float64(minX)), math.Floor(float64(minY))
 	bounds := sdl.Rect{
@@ -141,16 +169,16 @@ func fitPath(ops []config.PathOp, w, h, scale float32) ([]config.PathOp, sdl.Rec
 		W: max(1, int32(math.Ceil(float64(maxX)))-int32(left)),
 		H: max(1, int32(math.Ceil(float64(maxY)))-int32(top)),
 	}
-	fitted := make([]config.PathOp, len(ops))
-	for i, op := range ops {
-		fitted[i].Op = op.Op
+	for _, op := range ops {
+		fit := config.PathOp{Op: op.Op}
 		for j, p := range op.Pts[:opPoints(op.Op)] {
 			x, y := at(p)
-			fitted[i].Pts[j] = config.PathPoint{
+			fit.Pts[j] = config.PathPoint{
 				X: config.Length{Px: float64(x) - left},
 				Y: config.Length{Px: float64(y) - top},
 			}
 		}
+		fitted = append(fitted, fit)
 	}
 	return fitted, bounds
 }

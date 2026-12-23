@@ -22,7 +22,7 @@ func (a *App) viewKey(view *uiView, e *sdl.KeyboardEvent) {
 	if !ok || e.Type != sdl.EventKeyDown {
 		return
 	}
-	token := key.String()
+	token := keyName(key)
 	if view.rowEdit != nil {
 		a.rowEditKey(view, key, token)
 		a.pendingRedraw = true
@@ -97,7 +97,7 @@ func (a *App) typingAction(key keys.Key) string {
 	if _, ok := key.Text(); ok {
 		return ""
 	}
-	return a.sequenceLookup[key.String()]
+	return a.sequenceLookup[keyName(key)]
 }
 
 // runUIViewAction runs an action bound to a key pressed in view: the

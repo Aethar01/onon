@@ -19,6 +19,7 @@ import (
 // windowGroup is the windows of a process.
 type windowGroup struct {
 	windows []*App
+	ticking []*App // the windows a turn of the loop is through, as one may close
 	// focused is the window the Lua runtime, the menu bar and other
 	// processes act on: the one focused last.
 	focused *App
@@ -138,10 +139,10 @@ func (g *windowGroup) handleEvent(event *sdl.Event) error {
 // run is the event loop, until every window has closed.
 func (g *windowGroup) run() error {
 	defer g.closeAll()
+	event := new(sdl.Event)
 	for !g.allQuit() {
-		var event sdl.Event
-		for sdl.PollEvent(&event) {
-			if err := g.handleEvent(&event); err != nil {
+		for pollEvent(event) {
+			if err := g.handleEvent(event); err != nil {
 				return err
 			}
 		}
@@ -152,11 +153,13 @@ func (g *windowGroup) run() error {
 		if f := g.focused; f != nil && f.pollSystemActions() {
 			f.pendingRedraw = true
 		}
-		for _, w := range slices.Clone(g.windows) {
+		g.ticking = append(g.ticking[:0], g.windows...)
+		for _, w := range g.ticking {
 			if err := w.tick(); err != nil {
 				return err
 			}
 		}
+		clear(g.ticking)
 		g.closeQuitWindows()
 		if g.allQuit() {
 			break
@@ -167,14 +170,8 @@ func (g *windowGroup) run() error {
 				wait = tw
 			}
 		}
-		var got bool
-		if wait < 0 {
-			got = sdl.WaitEvent(&event)
-		} else {
-			got = sdl.WaitEventTimeout(&event, int32(wait))
-		}
-		if got {
-			if err := g.handleEvent(&event); err != nil {
+		if waitEvent(event, wait) {
+			if err := g.handleEvent(event); err != nil {
 				return err
 			}
 		}

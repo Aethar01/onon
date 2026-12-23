@@ -96,7 +96,7 @@ func (a *App) drawNoteMarks(renderer *sdl.Renderer, page int, x, y float64) {
 	for i := range annots {
 		if mark, ok := a.noteMark(&annots[i]); ok {
 			minX, minY, maxX, maxY := a.quadScreenBounds(boxQuad(mark), page, x, y)
-			a.drawBox(renderer, &st, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(maxX - minX), H: float32(maxY - minY)})
+			a.drawBox(renderer, st, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(maxX - minX), H: float32(maxY - minY)})
 		}
 	}
 }
@@ -277,7 +277,7 @@ func (a *App) drawAnnotationOutline(renderer *sdl.Renderer, page int, x, y float
 			{minX - w, minY - w, maxX - minX + 2*w, w}, {minX - w, maxY, maxX - minX + 2*w, w},
 			{minX - w, minY, w, maxY - minY}, {maxX, minY, w, maxY - minY},
 		} {
-			_ = a.fillRect(renderer, sdl.FRect{X: float32(r[0]), Y: float32(r[1]), W: float32(r[2]), H: float32(r[3])}, clr)
+			_ = fillRect(renderer, sdl.FRect{X: float32(r[0]), Y: float32(r[1]), W: float32(r[2]), H: float32(r[3])}, clr)
 		}
 	}
 }

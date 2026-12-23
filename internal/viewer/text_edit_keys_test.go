@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"onon/internal/keys"
+	"onon/internal/textinput"
 )
 
 func TestTextEditKeysAreCanonical(t *testing.T) {
@@ -48,7 +49,7 @@ func TestTextEditKeysPerSystem(t *testing.T) {
 		app.input.Set(tt.value)
 		app.input.SetCursor(tt.cursor, false)
 		edit(app)
-		left, right := splitAtRune(app.input.Value, app.input.Cursor)
+		left, right := textinput.SplitAtRune(app.input.Value, app.input.Cursor)
 		if got := left + "|" + right; got != tt.want {
 			t.Errorf("%s %s on %q: got %q, want %q", tt.goos, tt.key, tt.value, got, tt.want)
 		}

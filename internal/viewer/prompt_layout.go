@@ -109,8 +109,8 @@ func (a *App) promptLayout() promptLayout {
 func (a *App) drawPromptBox(renderer *sdl.Renderer) error {
 	p := a.promptLayout()
 	st := a.style(config.ElementPromptBox)
-	a.drawBox(renderer, &st, p.box)
+	a.drawBox(renderer, st, p.box)
 	// Long input scrolls in the box, its cursor kept in sight.
 	clip := sdl.FRect{X: float32(p.textX), Y: p.box.Y, W: float32(p.textEnd-p.textX) + a.hairline(), H: p.box.H}
-	return a.withClip(renderer, clip, func() error { return a.drawPromptText(renderer, p, &st) })
+	return a.withClip(renderer, clip, func() error { return a.drawPromptText(renderer, p, st) })
 }

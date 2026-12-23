@@ -46,6 +46,22 @@ var namedKeycodes = func() map[sdl.Keycode]string {
 	return named
 }()
 
+// keyNames are keys as bindings name them, kept as each is pressed again and
+// again.
+var keyNames = map[keys.Key]string{}
+
+func keyName(key keys.Key) string {
+	name, ok := keyNames[key]
+	if !ok {
+		if len(keyNames) >= 512 {
+			clear(keyNames)
+		}
+		name = key.String()
+		keyNames[key] = name
+	}
+	return name
+}
+
 // keyToken returns the key a keydown or keyup names, or false for keys
 // that have no name, such as the modifiers themselves.
 //

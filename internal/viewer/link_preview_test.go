@@ -27,7 +27,7 @@ func TestLinkPreviewAppearsAfterDelayAndRequestsTiles(t *testing.T) {
 	}
 	// Drawn, the panel notes the page's tiles, which are asked for once
 	// the render worker knows they are wanted, and kept wanted.
-	if err := app.drawViewBody(nil, view, app.uiViewBody(view), func() error { return nil }); err != nil {
+	if err := app.drawViewBody(nil, view, app.uiViewBody(view)); err != nil {
 		t.Fatal(err)
 	}
 	if !app.canvasRendersUnasked() {
@@ -90,7 +90,7 @@ func TestLinkPreviewPaddingInsetsPageAndCorners(t *testing.T) {
 	if body.Y != popup.Y+8 {
 		t.Fatalf("body.Y=%.1f, want %.1f (popup.Y + top padding)", body.Y, popup.Y+8)
 	}
-	if err := app.drawViewBody(nil, view, body, func() error { return nil }); err != nil {
+	if err := app.drawViewBody(nil, view, body); err != nil {
 		t.Fatal(err)
 	}
 

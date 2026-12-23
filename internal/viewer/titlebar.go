@@ -170,7 +170,7 @@ func (l titleBarLayout) hitTest(x, y, windowHeight float64) sdl.HitTestResult {
 }
 
 func (a *App) windowMaximized() bool {
-	return a.window != nil && sdl.GetWindowFlags(a.window)&sdl.WindowMaximized != 0
+	return a.window != nil && getWindowFlags(a.window)&sdl.WindowMaximized != 0
 }
 
 func (a *App) titleBarLayout() titleBarLayout {
@@ -267,7 +267,7 @@ func (a *App) pointerInWindow() (x, y float64, ok bool) {
 	if !sdl.GetWindowPosition(a.window, &wx, &wy) {
 		return 0, 0, false
 	}
-	density := float64(sdl.GetWindowPixelDensity(a.window))
+	density := float64(windowPixelDensity(a.window))
 	if density <= 0 {
 		density = 1
 	}
@@ -369,11 +369,11 @@ func (a *App) drawTitleBar(renderer *sdl.Renderer) error {
 	return a.drawLayer(ly, strip, func() error {
 		first, last := l.buttonRect(titleButtonMinimize), l.buttonRect(titleButtonClose)
 		bar := a.style(config.ElementTitleBar)
-		a.drawBox(renderer, &bar, sdl.FRect{X: first.X, Y: 0, W: last.X + last.W - first.X, H: first.H})
+		a.drawBox(renderer, bar, sdl.FRect{X: first.X, Y: 0, W: last.X + last.W - first.X, H: first.H})
 		scale := a.displayScale()
 		for b := titleButtonMinimize; b <= titleButtonClose; b++ {
 			r := l.buttonRect(b)
-			glyph := a.textColor(&bar, false)
+			glyph := a.textColor(bar, false)
 			// The button pressed, or with none pressed the one under the
 			// pointer, is lit.
 			if t.pressed == b || t.hovered == b && t.pressed == titleButtonNone {
@@ -385,8 +385,8 @@ func (a *App) drawTitleBar(renderer *sdl.Renderer) error {
 				if t.pressed == b {
 					st.Opacity.V *= 0.8 // pressed, a little fainter
 				}
-				a.drawBox(renderer, &st, r)
-				glyph = a.textColor(&st, false)
+				a.drawBox(renderer, st, r)
+				glyph = a.textColor(st, false)
 			}
 			if err := a.drawTitleBarGlyph(renderer, b, r, glyph, scale); err != nil {
 				return err
@@ -421,7 +421,7 @@ func (a *App) drawTitleBarGlyph(renderer *sdl.Renderer, b titleButton, r sdl.FRe
 		}
 		return fillRect(renderer, sdl.FRect{X: x + size - stroke, Y: y, W: stroke, H: front}, clr)
 	case titleButtonClose:
-		if !sdl.SetRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
+		if !setRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
 			return sdlError("set draw color")
 		}
 		for i := float32(0); i < stroke; i++ {

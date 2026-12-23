@@ -85,7 +85,7 @@ func (p *backgroundPages) drop(window *App) {
 	for key, page := range p.kept {
 		if window == nil || key.window == window {
 			if page.texture != nil {
-				sdl.DestroyTexture(page.texture)
+				destroyTexture(page.texture)
 			}
 			delete(p.kept, key)
 		}
@@ -242,7 +242,7 @@ func (a *App) acceptBackgroundPage(s *backgroundDocuments, r backgroundPageResul
 		page.texture = tex
 	}
 	if old := d.pages.kept[key]; old != nil && old.texture != nil {
-		sdl.DestroyTexture(old.texture)
+		destroyTexture(old.texture)
 	}
 	d.pages.kept[key] = page
 	d.pages.evict(w)
@@ -266,7 +266,7 @@ func (p *backgroundPages) evict(w *App) {
 			return
 		}
 		if tex := p.kept[oldest].texture; tex != nil {
-			sdl.DestroyTexture(tex)
+			destroyTexture(tex)
 		}
 		delete(p.kept, oldest)
 	}
@@ -342,13 +342,13 @@ func (c *elementCanvas) DocumentPage(id, page int, x, y, w, h float64) (float64,
 	switch {
 	case kept != nil && kept.texture != nil:
 		alpha := a.styleColor(config.Color{RGB: [3]uint8{0xff, 0xff, 0xff}, Alpha: 1}, c.style.Opacity.V).A
-		sdl.SetTextureAlphaMod(kept.texture, alpha)
+		setTextureAlphaMod(kept.texture, alpha)
 		if outline != nil {
 			drawClippedTexture(c.renderer, kept.texture, box, outline)
 		} else {
-			sdl.RenderTexture(c.renderer, kept.texture, nil, &box)
+			renderTexture(c.renderer, kept.texture, nil, &box)
 		}
-		sdl.SetTextureAlphaMod(kept.texture, 0xff)
+		setTextureAlphaMod(kept.texture, 0xff)
 	case outline != nil:
 		fillClipped(c.renderer, box, outline, a.styleColor(config.Color{RGB: a.palette().Page, Alpha: 1}, c.style.Opacity.V))
 	default:

@@ -60,17 +60,20 @@ func (a *App) closeOverview(page int) {
 // overviewThumbLongSide caps the size of thumbnails rendered for the overview.
 const overviewThumbLongSide = 1024
 
+// overviewRender is a thumbnail the overview wants, and how far off the
+// screen it is.
+type overviewRender struct {
+	req      renderRequest
+	distance float64
+}
+
 // prefetchOverviewThumbnails requests thumbnails for the pages shown and
 // just beyond, rendered at the grid's scale where a page lacks one that is
 // sharp enough or current. The reading view's tiles are left alone.
 func (a *App) prefetchOverviewThumbnails() {
 	_, viewportH := a.viewportSize()
 	margin := float64(viewportH)
-	type candidate struct {
-		req      renderRequest
-		distance float64
-	}
-	var visible, nearby []candidate
+	visible, nearby := a.overviewRenders[0][:0], a.overviewRenders[1][:0]
 	a.forEachDisplayedPage(margin, func(page int, x, y float64) {
 		m := a.pageMetrics[page]
 		scale := math.Min(a.scale, overviewThumbLongSide/math.Max(1, math.Max(float64(m.bounds.X1-m.bounds.X0), float64(m.bounds.Y1-m.bounds.Y0))))
@@ -78,7 +81,7 @@ func (a *App) prefetchOverviewThumbnails() {
 		if thumb, ok := a.cache.get(thumbnailKey(page)); ok && thumb.scale >= scale*renderUpgradeTolerance && thumb.version == version {
 			return
 		}
-		c := candidate{req: renderRequest{key: thumbnailKey(page), scale: scale, rect: mupdf.DeviceRect(m.bounds, scale), version: version}}
+		c := overviewRender{req: renderRequest{key: thumbnailKey(page), scale: scale, rect: mupdf.DeviceRect(m.bounds, scale), version: version}}
 		switch {
 		case y+m.height*a.scale < 0:
 			c.distance = -y
@@ -91,9 +94,8 @@ func (a *App) prefetchOverviewThumbnails() {
 		}
 	})
 
-	wanted := map[tileKey]bool{}
-	onScreen := map[tileKey]bool{}
-	protected := map[tileKey]bool{}
+	a.overviewRenders = [2][]overviewRender{visible, nearby}
+	wanted, onScreen, protected := a.wantedTiles.emptied(), a.onScreenTiles.emptied(), a.cache.protected.emptied()
 	a.forEachDisplayedPage(0, func(page int, _, _ float64) { protected[thumbnailKey(page)] = true })
 	for _, c := range visible {
 		wanted[c.req.key], onScreen[c.req.key] = true, true
@@ -103,22 +105,13 @@ func (a *App) prefetchOverviewThumbnails() {
 	}
 	a.addCanvasRenders(wanted, onScreen, protected)
 	defer a.requestCanvasRenders()
-	a.cache.protected = protected
+	a.wantedTiles, a.onScreenTiles, a.cache.protected = wanted, onScreen, protected
 	a.forgetWantedTiles()
-	if a.renderWorker != nil {
-		a.renderWorker.SetWanted(wanted)
-		a.renderWorker.SetVisible(onScreen)
-		a.renderWorker.DrainUnwanted(a.renderGeneration)
-	}
-	for key := range a.renderPending {
-		if !wanted[key] {
-			delete(a.renderPending, key)
-		}
-	}
+	a.sendWantedTiles()
 	for _, c := range visible {
 		a.queueRender(c.req, 0)
 	}
-	slices.SortFunc(nearby, func(x, y candidate) int { return cmp.Compare(x.distance, y.distance) })
+	slices.SortFunc(nearby, func(x, y overviewRender) int { return cmp.Compare(x.distance, y.distance) })
 	remaining := maxPendingPrefetchRenders - a.pendingBackgroundRenderCount()
 	for i, c := range nearby {
 		if remaining <= 0 {
@@ -346,8 +339,8 @@ func (a *App) drawOverviewSelection(renderer *sdl.Renderer) {
 	if leaving {
 		if x0, y0, x1, y1, ok := a.overviewSpreadRect(prev); ok {
 			was := outline(x0, y0, x1, y1)
-			_ = a.drawLayer(out, was, func() error { a.drawBox(renderer, &st, was); return nil })
+			_ = a.drawLayer(out, was, func() error { a.drawBox(renderer, st, was); return nil })
 		}
 	}
-	_ = a.drawLayer(in, rect, func() error { a.drawBox(renderer, &st, rect); return nil })
+	_ = a.drawLayer(in, rect, func() error { a.drawBox(renderer, st, rect); return nil })
 }

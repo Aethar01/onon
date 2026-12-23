@@ -40,39 +40,39 @@ func (a *App) captureDocument() {
 		if m.docSwitchW == w && m.docSwitchH == h {
 			tex = m.docSwitchTex
 		} else {
-			sdl.DestroyTexture(m.docSwitchTex)
+			destroyTexture(m.docSwitchTex)
 			m.docSwitchTex, m.docSwitchW, m.docSwitchH = nil, 0, 0
 		}
 	} else if m.docSwitchTex != nil {
 		oldTex = m.docSwitchTex
 	}
 	if tex == nil {
-		tex = sdl.CreateTexture(r, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
+		tex = createTexture(r, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
 		if tex == nil {
 			return
 		}
-		sdl.SetTextureBlendMode(tex, sdl.BlendModeBlend)
+		setTextureBlendMode(tex, sdl.BlendModeBlend)
 	}
-	target := sdl.GetRenderTarget(r)
-	if !sdl.SetRenderTarget(r, tex) {
+	target := getRenderTarget(r)
+	if !setRenderTarget(r, tex) {
 		if tex != m.docSwitchTex {
-			sdl.DestroyTexture(tex)
+			destroyTexture(tex)
 		}
 		a.dropDocumentSwitch()
 		return
 	}
-	sdl.SetRenderDrawColor(r, 0, 0, 0, 0)
-	sdl.RenderClear(r)
+	setRenderDrawColor(r, 0, 0, 0, 0)
+	renderClear(r)
 	rect := a.documentRect()
 	bg := a.backgroundColor()
-	_ = a.fillRect(r, rect, bg)
+	_ = fillRect(r, rect, bg)
 	loader, redraw, now, animating := a.loaderVisible, a.pendingRedraw, m.now, m.animating
 	m.now = time.Now() // as it is now, between frames
 	a.drawDocument(r)
 	a.loaderVisible, a.pendingRedraw, m.now, m.animating = loader, redraw, now, animating
-	sdl.SetRenderTarget(r, target)
+	setRenderTarget(r, target)
 	if oldTex != nil && oldTex != tex {
-		sdl.DestroyTexture(oldTex)
+		destroyTexture(oldTex)
 	}
 	m.docSwitchTex, m.docSwitchW, m.docSwitchH = tex, w, h
 	m.documentSwitch = &documentSwitch{tex: tex, rect: rect}
@@ -104,7 +104,7 @@ func (a *App) releaseDocumentSwitchTexture() {
 	m := &a.motion
 	m.documentSwitch = nil
 	if m.docSwitchTex != nil {
-		sdl.DestroyTexture(m.docSwitchTex)
+		destroyTexture(m.docSwitchTex)
 		m.docSwitchTex = nil
 		m.docSwitchW, m.docSwitchH = 0, 0
 	}
@@ -180,7 +180,7 @@ func (a *App) drawDocument(renderer *sdl.Renderer) {
 		return a.drawLayer(out, rect, func() error {
 			sdl.SetTextureAlphaModFloat(s.tex, float32(1-a.motion.fade))
 			full := sdl.FRect{W: float32(a.winW), H: float32(a.winH)}
-			sdl.RenderTexture(renderer, s.tex, nil, &full)
+			renderTexture(renderer, s.tex, nil, &full)
 			return nil
 		})
 	})

@@ -38,14 +38,14 @@ func (a *App) hairline() float32 {
 // style is how an element is drawn in the current theme. The theme's
 // styles are resolved on first use and kept until the config changes,
 // as a frame asks for them many times over.
-func (a *App) style(e config.Element) config.Style {
+func (a *App) style(e config.Element) *config.Style {
 	if a.styles == nil {
 		a.styles = new([config.ElementCount]config.Style)
 		for i := range a.styles {
 			a.styles[i] = a.config.Theme.Style(config.Element(i))
 		}
 	}
-	return a.styles[e]
+	return &a.styles[e]
 }
 
 // lineWidth is a border or line width in output pixels: none for 0, and
@@ -111,7 +111,7 @@ func (a *App) drawBox(renderer *sdl.Renderer, st *config.Style, rect sdl.FRect) 
 // be drawn after only if the function drew the default box, which the
 // result reports.
 func (a *App) drawBoxParts(renderer *sdl.Renderer, st *config.Style, rect sdl.FRect, parts boxParts) bool {
-	if fn := st.Draw.V; fn != nil && parts&boxBody != 0 && !a.themeErrors[fn] {
+	if parts&boxBody != 0 && a.drawnByFunction(st) {
 		return a.runDrawFunction(renderer, st, rect, parts)
 	}
 	a.drawDefaultBox(renderer, st, rect, parts)
@@ -145,7 +145,7 @@ func (a *App) drawDefaultBox(renderer *sdl.Renderer, st *config.Style, rect sdl.
 	plainRect := shape.Kind == "rect" && shape.radius == [4]float32{}
 	if clr := a.styleColor(st.Fill.V, opacity); clr.A > 0 && parts&boxBody != 0 {
 		if plainRect {
-			a.fillRect(renderer, sdl.FRect{X: float32(box.X), Y: float32(box.Y), W: float32(box.W), H: float32(box.H)}, clr)
+			fillRect(renderer, sdl.FRect{X: float32(box.X), Y: float32(box.Y), W: float32(box.W), H: float32(box.H)}, clr)
 		} else {
 			a.drawMask(renderer, maskSpec{shape: shape, w: box.W, h: box.H}, box.X, box.Y, clr)
 		}
@@ -162,15 +162,6 @@ func (a *App) drawDefaultBox(renderer *sdl.Renderer, st *config.Style, rect sdl.
 	}
 }
 
-// fillRect fills rect in clr without heap-allocating the SDL rect.
-func (a *App) fillRect(renderer *sdl.Renderer, rect sdl.FRect, clr color.RGBA) error {
-	if !sdl.SetRenderDrawColor(renderer, clr.R, clr.G, clr.B, clr.A) {
-		return sdlError("set draw color")
-	}
-	a.drawRects[0] = rect
-	return renderBool(sdl.RenderFillRect(renderer, &a.drawRects[0]), "fill rect")
-}
-
 // drawPlainRectBorder draws integer-width borders on an unrounded rectangle
 // using up to four filled rects, avoiding a 9-slice mask texture and blending
 // corners only once.
@@ -182,12 +173,12 @@ func (a *App) drawPlainRectBorder(renderer *sdl.Renderer, box sdl.Rect, width fl
 	top, bottom, left, right := float32(0), float32(0), float32(0), float32(0)
 	if sides&config.SideTop != 0 {
 		top = min(width, h)
-		a.fillRect(renderer, sdl.FRect{X: x, Y: y, W: w, H: top}, clr)
+		fillRect(renderer, sdl.FRect{X: x, Y: y, W: w, H: top}, clr)
 	}
 	if sides&config.SideBottom != 0 {
 		bottom = min(width, max(0, h-top))
 		if bottom > 0 {
-			a.fillRect(renderer, sdl.FRect{X: x, Y: y + h - bottom, W: w, H: bottom}, clr)
+			fillRect(renderer, sdl.FRect{X: x, Y: y + h - bottom, W: w, H: bottom}, clr)
 		}
 	}
 	innerH := h - top - bottom
@@ -196,12 +187,12 @@ func (a *App) drawPlainRectBorder(renderer *sdl.Renderer, box sdl.Rect, width fl
 	}
 	if sides&config.SideLeft != 0 {
 		left = min(width, w)
-		a.fillRect(renderer, sdl.FRect{X: x, Y: y + top, W: left, H: innerH}, clr)
+		fillRect(renderer, sdl.FRect{X: x, Y: y + top, W: left, H: innerH}, clr)
 	}
 	if sides&config.SideRight != 0 {
 		right = min(width, max(0, w-left))
 		if right > 0 {
-			a.fillRect(renderer, sdl.FRect{X: x + w - right, Y: y + top, W: right, H: innerH}, clr)
+			fillRect(renderer, sdl.FRect{X: x + w - right, Y: y + top, W: right, H: innerH}, clr)
 		}
 	}
 }
@@ -312,8 +303,8 @@ func (a *App) drawMask(renderer *sdl.Renderer, spec maskSpec, x, y int32, clr co
 		return
 	}
 	if !m.tinted || m.tint != clr {
-		sdl.SetTextureColorMod(m.texture, clr.R, clr.G, clr.B)
-		sdl.SetTextureAlphaMod(m.texture, clr.A)
+		setTextureColorMod(m.texture, clr.R, clr.G, clr.B)
+		setTextureAlphaMod(m.texture, clr.A)
 		m.tinted, m.tint = true, clr
 	}
 	full := sdl.Rect{X: x - m.pad, Y: y - m.pad, W: spec.w + 2*m.pad, H: spec.h + 2*m.pad}
@@ -332,15 +323,12 @@ func (a *App) drawMask(renderer *sdl.Renderer, spec maskSpec, x, y int32, clr co
 			if col[1][1] <= 0 || row[1][1] <= 0 || m.hollow && i == 1 && j == 1 {
 				continue
 			}
-			// The rects are the app's own, which SDL is given without each
-			// taking an allocation.
-			src, dst := &a.drawRects[0], &a.drawRects[1]
-			*src = sdl.FRect{X: float32(col[0][0]), Y: float32(row[0][0]), W: float32(col[0][1]), H: float32(row[0][1])}
-			*dst = sdl.FRect{X: float32(full.X + col[1][0]), Y: float32(full.Y + row[1][0]), W: float32(col[1][1]), H: float32(row[1][1])}
+			src := sdl.FRect{X: float32(col[0][0]), Y: float32(row[0][0]), W: float32(col[0][1]), H: float32(row[0][1])}
+			dst := sdl.FRect{X: float32(full.X + col[1][0]), Y: float32(full.Y + row[1][0]), W: float32(col[1][1]), H: float32(row[1][1])}
 			if clipped && (dst.X >= clip.X+clip.W || dst.Y >= clip.Y+clip.H || dst.X+dst.W <= clip.X || dst.Y+dst.H <= clip.Y) {
 				continue
 			}
-			sdl.RenderTexture(renderer, m.texture, src, dst)
+			renderTexture(renderer, m.texture, &src, &dst)
 		}
 	}
 }
@@ -368,9 +356,9 @@ func (a *App) shapeMask(renderer *sdl.Renderer, spec maskSpec) (*mask, bool) {
 		log.Printf("shape mask: %v", err)
 		return nil, false
 	}
-	sdl.SetTextureScaleMode(tex, sdl.ScaleModeNearest)
+	setTextureScaleMode(tex, sdl.ScaleModeNearest)
 	if spec.blend != 0 {
-		sdl.SetTextureBlendMode(tex, spec.blend)
+		setTextureBlendMode(tex, spec.blend)
 	}
 	m := &mask{texture: tex, w: int32(img.Rect.Dx()), h: int32(img.Rect.Dy()), pad: pad, sliceX: sliceX, sliceY: sliceY}
 	m.hollow = hollowMiddle(img, sliceX, sliceY)
@@ -754,18 +742,15 @@ func (a *App) setClip(renderer *sdl.Renderer, clip *sdl.Rect) {
 		return
 	}
 	if clip == nil {
-		sdl.SetRenderClipRect(renderer, nil)
+		setRenderClipRect(renderer, nil)
 		return
 	}
 	if !a.motion.hasViewport && a.motion.regionX == 0 && a.motion.regionY == 0 && clip.X >= 0 && clip.Y >= 0 {
-		a.clipRects[1] = sdl.Rect{X: clip.X, Y: clip.Y, W: max(0, clip.W), H: max(0, clip.H)}
-		sdl.SetRenderClipRect(renderer, &a.clipRects[1])
+		setRenderClipRect(renderer, &sdl.Rect{X: clip.X, Y: clip.Y, W: max(0, clip.W), H: max(0, clip.H)})
 		return
 	}
-	vp := &a.clipRects[0]
-	sdl.GetRenderViewport(renderer, vp)
-	a.clipRects[1] = clipOnTarget(*clip, *vp)
-	sdl.SetRenderClipRect(renderer, &a.clipRects[1])
+	on := clipOnTarget(*clip, getRenderViewport(renderer))
+	setRenderClipRect(renderer, &on)
 }
 
 // clipOnTarget is clip, within viewport vp, less any part before the

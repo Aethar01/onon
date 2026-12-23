@@ -7,17 +7,6 @@ func boolWord(v bool, whenTrue, whenFalse string) string {
 	return whenFalse
 }
 
-func splitAtRune(s string, pos int) (string, string) {
-	if pos <= 0 {
-		return "", s
-	}
-	runes := []rune(s)
-	if pos >= len(runes) {
-		return s, ""
-	}
-	return string(runes[:pos]), string(runes[pos:])
-}
-
 func clampInt(v, lo, hi int) int {
 	if v < lo {
 		return lo

@@ -112,12 +112,12 @@ func runShaderProbe(dir string) int {
 		}
 		app.beginShaderFrame()
 		if !app.shaders.framing {
-			app.drawDefaultBox(renderer, &st, box, boxAll)
+			app.drawDefaultBox(renderer, st, box, boxAll)
 		}
 	}
 	fillRect(renderer, sdl.FRect{W: 200, H: 100}, color.RGBA{R: 255, A: 255})
 	fillRect(renderer, sdl.FRect{Y: 100, W: 200, H: 100}, color.RGBA{G: 255, A: 255})
-	app.drawDefaultBox(renderer, &st, box, boxAll)
+	app.drawDefaultBox(renderer, st, box, boxAll)
 	if app.message != "" {
 		fmt.Println(app.message)
 		return 1
@@ -157,7 +157,7 @@ func runShaderProbe(dir string) int {
 		if scaled {
 			app.beginScaleXY(&layer, 0.5, 0.5, box)
 		}
-		app.drawDefaultBox(renderer, &st, box, boxAll)
+		app.drawDefaultBox(renderer, st, box, boxAll)
 		if scaled {
 			app.endScale(&layer)
 		}
@@ -179,7 +179,7 @@ func runShaderProbe(dir string) int {
 	app.styles = nil
 	fillRect(renderer, sdl.FRect{W: 200, H: 200}, color.RGBA{R: 255, A: 255})
 	st = app.style(config.ElementPanel)
-	app.drawDefaultBox(renderer, &st, sdl.FRect{X: 50, Y: 50, W: 100, H: 100}, boxAll)
+	app.drawDefaultBox(renderer, st, sdl.FRect{X: 50, Y: 50, W: 100, H: 100}, boxAll)
 	sdl.SetRenderTarget(renderer, app.shaders.frame)
 	for _, check := range []struct {
 		what string
@@ -214,7 +214,7 @@ func runShaderProbe(dir string) int {
 			return 1
 		}
 		fillRect(renderer, sdl.FRect{W: 200, H: 200}, color.RGBA{R: 255, A: 255})
-		app.drawDefaultBox(renderer, &st, box, boxAll)
+		app.drawDefaultBox(renderer, st, box, boxAll)
 		if frame < 2 {
 			app.endShaderFrame()
 		}
@@ -249,7 +249,7 @@ func runShaderProbe(dir string) int {
 		selection.Shader = config.Opt[string]{V: filepath.Join(dir, name), Set: true}
 		app.styles = nil
 		st = app.style(config.ElementPageSelection)
-		lines := joinLines(lineQuads([4]float32{20, 40, 180, 80}, [4]float32{20, 80, 100, 120}), pageTransform{scale: 1}, 16, [2]float64{})[0]
+		lines := &joinLines(nil, lineQuads([4]float32{20, 40, 180, 80}, [4]float32{20, 80, 100, 120}), pageTransform{scale: 1}, 16, [2]float64{})[0]
 		for frame := 0; frame < 3; frame++ {
 			app.beginShaderFrame()
 			if err := waitForShaders(app); err != nil {
@@ -257,7 +257,7 @@ func runShaderProbe(dir string) int {
 				return 1
 			}
 			fillRect(renderer, sdl.FRect{W: 200, H: 200}, color.RGBA{R: 255, A: 255})
-			app.drawJoinedShader(renderer, &st, lines, 0, 0)
+			app.drawJoinedShader(renderer, st, lines, 0, 0)
 			if frame < 2 {
 				app.endShaderFrame()
 			}

@@ -29,7 +29,7 @@ func TestSelectTextGoesOnFromTheMouse(t *testing.T) {
 			tokens(app, "v")
 			x, y, _ := app.pageScreenOrigin(0)
 			at := func(char int) (float32, float32) {
-				minX, minY, maxX, maxY := app.quadScreenBounds(app.charAt(caretPos{0, char}).Quad, 0, x, y)
+				minX, minY, maxX, maxY := app.quadScreenBounds(app.charAt(caretPos{0, char}).Quad(), 0, x, y)
 				return float32(minX+maxX) / 2, float32(minY+maxY) / 2
 			}
 			fromX, fromY := at(tt.from)
@@ -53,18 +53,18 @@ func TestSelectTextGoesOnFromTheMouse(t *testing.T) {
 			}
 			app.refreshStaleSelection() // as the event loop does before an event
 			button(sdl.EventMouseButtonUp, toX, toY)
-			if app.caret != nil || app.selection.text != tt.selected {
-				t.Fatalf("the mouse selected %q with caret %+v, want %q and none", app.selection.text, app.caret, tt.selected)
+			if app.caret != nil || app.selectedText() != tt.selected {
+				t.Fatalf("the mouse selected %q with caret %+v, want %q and none", app.selectedText(), app.caret, tt.selected)
 			}
 			// Until then the keys are the page's.
-			if app.runAction("scroll_down"); app.caret != nil || app.selection.text != tt.selected {
-				t.Fatalf("scrolling left %q with caret %+v", app.selection.text, app.caret)
+			if app.runAction("scroll_down"); app.caret != nil || app.selectedText() != tt.selected {
+				t.Fatalf("scrolling left %q with caret %+v", app.selectedText(), app.caret)
 			}
 			app.cancelSmoothScroll()
 			app.scrollY = scrollY
 			tokens(app, tt.keys...)
-			if app.selection.text != tt.want {
-				t.Fatalf("%v took it to %q, want %q", tt.keys, app.selection.text, tt.want)
+			if app.selectedText() != tt.want {
+				t.Fatalf("%v took it to %q, want %q", tt.keys, app.selectedText(), tt.want)
 			}
 			tokens(app, "<Esc>")
 			if app.caret == nil || !app.selection.empty() {
@@ -76,7 +76,7 @@ func TestSelectTextGoesOnFromTheMouse(t *testing.T) {
 			button(sdl.EventMouseButtonDown, fromX, fromY)
 			button(sdl.EventMouseButtonUp, fromX, fromY)
 			if app.caret != nil || !app.selection.empty() {
-				t.Fatalf("a click left caret %+v, selection %q", app.caret, app.selection.text)
+				t.Fatalf("a click left caret %+v, selection %q", app.caret, app.selectedText())
 			}
 		})
 	}
@@ -93,6 +93,6 @@ func TestSelectTextLeavesAMouseSelectionOffScreen(t *testing.T) {
 	app.alignPageToAnchor(2)
 	tokens(app, "v")
 	if app.caret == nil || app.caret.at.page == 0 || !app.posOnScreen(app.caret.at) || app.caret.mode != caretMoving || !app.selection.empty() {
-		t.Fatalf("caret %+v, selection %q; want a new cursor on screen", app.caret, app.selection.text)
+		t.Fatalf("caret %+v, selection %q; want a new cursor on screen", app.caret, app.selectedText())
 	}
 }

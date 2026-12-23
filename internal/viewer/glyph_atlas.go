@@ -4,7 +4,6 @@ import (
 	"image"
 	"image/color"
 	"unicode/utf8"
-	"unsafe"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
 	"golang.org/x/image/font"
@@ -85,16 +84,16 @@ func (a *glyphAtlas) faceEntry(face font.Face) *atlasFace {
 }
 
 func (a *glyphAtlas) newPage(renderer *sdl.Renderer) (int, error) {
-	tex := sdl.CreateTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, glyphAtlasSize, glyphAtlasSize)
+	tex := createTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, glyphAtlasSize, glyphAtlasSize)
 	if tex == nil {
 		return -1, sdlError("create glyph atlas")
 	}
-	if !sdl.SetTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
-		sdl.DestroyTexture(tex)
+	if !setTextureBlendMode(tex, sdl.BlendModeBlendPremultiplied) {
+		destroyTexture(tex)
 		return -1, sdlError("set glyph atlas blend mode")
 	}
-	if !sdl.SetTextureScaleMode(tex, sdl.ScaleModeNearest) {
-		sdl.DestroyTexture(tex)
+	if !setTextureScaleMode(tex, sdl.ScaleModeNearest) {
+		destroyTexture(tex)
 		return -1, sdlError("set glyph atlas scale mode")
 	}
 	a.pages = append(a.pages, glyphAtlasPage{
@@ -196,7 +195,7 @@ func (a *glyphAtlas) rasterGlyph(renderer *sdl.Renderer, face font.Face, r rune)
 		}
 	}
 	dstRect := sdl.Rect{X: int32(px), Y: int32(py), W: int32(w), H: int32(h)}
-	if !sdl.UpdateTexture(a.pages[pageIdx].tex, &dstRect, unsafe.Pointer(&pix[0]), int32(w*4)) {
+	if !updateTexture(a.pages[pageIdx].tex, &dstRect, pix, w*4) {
 		return atlasGlyph{}, sdlError("update glyph atlas")
 	}
 	const inv = 1.0 / float32(glyphAtlasSize)
@@ -229,7 +228,7 @@ func (a *glyphAtlas) storeGlyph(face font.Face, r rune, g atlasGlyph) {
 	entry.other[r] = g
 }
 
-func premultipliedFColor(clr color.Color) sdl.FColor {
+func premultipliedFColor(clr color.RGBA) sdl.FColor {
 	r, g, b, a := clr.RGBA()
 	af := float32(a) / 65535.0
 	return sdl.FColor{
@@ -242,7 +241,7 @@ func premultipliedFColor(clr color.Color) sdl.FColor {
 
 // drawString renders s into renderer using the glyph atlas, returning handled=false
 // if any glyph exceeds the atlas page size and requires the legacy per-string path.
-func (a *glyphAtlas) drawString(renderer *sdl.Renderer, face font.Face, s string, x, baselineY int, clr color.Color, emboldenShift float32) (bool, error) {
+func (a *glyphAtlas) drawString(renderer *sdl.Renderer, face font.Face, s string, x, baselineY int, clr color.RGBA, emboldenShift float32) (bool, error) {
 	if s == "" || face == nil {
 		return true, nil
 	}
@@ -251,7 +250,7 @@ func (a *glyphAtlas) drawString(renderer *sdl.Renderer, face font.Face, s string
 		if len(a.verts) == 0 || pageIdx < 0 || pageIdx >= len(a.pages) {
 			return nil
 		}
-		ok := sdl.RenderGeometry(renderer, a.pages[pageIdx].tex, a.verts, a.indices)
+		ok := renderGeometry(renderer, a.pages[pageIdx].tex, a.verts, a.indices)
 		a.verts = a.verts[:0]
 		a.indices = a.indices[:0]
 		return renderBool(ok, "render text")

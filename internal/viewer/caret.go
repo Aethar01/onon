@@ -33,6 +33,9 @@ type caret struct {
 	hasGoal bool
 	column  mupdf.Rect // the character goal is the middle of
 	pages   map[int]*caretPage
+	// last is the page of pages last asked for.
+	last     *caretPage
+	lastPage int
 }
 
 // caretPos is a character of a page's text.
@@ -44,30 +47,32 @@ func (p caretPos) before(q caretPos) bool {
 
 // caretPage is a page's text without its blank lines.
 type caretPage struct {
-	chars  []mupdf.Character
-	lines  []caretLine
-	lineOf []int // the line of each character
+	chars []mupdf.Character // their lines numbered as lines has them
+	lines []caretLine
 }
+
+func (p *caretPage) lineOf(char int) int { return int(p.chars[char].Line) }
 
 type caretLine struct {
 	first, last int // characters, both inclusive
-	block       int
+	block       int32
 	box         mupdf.Rect
 }
 
+// newCaretPage keeps the text in chars, which it takes.
 func newCaretPage(chars []mupdf.Character) *caretPage {
-	p := &caretPage{}
+	p := &caretPage{chars: chars[:0]}
 	for start := 0; start < len(chars); {
 		end, blank := start, true
 		for ; end < len(chars) && chars[end].Line == chars[start].Line; end++ {
 			blank = blank && unicode.IsSpace(chars[end].Rune)
 		}
 		if !blank {
-			line := caretLine{first: len(p.chars), block: chars[start].Block, box: chars[start].Quad.Bounds()}
+			line := caretLine{first: len(p.chars), block: chars[start].Block, box: chars[start].Quad().Bounds()}
 			for _, ch := range chars[start:end] {
-				line.box = unionRect(line.box, ch.Quad.Bounds())
+				line.box = unionRect(line.box, ch.Quad().Bounds())
+				ch.Line = int32(len(p.lines))
 				p.chars = append(p.chars, ch)
-				p.lineOf = append(p.lineOf, len(p.lines))
 			}
 			line.last = len(p.chars) - 1
 			p.lines = append(p.lines, line)
@@ -84,9 +89,18 @@ func (l caretLine) sameRow(m caretLine) bool {
 	return apart < float64(max(l.box.Y1-l.box.Y0, m.box.Y1-m.box.Y0))/2
 }
 
+// maxCaretPages is how many pages' text is kept for the caret, those nearest
+// it. A page of a book takes some 150 KB.
+const maxCaretPages = 16
+
 // caretPage returns page's text, which is empty if it cannot be read.
 func (a *App) caretPage(page int) *caretPage {
-	if p, ok := a.caret.pages[page]; ok {
+	c := a.caret
+	if c.last != nil && c.lastPage == page {
+		return c.last // as motions ask for it for every character
+	}
+	if p, ok := c.pages[page]; ok {
+		c.last, c.lastPage = p, page
 		return p
 	}
 	chars, err := a.doc.Characters(page)
@@ -94,8 +108,32 @@ func (a *App) caretPage(page int) *caretPage {
 		a.logf("read text page=%d err=%v", page+1, err)
 	}
 	p := newCaretPage(chars)
-	a.caret.pages[page] = p
+	c.pages[page] = p
+	c.last, c.lastPage = p, page
+	c.dropFarPages()
 	return p
+}
+
+// dropFarPages drops the text of the pages furthest from the last one asked
+// for, but for as many as are kept. Pages without any take nothing.
+func (c *caret) dropFarPages() {
+	away := func(page int) int { return max(page-c.lastPage, c.lastPage-page) }
+	for {
+		with, furthest := 0, c.lastPage
+		for page, p := range c.pages {
+			if len(p.chars) == 0 {
+				continue
+			}
+			with++
+			if away(page) > away(furthest) {
+				furthest = page
+			}
+		}
+		if with <= maxCaretPages {
+			return
+		}
+		delete(c.pages, furthest)
+	}
 }
 
 // selectText runs select_text, select_lines and select_block: it puts the
@@ -208,7 +246,7 @@ func (a *App) caretStart() (at caretPos, found bool) {
 			if !a.posOnScreen(pos) {
 				continue
 			}
-			_, minY, _, maxY := a.quadScreenBounds(a.charAt(pos).Quad, page, x, y)
+			_, minY, _, maxY := a.quadScreenBounds(a.charAt(pos).Quad(), page, x, y)
 			if d := math.Abs(minY + maxY - float64(viewportH)); d < nearest {
 				at, found, nearest = pos, true, d
 			}
@@ -223,11 +261,11 @@ func (a *App) posOnScreen(at caretPos) bool {
 		return false
 	}
 	viewportW, viewportH := a.viewportSize()
-	minX, minY, maxX, maxY := a.quadScreenBounds(a.charAt(at).Quad, at.page, x, y)
+	minX, minY, maxX, maxY := a.quadScreenBounds(a.charAt(at).Quad(), at.page, x, y)
 	return minX >= 0 && minY >= 0 && maxX <= float64(viewportW) && maxY <= float64(viewportH)
 }
 
-func (a *App) charAt(at caretPos) mupdf.Character { return a.caretPage(at.page).chars[at.char] }
+func (a *App) charAt(at caretPos) *mupdf.Character { return &a.caretPage(at.page).chars[at.char] }
 
 // currentMatchPos is where the current search match starts.
 func (a *App) currentMatchPos() (caretPos, bool) {
@@ -246,7 +284,7 @@ func (a *App) currentMatchPos() (caretPos, bool) {
 func (a *App) posNear(page int, point mupdf.Point) (caretPos, bool) {
 	best, nearest := -1, math.Inf(1)
 	for i, ch := range a.caretPage(page).chars {
-		box := ch.Quad.Bounds()
+		box := ch.Quad().Bounds()
 		dx := max(0, float64(box.X0)-point.X, point.X-float64(box.X1))
 		dy := max(0, float64(box.Y0)-point.Y, point.Y-float64(box.Y1))
 		if d := dx*dx + dy*dy; d < nearest {
@@ -264,6 +302,9 @@ func quadEdge(q mupdf.Quad, part float64) mupdf.Point {
 }
 
 func (a *App) endCaret() {
+	if a.selection.block {
+		a.selectedText() // while there is a caret to read it by
+	}
 	a.caret = nil
 	a.pendingRedraw = true
 }
@@ -432,8 +473,8 @@ func (a *App) selectToCaret() {
 	}
 	a.selection.active, a.selection.mode = false, mupdf.SelectChars
 	// Just inside the characters' outer edges, which takes in both.
-	a.selection.anchorPage, a.selection.anchor = first.page, quadEdge(a.charAt(first).Quad, 0.1)
-	a.selection.focusPage, a.selection.focus = last.page, quadEdge(a.charAt(last).Quad, 0.9)
+	a.selection.anchorPage, a.selection.anchor = first.page, quadEdge(a.charAt(first).Quad(), 0.1)
+	a.selection.focusPage, a.selection.focus = last.page, quadEdge(a.charAt(last).Quad(), 0.9)
 	a.selection.stale = true // extracted once a frame, however far a count moves
 }
 
@@ -450,7 +491,7 @@ func (a *App) revealCaret() {
 		return
 	}
 	viewportW, viewportH := a.viewportSize()
-	minX, minY, maxX, maxY := a.quadScreenBounds(a.charAt(at).Quad, at.page, x, y)
+	minX, minY, maxX, maxY := a.quadScreenBounds(a.charAt(at).Quad(), at.page, x, y)
 	short := func(low, high, size float64) float64 {
 		margin := min(2*(maxY-minY), max(0, size-(high-low))/4)
 		switch {
@@ -466,7 +507,7 @@ func (a *App) revealCaret() {
 
 func (a *App) lineAt(at caretPos) caretLine {
 	p := a.caretPage(at.page)
-	return p.lines[p.lineOf[at.char]]
+	return p.lines[p.lineOf(at.char)]
 }
 
 // maxTextlessPages is how many pages without text in a row the caret looks
@@ -533,7 +574,7 @@ func (a *App) classAt(p caretPos) int {
 
 // sameWord reports whether two characters next to each other are of a word.
 func (a *App) sameWord(p, q caretPos) bool {
-	return p.page == q.page && a.classAt(p) == a.classAt(q) && a.caretPage(p.page).lineOf[p.char] == a.caretPage(q.page).lineOf[q.char]
+	return p.page == q.page && a.classAt(p) == a.classAt(q) && a.caretPage(p.page).lineOf(p.char) == a.caretPage(q.page).lineOf(q.char)
 }
 
 // skipSpaces goes by step from p to the first character that is not a space.
@@ -593,7 +634,7 @@ func (a *App) wordEnd(p caretPos) (caretPos, bool) {
 
 func (a *App) nextParagraph(p caretPos) (caretPos, bool) {
 	text := a.caretPage(p.page)
-	for _, line := range text.lines[text.lineOf[p.char]:] {
+	for _, line := range text.lines[text.lineOf(p.char):] {
 		if line.block != a.lineAt(p).block {
 			return caretPos{p.page, line.first}, true
 		}
@@ -632,7 +673,7 @@ func (a *App) linesInHalfPage() int {
 func (a *App) moveCaretLines(step, count int) {
 	c := a.caret
 	if !c.hasGoal {
-		c.goal, c.column = quadEdge(a.charAt(c.at).Quad, 0.5).X, a.charAt(c.at).Quad.Bounds()
+		c.goal, c.column = quadEdge(a.charAt(c.at).Quad(), 0.5).X, a.charAt(c.at).Quad().Bounds()
 	}
 	beyond := a.lineBeyond
 	if c.mode == caretSelectingBlock {
@@ -654,7 +695,7 @@ func (a *App) moveCaretLines(step, count int) {
 // going by step.
 func (a *App) lineBeyond(at caretPos, step int, goal float64) (caretPos, bool) {
 	text := a.caretPage(at.page)
-	from := text.lineOf[at.char]
+	from := text.lineOf(at.char)
 	i := from + step
 	for i >= 0 && i < len(text.lines) && text.lines[i].sameRow(text.lines[from]) {
 		i += step
@@ -686,7 +727,7 @@ func (a *App) lineBeyond(at caretPos, step int, goal float64) (caretPos, bool) {
 func (p *caretPage) charNear(line caretLine, x float64) int {
 	char, nearest := line.first, math.Inf(1)
 	for i := line.first; i <= line.last; i++ {
-		if d := math.Abs(quadEdge(p.chars[i].Quad, 0.5).X - x); d < nearest {
+		if d := math.Abs(quadEdge(p.chars[i].Quad(), 0.5).X - x); d < nearest {
 			char, nearest = i, d
 		}
 	}
@@ -702,9 +743,9 @@ func (a *App) drawCaret(renderer *sdl.Renderer) {
 	if !ok {
 		return
 	}
-	minX, minY, maxX, maxY := a.quadScreenBounds(a.charAt(at).Quad, at.page, x, y)
+	minX, minY, maxX, maxY := a.quadScreenBounds(a.charAt(at).Quad(), at.page, x, y)
 	st := a.style(config.ElementPageCursor)
 	// A space can be thin, and some fonts give characters no width at all.
 	width := max(maxX-minX, float64(a.px(3)))
-	a.drawBox(renderer, &st, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(width), H: float32(maxY - minY)})
+	a.drawBox(renderer, st, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(width), H: float32(maxY - minY)})
 }

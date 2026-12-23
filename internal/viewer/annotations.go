@@ -25,7 +25,8 @@ type annotationTarget struct {
 // annotationIndex is what has been read of a document's annotations.
 type annotationIndex struct {
 	pages    map[int][]mupdf.Annotation
-	complete bool // a page not in pages has none
+	complete bool               // a page not in pages has none
+	sorted   []annotationTarget // what allAnnotations last gave, or nil since
 	loader   *annotationLoader
 	// then waits for loader to have read them all.
 	then func(*App)
@@ -102,12 +103,13 @@ func (a *App) storeAnnotations(page int, annots []mupdf.Annotation) {
 	if a.annots.pages == nil {
 		a.annots.pages = map[int][]mupdf.Annotation{}
 	}
-	a.annots.pages[page] = annots
+	a.annots.pages[page], a.annots.sorted = annots, nil
 }
 
 // annotationsChanged reads page's annotations again after an edit.
 func (a *App) annotationsChanged(page int) {
 	delete(a.annots.pages, page)
+	a.annots.sorted = nil
 	// Those named by their place on the page may have moved up it.
 	maps.DeleteFunc(a.annots.marked, func(key [2]int, _ string) bool { return key[0] == page && key[1] < 0 })
 	if a.doc != nil {
@@ -196,8 +198,12 @@ func (t *annotationTarget) at() mupdf.Point {
 }
 
 // allAnnotations are the document's annotations, which must all have been
-// read, down each page in turn.
+// read, down each page in turn. They are kept until one changes, for going
+// from one to the next.
 func (a *App) allAnnotations() []annotationTarget {
+	if a.annots.sorted != nil {
+		return a.annots.sorted
+	}
 	var all []annotationTarget
 	for page, annots := range a.annots.pages {
 		for _, annot := range annots {
@@ -205,6 +211,7 @@ func (a *App) allAnnotations() []annotationTarget {
 		}
 	}
 	sortAnnotations(all)
+	a.annots.sorted = all
 	return all
 }
 
@@ -249,7 +256,7 @@ func (a *App) annotationHere() (annotationTarget, bool) {
 		return a.annotationAtScreen(float64(a.pointer.X), float64(a.pointer.Y))
 	}
 	at := a.caret.at
-	annots, point := a.annotationsOn(at.page), quadEdge(a.charAt(at).Quad, 0.5)
+	annots, point := a.annotationsOn(at.page), quadEdge(a.charAt(at).Quad(), 0.5)
 	if target, ok := topmostAnnotation(at.page, annots, func(annot *mupdf.Annotation) bool { return annot.Contains(point) }); ok {
 		return target, true
 	}
@@ -378,7 +385,7 @@ func (a *App) annotationFrom(all []annotationTarget, step int) int {
 	}
 	page, y := a.page, 0.0
 	if a.caret != nil {
-		page, y = a.caret.at.page, quadEdge(a.charAt(a.caret.at).Quad, 0.5).Y
+		page, y = a.caret.at.page, quadEdge(a.charAt(a.caret.at).Quad(), 0.5).Y
 	} else {
 		viewportW, viewportH := a.viewportSize()
 		ox, oy := a.viewportOrigin()

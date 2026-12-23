@@ -227,7 +227,7 @@ func TestSearchStatusStrings(t *testing.T) {
 	if got := app.searchStatusMessage(); got != "" {
 		t.Fatalf("expected empty message without query, got %q", got)
 	}
-	if got := app.searchStatusCounter(); got != "" {
+	if got := app.formatStatusBar("{search}"); got != "" {
 		t.Fatalf("expected empty counter without query, got %q", got)
 	}
 
@@ -235,7 +235,7 @@ func TestSearchStatusStrings(t *testing.T) {
 	if got := app.searchStatusMessage(); got != "search /needle" {
 		t.Fatalf("expected pending search message, got %q", got)
 	}
-	if got := app.searchStatusCounter(); got != "" {
+	if got := app.formatStatusBar("{search}"); got != "" {
 		t.Fatalf("expected empty counter before current match, got %q", got)
 	}
 
@@ -243,7 +243,7 @@ func TestSearchStatusStrings(t *testing.T) {
 	if got := app.searchStatusMessage(); got != "match 2/3 /needle" {
 		t.Fatalf("expected active match message, got %q", got)
 	}
-	if got := app.searchStatusCounter(); got != "[2/3]" {
+	if got := app.formatStatusBar("{search}"); got != "[2/3]" {
 		t.Fatalf("expected active match counter, got %q", got)
 	}
 }

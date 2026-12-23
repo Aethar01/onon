@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"unsafe"
@@ -37,6 +38,15 @@ type Document struct {
 	// editPages is the page of each edit that can be undone or redone, or
 	// -1 for one that may be to any.
 	editPages []int
+	// call is what the bridge fills in for the functions a drag calls many
+	// times a second, which would allocate it in each. It is passed as &d.call.x
+	// there and then: cgo lets a field be passed, but not a pointer to one.
+	call struct {
+		selection  C.onon_selection
+		start, end C.onon_point
+		found      C.int
+		err        *C.char
+	}
 }
 
 type RenderedPage struct {
@@ -347,24 +357,50 @@ const (
 	SelectLines SelectMode = C.FZ_SELECT_LINES
 )
 
+// ExtractSelection returns the text and quads selected on page from a to b.
 func (d *Document) ExtractSelection(page int, a, b Point, mode SelectMode) (*Selection, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if err := d.validatePageLocked(page); err != nil {
+	if err := d.extractSelectionLocked(page, a, b, mode, 1); err != nil {
 		return nil, err
 	}
-	var sel C.onon_selection
-	var cerr *C.char
-	if ok := C.onon_extract_selection(d.handle, C.int(page), C.float(a.X), C.float(a.Y), C.float(b.X), C.float(b.Y), C.int(mode), &sel, &cerr); ok == 0 {
-		return nil, consumeError("extract selection", cerr)
+	sel := &d.call.selection
+	defer C.onon_free_selection(d.handle, &d.call.selection)
+	return &Selection{Text: goString(sel.text), Quads: appendQuads(nil, sel.quads, int(sel.quad_count))}, nil
+}
+
+// SelectionQuads appends to quads those selected on page from a to b.
+func (d *Document) SelectionQuads(quads []Quad, page int, a, b Point, mode SelectMode) ([]Quad, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.extractSelectionLocked(page, a, b, mode, 0); err != nil {
+		return quads, err
 	}
-	defer C.onon_free_selection(d.handle, &sel)
-	result := &Selection{}
-	if sel.text != nil {
-		result.Text = C.GoString(sel.text)
+	sel := &d.call.selection
+	quads = appendQuads(quads, sel.quads, int(sel.quad_count))
+	C.onon_free_selection(d.handle, &d.call.selection)
+	return quads, nil
+}
+
+// SelectionText returns the text selected on page from a to b.
+func (d *Document) SelectionText(page int, a, b Point, mode SelectMode) (string, error) {
+	sel, err := d.ExtractSelection(page, a, b, mode)
+	if err != nil {
+		return "", err
 	}
-	result.Quads = copyQuads(sel.quads, int(sel.quad_count))
-	return result, nil
+	return sel.Text, nil
+}
+
+// extractSelectionLocked leaves the selection, with its text if withText is 1,
+// in d.call for the caller to free.
+func (d *Document) extractSelectionLocked(page int, a, b Point, mode SelectMode, withText C.int) error {
+	if err := d.validatePageLocked(page); err != nil {
+		return err
+	}
+	if C.onon_extract_selection(d.handle, C.int(page), C.float(a.X), C.float(a.Y), C.float(b.X), C.float(b.Y), C.int(mode), withText, &d.call.selection, &d.call.err) == 0 {
+		return consumeError("extract selection", d.call.err)
+	}
+	return nil
 }
 
 // TextEnds returns the points where a page's horizontal text starts and
@@ -375,13 +411,10 @@ func (d *Document) TextEnds(page int) (start, end Point, ok bool, err error) {
 	if err := d.validatePageLocked(page); err != nil {
 		return Point{}, Point{}, false, err
 	}
-	var s, e C.onon_point
-	var found C.int
-	var cerr *C.char
-	if C.onon_page_text_ends(d.handle, C.int(page), &s, &e, &found, &cerr) == 0 {
-		return Point{}, Point{}, false, consumeError("page text ends", cerr)
+	if C.onon_page_text_ends(d.handle, C.int(page), &d.call.start, &d.call.end, &d.call.found, &d.call.err) == 0 {
+		return Point{}, Point{}, false, consumeError("page text ends", d.call.err)
 	}
-	return Point{X: float64(s.x), Y: float64(s.y)}, Point{X: float64(e.x), Y: float64(e.y)}, found != 0, nil
+	return Point{X: float64(d.call.start.x), Y: float64(d.call.start.y)}, Point{X: float64(d.call.end.x), Y: float64(d.call.end.y)}, d.call.found != 0, nil
 }
 
 // SearchPage returns the hits of needle on page. Only fetching the page's
@@ -485,14 +518,15 @@ func decodeDestination(rawX, rawY C.float, rawHasX, rawHasY C.int) (x, y float64
 	return
 }
 
-func copyQuads(raw *C.onon_quad, count int) []Quad {
+func copyQuads(raw *C.onon_quad, count int) []Quad { return appendQuads(nil, raw, count) }
+
+func appendQuads(quads []Quad, raw *C.onon_quad, count int) []Quad {
 	if count <= 0 || raw == nil {
-		return nil
+		return quads
 	}
-	rawQuads := unsafe.Slice(raw, count)
-	quads := make([]Quad, len(rawQuads))
-	for i, q := range rawQuads {
-		quads[i] = copyQuad(q)
+	quads = slices.Grow(quads, count)
+	for _, q := range unsafe.Slice(raw, count) {
+		quads = append(quads, copyQuad(q))
 	}
 	return quads
 }

@@ -35,26 +35,34 @@ import (
 // SDL's functions for a fragment shader of one's own, which the binding
 // leaves out.
 var (
-	sdlCreateGPURenderState              func(*sdl.Renderer, *sdl.GPURenderStateCreateInfo) unsafe.Pointer
-	sdlSetGPURenderStateFragmentUniforms func(unsafe.Pointer, uint32, unsafe.Pointer, uint32) bool
-	sdlSetGPURenderState                 func(*sdl.Renderer, unsafe.Pointer) bool
-	sdlDestroyGPURenderState             func(unsafe.Pointer)
-	sdlComposeCustomBlendMode            func(sdl.BlendFactor, sdl.BlendFactor, sdl.BlendOperation, sdl.BlendFactor, sdl.BlendFactor, sdl.BlendOperation) sdl.BlendMode
+	sdlCreateGPURenderState   func(*sdl.Renderer, *sdl.GPURenderStateCreateInfo) unsafe.Pointer
+	sdlDestroyGPURenderState  func(unsafe.Pointer)
+	sdlComposeCustomBlendMode func(sdl.BlendFactor, sdl.BlendFactor, sdl.BlendOperation, sdl.BlendFactor, sdl.BlendFactor, sdl.BlendOperation) sdl.BlendMode
 )
 
 // renderStateSymbols loads them, reporting whether the SDL in use has them.
 var renderStateSymbols = sync.OnceValue(func() bool {
 	for name, dst := range map[string]any{
-		"SDL_CreateGPURenderState":              &sdlCreateGPURenderState,
-		"SDL_SetGPURenderStateFragmentUniforms": &sdlSetGPURenderStateFragmentUniforms,
-		"SDL_SetGPURenderState":                 &sdlSetGPURenderState,
-		"SDL_DestroyGPURenderState":             &sdlDestroyGPURenderState,
-		"SDL_ComposeCustomBlendMode":            &sdlComposeCustomBlendMode,
+		"SDL_CreateGPURenderState":   &sdlCreateGPURenderState,
+		"SDL_DestroyGPURenderState":  &sdlDestroyGPURenderState,
+		"SDL_ComposeCustomBlendMode": &sdlComposeCustomBlendMode,
 	} {
 		if err := platform.LoadSDLSymbol(name, dst); err != nil {
 			log.Printf("shaders unavailable: %s: %v", name, err)
 			return false
 		}
+	}
+	for name, dst := range map[string]*uintptr{
+		"SDL_SetGPURenderStateFragmentUniforms": &sdlSetGPURenderStateFragmentUniforms,
+		"SDL_SetGPURenderState":                 &sdlSetGPURenderState,
+		"SDL_RenderTextureAffine":               &sdlRenderTextureAffine,
+	} {
+		address, err := platform.SDLSymbol(name)
+		if err != nil {
+			log.Printf("shaders unavailable: %s: %v", name, err)
+			return false
+		}
+		*dst = address
 	}
 	return true
 })
@@ -112,6 +120,9 @@ type shaderService struct {
 	gen       uint64 // counts resets, so a compile from before one is dropped
 	mu        sync.Mutex
 	done      []shaderCompiled
+	// available is whether renderer, the last asked about, runs shaders.
+	renderer  *sdl.Renderer
+	available bool
 	// active is whether shaders are drawn in the frame being drawn.
 	active bool
 	// frame is the texture a frame is drawn into, and framing whether the
@@ -130,6 +141,7 @@ type shaderService struct {
 	// shader that samples nothing.
 	backdrops map[[2]int32]*shaderBackdrop
 	blank     *sdl.Texture
+	joined    shader.JoinedUniforms // the last joined shape's
 	count     uint64
 	// animated is whether a shader drawn this frame reads the time, and
 	// animating whether one in the last frame did, drawn at animatedAt.
@@ -154,7 +166,12 @@ const frameKeep = 5 * time.Second
 
 // shadersAvailable reports whether the renderer runs shaders.
 func (a *App) shadersAvailable() bool {
-	return a.renderer != nil && sdl.GetRendererName(a.renderer) == "gpu" && renderStateSymbols()
+	s := &a.shaders
+	if a.renderer != s.renderer {
+		s.renderer = a.renderer
+		s.available = a.renderer != nil && sdl.GetRendererName(a.renderer) == "gpu" && renderStateSymbols()
+	}
+	return s.available
 }
 
 // themeHasShaders reports whether any element of the theme has a shader.
@@ -181,7 +198,7 @@ func (a *App) shadersOffNote() string {
 // window that cannot be seen, and fewer, or none, in one without focus.
 func (a *App) shaderFPS() int {
 	if a.window != nil {
-		flags := sdl.GetWindowFlags(a.window)
+		flags := getWindowFlags(a.window)
 		if flags&(sdl.WindowHidden|sdl.WindowMinimized|sdl.WindowOccluded) != 0 {
 			return 0
 		}
@@ -298,7 +315,7 @@ func (a *App) beginShaderFrame() {
 	}
 	if !s.needed {
 		if s.frame != nil && now.Sub(s.lastNeeded) > frameKeep {
-			sdl.DestroyTexture(s.frame)
+			destroyTexture(s.frame)
 			s.frame = nil
 		}
 		return
@@ -309,18 +326,18 @@ func (a *App) beginShaderFrame() {
 	}
 	if s.frame == nil || s.frameW != w || s.frameH != h {
 		if s.frame != nil {
-			sdl.DestroyTexture(s.frame)
+			destroyTexture(s.frame)
 		}
-		s.frame = sdl.CreateTexture(a.renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
+		s.frame = createTexture(a.renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
 		if s.frame == nil {
 			return
 		}
 		s.frameW, s.frameH = w, h
 		// It is copied whole, to a shader's backdrop and to the window.
-		sdl.SetTextureBlendMode(s.frame, sdl.BlendModeNone)
-		sdl.SetTextureScaleMode(s.frame, sdl.ScaleModeNearest)
+		setTextureBlendMode(s.frame, sdl.BlendModeNone)
+		setTextureScaleMode(s.frame, sdl.ScaleModeNearest)
 	}
-	s.framing = sdl.SetRenderTarget(a.renderer, s.frame)
+	s.framing = setRenderTarget(a.renderer, s.frame)
 }
 
 // endShaderFrame draws the frame's texture to the window, if the frame was
@@ -333,12 +350,12 @@ func (a *App) endShaderFrame() {
 	s.ended = true
 	if s.framing {
 		s.framing = false
-		sdl.SetRenderTarget(a.renderer, nil)
-		sdl.RenderTexture(a.renderer, s.frame, nil, nil)
+		setRenderTarget(a.renderer, nil)
+		renderTexture(a.renderer, s.frame, nil, nil)
 	}
 	for size, b := range s.backdrops {
 		if s.count-b.used > 60 {
-			sdl.DestroyTexture(b.texture)
+			destroyTexture(b.texture)
 			delete(s.backdrops, size)
 		}
 	}
@@ -400,7 +417,7 @@ func (a *App) drawShader(renderer *sdl.Renderer, st *config.Style, box sdl.Rect,
 	if state == nil {
 		return
 	}
-	target := sdl.GetRenderTarget(renderer)
+	target := getRenderTarget(renderer)
 	// What the shader is drawn with: what is behind the box, for one that
 	// samples it, or a blank texture.
 	// One that calls iBackdrop is given what lies round its box too.
@@ -424,12 +441,12 @@ func (a *App) drawShader(renderer *sdl.Renderer, st *config.Style, box sdl.Rect,
 	// texture of its own, cut to the path's mask there, and then drawn.
 	var cut *sdl.Texture
 	if shape.Kind == "path" {
-		if cut = s.backdrop(renderer, box.W, box.H); cut == nil || !sdl.SetRenderTarget(renderer, cut) {
-			sdl.SetRenderTarget(renderer, target)
+		if cut = s.backdrop(renderer, box.W, box.H); cut == nil || !setRenderTarget(renderer, cut) {
+			setRenderTarget(renderer, target)
 			return
 		}
-		sdl.SetRenderDrawColor(renderer, 0, 0, 0, 0)
-		sdl.RenderClear(renderer)
+		setRenderDrawColor(renderer, 0, 0, 0, 0)
+		renderClear(renderer)
 		dst.X, dst.Y = 0, 0
 	}
 
@@ -445,11 +462,11 @@ func (a *App) drawShader(renderer *sdl.Renderer, st *config.Style, box sdl.Rect,
 		uniforms.Radius = shape.radius
 	}
 	data := uniforms.Bytes()
-	sdlSetGPURenderStateFragmentUniforms(state, 0, unsafe.Pointer(&data[0]), uint32(len(data)))
-	sdl.SetTextureAlphaMod(under, uint8(255*min(1, alpha)+0.5))
-	sdlSetGPURenderState(renderer, state)
-	sdl.RenderTexture(renderer, under, nil, &dst)
-	sdlSetGPURenderState(renderer, nil)
+	setShaderUniforms(state, data[:])
+	setTextureAlphaMod(under, uint8(255*min(1, alpha)+0.5))
+	setGPURenderState(renderer, state)
+	renderTexture(renderer, under, nil, &dst)
+	setGPURenderState(renderer, nil)
 	s.animated = s.animated || program.usage.Time
 	if cut != nil {
 		a.cutToShape(renderer, cut, target, box, shape)
@@ -493,32 +510,32 @@ func (a *App) copyBackdrop(renderer *sdl.Renderer, backdrop, target *sdl.Texture
 		tex *sdl.Texture
 		src sdl.FRect
 	}
-	var parts []layerPart // innermost first
+	var kept [4]layerPart // as deep as layers go
+	parts := kept[:0]     // innermost first
 	for i := len(m.scales) - 1; i >= 0; i-- {
 		l := m.scales[i]
 		parts = append(parts, layerPart{l.tex, sdl.FRect{X: src.X - float32(l.x0), Y: src.Y - float32(l.y0), W: src.W, H: src.H}})
 		src = sdl.FRect{X: l.x + (src.X-l.x)*l.kx, Y: l.y + (src.Y-l.y)*l.ky, W: src.W * l.kx, H: src.H * l.ky}
 	}
-	if !sdl.SetRenderTarget(renderer, backdrop) {
+	if !setRenderTarget(renderer, backdrop) {
 		return false
 	}
-	sdl.RenderTextureRotated(renderer, s.frame, &src, nil, 0, nil, sdl.FlipVertical)
+	renderTextureFlipped(renderer, s.frame, &src, sdl.FRect{W: float32(box.W), H: float32(box.H)})
 	for i := len(parts) - 1; i >= 0; i-- {
 		copyFlipped(renderer, parts[i].tex, parts[i].src, float32(box.W), float32(box.H))
 	}
-	sdl.SetRenderTarget(renderer, target)
+	setRenderTarget(renderer, target)
 	return true
 }
 
 // copyFlipped draws src of tex, as much of it as is in tex, over the
 // render target, which is w by h and takes all of src, bottom up.
 func copyFlipped(renderer *sdl.Renderer, tex *sdl.Texture, src sdl.FRect, w, h float32) {
-	var tw, th float32
-	if tex == nil || src.W <= 0 || src.H <= 0 || !sdl.GetTextureSize(tex, &tw, &th) {
+	if tex == nil || src.W <= 0 || src.H <= 0 {
 		return
 	}
 	x0, y0 := max(src.X, 0), max(src.Y, 0)
-	x1, y1 := min(src.X+src.W, tw), min(src.Y+src.H, th)
+	x1, y1 := min(src.X+src.W, float32(tex.W)), min(src.Y+src.H, float32(tex.H))
 	if x1 <= x0 || y1 <= y0 {
 		return
 	}
@@ -526,7 +543,7 @@ func copyFlipped(renderer *sdl.Renderer, tex *sdl.Texture, src sdl.FRect, w, h f
 	part := sdl.FRect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 	dst := sdl.FRect{X: (x0 - src.X) * sx, W: part.W * sx, H: part.H * sy}
 	dst.Y = h - (y0-src.Y)*sy - dst.H
-	sdl.RenderTextureRotated(renderer, tex, &part, &dst, 0, nil, sdl.FlipVertical)
+	renderTextureFlipped(renderer, tex, &part, dst)
 }
 
 // blankTexture is a white pixel, drawn stretched under a shader that
@@ -535,43 +552,47 @@ func (s *shaderService) blankTexture(renderer *sdl.Renderer) *sdl.Texture {
 	if s.blank != nil {
 		return s.blank
 	}
-	tex := sdl.CreateTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, 1, 1)
+	tex := createTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessStatic, 1, 1)
 	if tex == nil {
 		return nil
 	}
 	white := [4]uint8{255, 255, 255, 255}
-	sdl.UpdateTexture(tex, nil, unsafe.Pointer(&white[0]), 4)
-	sdl.SetTextureBlendMode(tex, sdl.BlendModeBlend)
+	updateTexture(tex, nil, white[:], 4)
+	setTextureBlendMode(tex, sdl.BlendModeBlend)
 	s.blank = tex
 	return tex
 }
+
+// blendModeCut multiplies what is there by the alpha of what is drawn.
+var blendModeCut = sync.OnceValue(func() sdl.BlendMode {
+	return sdlComposeCustomBlendMode(
+		sdl.BlendFactorZero, sdl.BlendFactorSrcAlpha, sdl.BlendOperationAdd,
+		sdl.BlendFactorZero, sdl.BlendFactorSrcAlpha, sdl.BlendOperationAdd)
+})
 
 // cutToShape draws cut, a shader drawn into a texture box's size, at box
 // in target, with what lies outside shape taken away. Drawn over a clear
 // texture, the shader is there premultiplied by its alpha; the shape's
 // mask then multiplies all four channels by its coverage.
 func (a *App) cutToShape(renderer *sdl.Renderer, cut, target *sdl.Texture, box sdl.Rect, shape boxShape) {
-	defer sdl.SetTextureBlendMode(cut, sdl.BlendModeBlend) // a backdrop again next time
+	defer setTextureBlendMode(cut, sdl.BlendModeBlend) // a backdrop again next time
 	m, ok := a.shapeMask(renderer, maskSpec{shape: shape, w: box.W, h: box.H})
 	if ok {
-		keep := sdlComposeCustomBlendMode(
-			sdl.BlendFactorZero, sdl.BlendFactorSrcAlpha, sdl.BlendOperationAdd,
-			sdl.BlendFactorZero, sdl.BlendFactorSrcAlpha, sdl.BlendOperationAdd)
-		if !sdl.SetTextureBlendMode(m.texture, keep) {
+		if !setTextureBlendMode(m.texture, blendModeCut()) {
 			ok = false
 		} else {
 			a.drawMask(renderer, maskSpec{shape: shape, w: box.W, h: box.H}, 0, 0, color.RGBA{R: 255, G: 255, B: 255, A: 255})
-			sdl.SetTextureBlendMode(m.texture, sdl.BlendModeBlend)
+			setTextureBlendMode(m.texture, sdl.BlendModeBlend)
 		}
 	}
-	sdl.SetRenderTarget(renderer, target)
+	setRenderTarget(renderer, target)
 	if !ok {
 		return // drawn uncut, the shader would cover what the shape leaves out
 	}
-	sdl.SetTextureBlendMode(cut, sdl.BlendModeBlendPremultiplied)
-	sdl.SetTextureAlphaMod(cut, 255)
+	setTextureBlendMode(cut, sdl.BlendModeBlendPremultiplied)
+	setTextureAlphaMod(cut, 255)
 	dst := sdl.FRect{X: float32(box.X), Y: float32(box.Y), W: float32(box.W), H: float32(box.H)}
-	sdl.RenderTexture(renderer, cut, nil, &dst)
+	renderTexture(renderer, cut, nil, &dst)
 }
 
 // backdrop is a texture w by h for a box's backdrop.
@@ -590,12 +611,12 @@ func (s *shaderService) backdrop(renderer *sdl.Renderer, w, h int32) *sdl.Textur
 			return b.texture
 		}
 	}
-	tex := sdl.CreateTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
+	tex := createTexture(renderer, sdl.PixelFormatRGBA32, sdl.TextureAccessTarget, w, h)
 	if tex == nil {
 		return nil
 	}
-	sdl.SetTextureBlendMode(tex, sdl.BlendModeBlend)
-	sdl.SetTextureScaleMode(tex, sdl.ScaleModeLinear)
+	setTextureBlendMode(tex, sdl.BlendModeBlend)
+	setTextureScaleMode(tex, sdl.ScaleModeLinear)
 	if s.backdrops == nil {
 		s.backdrops = map[[2]int32]*shaderBackdrop{}
 	}
@@ -774,15 +795,15 @@ func (s *shaderService) reset(renderer *sdl.Renderer) {
 // releaseTextures frees the frame's texture, the backdrops and the blank.
 func (s *shaderService) releaseTextures() {
 	if s.frame != nil {
-		sdl.DestroyTexture(s.frame)
+		destroyTexture(s.frame)
 		s.frame = nil
 	}
 	if s.blank != nil {
-		sdl.DestroyTexture(s.blank)
+		destroyTexture(s.blank)
 		s.blank = nil
 	}
 	for size, b := range s.backdrops {
-		sdl.DestroyTexture(b.texture)
+		destroyTexture(b.texture)
 		delete(s.backdrops, size)
 	}
 	s.needed = false

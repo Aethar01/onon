@@ -13,7 +13,7 @@ import (
 )
 
 // caretApp is an app showing pages, given each as its lines.
-func caretApp(t *testing.T, pages ...[]string) *App {
+func caretApp(t testing.TB, pages ...[]string) *App {
 	t.Helper()
 	app := tabsApp(t, testpdf.WritePages(t, pages...))
 	app.setKeyBindings(app.config.KeyBindings)
@@ -57,7 +57,7 @@ func TestSelectFromTheKeyboard(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			app := caretApp(t, page)
 			tokens(app, strings.Fields(tt.keys)...)
-			if got := strings.TrimSpace(app.selection.text); got != tt.want {
+			if got := strings.TrimSpace(app.selectedText()); got != tt.want {
 				t.Fatalf("%s selected %q, want %q", tt.keys, got, tt.want)
 			}
 		})
@@ -76,19 +76,19 @@ func TestCaretKeysAreBindings(t *testing.T) {
 		t.Fatalf("without the caret: caret %v, message %q", app.caret, app.message)
 	}
 	tokens(app, "v", "v", "2", "<C-Right>", "w")
-	if got := app.selection.text; got != "one two three" {
+	if got := app.selectedText(); got != "one two three" {
 		t.Fatalf("on other keys, next_word and word_end selected %q", got)
 	}
 	// b runs at once, though it also starts bf.
 	tokens(app, "z", "o", "W", "o", "b")
-	if got := app.selection.text; got != "two t" || len(app.sequence) != 0 {
+	if got := app.selectedText(); got != "two t" || len(app.sequence) != 0 {
 		t.Fatalf("after swap_ends selected %q, with %v pending", got, app.sequence)
 	}
 	if err := app.ExecuteAction("line_start"); err != nil {
 		t.Fatal(err)
 	}
 	tokens(app)
-	if got := app.selection.text; got != "one t" {
+	if got := app.selectedText(); got != "one t" {
 		t.Fatalf("run from Lua, line_start selected %q", got)
 	}
 }
@@ -117,7 +117,7 @@ func TestSharedKeysAreOnlyTheCaretsFromAKey(t *testing.T) {
 func TestCaretCrossesPages(t *testing.T) {
 	app := caretApp(t, []string{"first page"}, nil, []string{"third page"})
 	tokens(app, "v", "w", "v", "w", "e")
-	if got := app.selection.text; got != "page\nthird" {
+	if got := app.selectedText(); got != "page\nthird" {
 		t.Fatalf("selected %q across a page without text", got)
 	}
 	if app.caret.at.page != 2 || !app.posOnScreen(app.caret.at) {
@@ -137,7 +137,7 @@ func TestCaretKeepsItsColumn(t *testing.T) {
 		t.Fatalf("down a short line went to %q, want its last character", app.charAt(short).Rune)
 	}
 	tokens(app, "j")
-	if text := app.caretPage(0); text.chars[app.caret.at.char].Rune != 'l' || text.lineOf[app.caret.at.char] != 2 {
+	if text := app.caretPage(0); text.chars[app.caret.at.char].Rune != 'l' || text.lineOf(app.caret.at.char) != 2 {
 		t.Fatalf("on the line after the caret is at %+v, not in the column it started from", app.caret.at)
 	}
 	tokens(app, "k", "k")
@@ -159,14 +159,14 @@ func TestCaretStartsWhereTheOptionSays(t *testing.T) {
 		if !app.posOnScreen(app.caret.at) {
 			t.Fatalf("%s put the caret off screen, at %+v", start, app.caret.at)
 		}
-		return app.caretPage(0).lineOf[app.caret.at.char]
+		return app.caretPage(0).lineOf(app.caret.at.char)
 	}
 	if got := lineOf("top"); got != 0 {
 		t.Fatalf("top started on line %d", got)
 	}
 	x, y, _ := app.pageScreenOrigin(0)
 	bounds := func(line int) (minY, maxY float64) {
-		_, minY, _, maxY = app.quadScreenBounds(app.charAt(caretPos{0, app.caretPage(0).lines[line].first}).Quad, 0, x, y)
+		_, minY, _, maxY = app.quadScreenBounds(app.charAt(caretPos{0, app.caretPage(0).lines[line].first}).Quad(), 0, x, y)
 		return minY, maxY
 	}
 	middle := lineOf("middle")
@@ -176,7 +176,7 @@ func TestCaretStartsWhereTheOptionSays(t *testing.T) {
 	}
 
 	target := caretPos{0, app.caretPage(0).lines[3].first + 2}
-	minX, minY, maxX, maxY := app.quadScreenBounds(app.charAt(target).Quad, 0, x, y)
+	minX, minY, maxX, maxY := app.quadScreenBounds(app.charAt(target).Quad(), 0, x, y)
 	app.pointer = sdl.FPoint{X: float32(minX+maxX) / 2, Y: float32(minY+maxY) / 2}
 	if lineOf("pointer"); app.caret.at != target {
 		t.Fatalf("pointer started at %+v, want %+v", app.caret.at, target)
@@ -197,11 +197,11 @@ func TestCaretStartsAtTheSearchMatch(t *testing.T) {
 	app.search.matches = map[int][]mupdf.SearchHit{0: hits}
 	app.search.order = []searchHitRef{{0, 0}, {0, 1}}
 	tokens(app, "v", "v", "e")
-	if got := app.selection.text; got != "needle" {
+	if got := app.selectedText(); got != "needle" {
 		t.Fatalf("selected %q, want the match", got)
 	}
 	tokens(app, "n")
-	if got := app.selection.text; got != "needle hay\nmore hay\na n" {
+	if got := app.selectedText(); got != "needle hay\nmore hay\na n" {
 		t.Fatalf("the next match extended the selection to %q", got)
 	}
 }
@@ -233,8 +233,8 @@ func TestCaretEnds(t *testing.T) {
 	app := caretApp(t, []string{"some text"})
 	tokens(app, "v", "v", "e")
 	app.runAction("annotate")
-	if app.caret == nil || app.selection.text != "some" || app.activeModalUIView() == nil {
-		t.Fatalf("annotating: caret %v, selection %q; want the selection kept for the list", app.caret, app.selection.text)
+	if app.caret == nil || app.selectedText() != "some" || app.activeModalUIView() == nil {
+		t.Fatalf("annotating: caret %v, selection %q; want the selection kept for the list", app.caret, app.selectedText())
 	}
 }
 
@@ -245,10 +245,10 @@ func TestClosingStopsSelectingFirst(t *testing.T) {
 		at := app.caret.at
 		tokens(app, "<Esc>")
 		if app.caret == nil || app.caret.at != at || !app.selection.empty() {
-			t.Fatalf("%s: caret %+v, selection %q; want the caret left at %+v with nothing selected", key, app.caret, app.selection.text, at)
+			t.Fatalf("%s: caret %+v, selection %q; want the caret left at %+v with nothing selected", key, app.caret, app.selectedText(), at)
 		}
 		tokens(app, "v", "e")
-		if got := app.selection.text; got != "two" {
+		if got := app.selectedText(); got != "two" {
 			t.Fatalf("%s: selecting again from there took %q", key, got)
 		}
 	}
@@ -274,12 +274,24 @@ func TestThemeDrawsThePageCursor(t *testing.T) {
 	app.drawCaret(renderer)
 	at := app.caret.at
 	x, y, _ := app.pageScreenOrigin(at.page)
-	x0, y0, x1, y1 := app.quadScreenBounds(app.charAt(at).Quad, at.page, x, y)
+	x0, y0, x1, y1 := app.quadScreenBounds(app.charAt(at).Quad(), at.page, x, y)
 	got, err := readPixel(renderer, int32((x0+x1)/2), int32((y0+y1)/2))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := [3]uint8{255, 0, 0}; got != want {
 		t.Fatalf("cursor drawn in %v, want the theme's %v", got, want)
+	}
+}
+
+func TestCaretKeepsTheTextOfPagesNearby(t *testing.T) {
+	c := &caret{pages: map[int]*caretPage{}, lastPage: 30}
+	for page := range 40 {
+		c.pages[page] = &caretPage{chars: make([]mupdf.Character, 1)}
+	}
+	c.pages[99] = &caretPage{} // without text
+	c.dropFarPages()
+	if len(c.pages) != maxCaretPages+1 || c.pages[30] == nil || c.pages[23] == nil || c.pages[37] == nil || c.pages[0] != nil {
+		t.Fatalf("kept %d pages", len(c.pages))
 	}
 }
