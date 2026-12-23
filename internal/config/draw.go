@@ -213,14 +213,17 @@ type drawCache struct {
 	// args are the arguments of the draw functions running and, past them,
 	// of those that ran: a draw run from another, as a row's is from a
 	// view's canvas:default(), has its own, so as not to change its caller's.
-	args    []drawArgs
-	depth   int      // the draw functions running
-	rect    []PathOp // canvas:rect's path
-	dir     string   // where image paths not absolute are from
-	colors  map[string]Color
-	paths   map[string][]PathOp
-	motions map[string]Animation
-	numbers luaNumbers
+	args  []drawArgs
+	depth int      // the draw functions running
+	rect  []PathOp // canvas:rect's path
+	// configPath is the configuration file, which image paths not absolute
+	// are from the directory of, and images those paths in full.
+	configPath string
+	images     map[string]string
+	colors     map[string]Color
+	paths      map[string][]PathOp
+	motions    map[string]Animation
+	numbers    luaNumbers
 	// elements are the names of the elements drawn.
 	elements [len(elementSpecs)]lua.LValue
 }
@@ -328,9 +331,8 @@ func (r *Runtime) runDraw(fn *lua.LFunction, canvas Canvas, state DrawState, nre
 	}
 	args := r.draw.args[r.draw.depth]
 	ud, box, st := args.canvas, args.box, args.state
-	r.draw.dir = ""
-	if r.cfg.ConfigPath != "" {
-		r.draw.dir = filepath.Dir(r.cfg.ConfigPath)
+	if r.draw.configPath != r.cfg.ConfigPath {
+		r.draw.configPath, r.draw.images = r.cfg.ConfigPath, nil
 	}
 	r.draw.depth++
 	ud.Value = canvas
@@ -384,10 +386,18 @@ func (r *Runtime) RunEasing(fn *lua.LFunction, p float64) (float64, error) {
 // imagePath is path as an image is read from: one not absolute from the
 // configuration's directory.
 func (c *drawCache) imagePath(path string) string {
-	if !filepath.IsAbs(path) && c.dir != "" {
-		return filepath.Join(c.dir, path)
+	if c.configPath == "" || filepath.IsAbs(path) {
+		return path
 	}
-	return path
+	full, ok := c.images[path]
+	if !ok {
+		full = filepath.Join(filepath.Dir(c.configPath), path)
+		if c.images == nil || len(c.images) >= maxDrawCacheEntries {
+			c.images = map[string]string{}
+		}
+		c.images[path] = full
+	}
+	return full
 }
 
 // textOptionKeys are the fields a table of text options has, which tell
