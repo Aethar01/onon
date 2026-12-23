@@ -385,6 +385,9 @@ func measureText(face font.Face, s string) int {
 	return d.MeasureString(s).Ceil()
 }
 
+// textPixels is what textTexture draws in, kept for the next text.
+var textPixels []byte
+
 // textTexture draws s in white, to be tinted as it is drawn.
 func textTexture(renderer *sdl.Renderer, face font.Face, s string) (*sdl.Texture, int, int, int, error) {
 	width := measureText(face, s)
@@ -397,7 +400,12 @@ func textTexture(renderer *sdl.Renderer, face font.Face, s string) (*sdl.Texture
 	if height <= 0 {
 		height = 1
 	}
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	if need := 4 * width * height; cap(textPixels) < need {
+		textPixels = make([]byte, need)
+	} else {
+		clear(textPixels[:need])
+	}
+	img := &image.RGBA{Pix: textPixels[:4*width*height], Stride: 4 * width, Rect: image.Rect(0, 0, width, height)}
 	d := &font.Drawer{
 		Dst:  img,
 		Src:  image.White,

@@ -262,12 +262,12 @@ func (a *App) eventWaitTimeoutMS() int {
 		return max(1, int((left+time.Millisecond-1)/time.Millisecond))
 	}
 	// Wake for the earliest pending deadline.
-	deadlines := []time.Time{a.captureDeadline(), a.previewDeadline(), a.notePreviewDeadline(), a.renderScaleReadyAt, a.shaderDeadline(), a.trimCachesAt}
+	deadlines := [...]time.Time{a.captureDeadline(), a.previewDeadline(), a.notePreviewDeadline(), a.renderScaleReadyAt, a.shaderDeadline(), a.trimCachesAt, {}, {}}
 	if wait := a.titleBarWaitTimeout(); wait > 0 {
-		deadlines = append(deadlines, time.Now().Add(wait))
+		deadlines[6] = time.Now().Add(wait)
 	}
 	if len(a.sequence) > 0 {
-		deadlines = append(deadlines, a.sequenceAt.Add(time.Duration(a.config.SequenceTimeoutMS)*time.Millisecond))
+		deadlines[7] = a.sequenceAt.Add(time.Duration(a.config.SequenceTimeoutMS) * time.Millisecond)
 	}
 	var deadline time.Time
 	for _, d := range deadlines {

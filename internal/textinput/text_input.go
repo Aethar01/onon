@@ -276,11 +276,13 @@ func SplitAtRune(s string, pos int) (string, string) {
 	if pos <= 0 {
 		return "", s
 	}
-	runes := []rune(s)
-	if pos >= len(runes) {
-		return s, ""
+	for at := range s {
+		if pos == 0 {
+			return s[:at], s[at:]
+		}
+		pos--
 	}
-	return string(runes[:pos]), string(runes[pos:])
+	return s, ""
 }
 
 func lastRune(s string) (rune, int) {

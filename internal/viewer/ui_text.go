@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"onon/internal/config"
+	"onon/internal/textinput"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
 	"golang.org/x/image/font"
@@ -156,7 +157,7 @@ func (l *textLayout) line(index int) int {
 func (l *textLayout) at(index int) (x, y float32) {
 	i := l.line(index)
 	ln := l.lines[i]
-	before, _ := splitAtRune(ln.text, index-ln.start)
+	before, _ := textinput.SplitAtRune(ln.text, index-ln.start)
 	return l.x + float32(measureText(l.face, before)), l.y + float32(i*l.lineHeight)
 }
 
@@ -234,7 +235,7 @@ func (a *App) compose(input *textInput, display string) (string, int, int) {
 	if a.composition == "" || a.editingInput() != input {
 		return display, 0, 0
 	}
-	left, right := splitAtRune(display, input.Cursor)
+	left, right := textinput.SplitAtRune(display, input.Cursor)
 	return left + a.composition + right, input.Cursor, utf8.RuneCountInString(a.composition)
 }
 
