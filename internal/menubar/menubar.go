@@ -166,17 +166,18 @@ func Menus() []Menu {
 // action alone: the item's Key while it is bound, else one with all of
 // prefer's modifiers if there is one, as a system shows its own shortcuts
 // with, then the one with the fewest modifiers. Sequences of more than one
-// key cannot be shown, nor those for one mode alone.
+// key cannot be shown.
 func Shortcut(bindings map[string]string, item Item, prefer keys.Mod) (keys.Key, bool) {
-	if seq, err := keys.ParseSequence(item.Key); err == nil && len(seq) == 1 && bindings[item.Key] == item.Action {
+	if seq, err := keys.ParseSequence(item.Key); err == nil && len(seq) == 1 && boundInAnyMode(bindings, item.Key, item.Action) {
 		return seq[0], true
 	}
 	var candidates []keys.Key
 	for binding, bound := range bindings {
-		if mode, _ := keys.SplitBinding(binding); mode != "" || bound != item.Action {
+		if bound != item.Action {
 			continue
 		}
-		if seq, err := keys.ParseSequence(binding); err == nil && len(seq) == 1 {
+		_, sequence := keys.SplitBinding(binding)
+		if seq, err := keys.ParseSequence(sequence); err == nil && len(seq) == 1 {
 			candidates = append(candidates, seq[0])
 		}
 	}
@@ -200,6 +201,16 @@ func Shortcut(bindings map[string]string, item Item, prefer keys.Mod) (keys.Key,
 		}
 		return strings.Compare(x.String(), y.String())
 	}), true
+}
+
+// boundInAnyMode reports whether key runs action in some mode.
+func boundInAnyMode(bindings map[string]string, key, action string) bool {
+	for _, mode := range append([]string{""}, keys.Modes...) {
+		if bindings[keys.BindingName(mode, key)] == action {
+			return true
+		}
+	}
+	return false
 }
 
 func modCount(m keys.Mod) int {

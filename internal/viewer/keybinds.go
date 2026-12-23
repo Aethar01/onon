@@ -13,14 +13,17 @@ import (
 	"onon/internal/keys"
 )
 
-const addKeyLabel = "Add a key…"
-
-// addKeyModeLabel is the button for a key for one mode alone, offered for the
-// actions that come with one.
-func addKeyModeLabel(mode string) string { return "Add a key for " + mode + " mode…" }
+// addKeyLabel is the button for a new key, for the mode an action is of if it
+// does nothing in the others.
+func addKeyLabel(mode string) string {
+	if mode == "" {
+		return "Add a key…"
+	}
+	return "Add a key for " + mode + " mode…"
+}
 
 // The keybind menu lists every action with the keys bound to it. Choosing
-// one opens its keys beside it, under a button or two for a new one:
+// one opens its keys beside it, under a button for a new one:
 // choosing a key captures the keys to bind in its place, and the button
 // the keys of a new binding.
 type keybindMenuState struct {
@@ -28,7 +31,7 @@ type keybindMenuState struct {
 	keysView *uiView // the keys of action, over view
 	action   string
 	actions  []string // view's rows, in order
-	keys     []string // action's keys, by name, keysView's rows after its buttons
+	keys     []string // action's keys, by name, keysView's rows after its button
 	// captured holds the keys pressed so far while capturing; they are
 	// bound as one chord once no key follows within sequence_timeout_ms.
 	capturing  bool
@@ -152,7 +155,7 @@ func (a *App) chooseKeybindRow(row uiRow) {
 }
 
 // selectedKey is the key of the selected row of the action's keys, if it
-// is one and not a button.
+// is one and not the button.
 func (a *App) selectedKey() (string, bool) {
 	m := &a.keybindMenu
 	if m.keysView == nil {
@@ -203,27 +206,17 @@ func (a *App) refreshKeybindRows() {
 	}
 	if m.keysView != nil {
 		m.keys = bound[m.action]
-		rows := []uiRow{{text: addKeyLabel, button: true}}
-		for _, mode := range keys.Modes {
-			if actions.HasKeysFor(m.action, mode) {
-				rows = append(rows, uiRow{text: addKeyModeLabel(mode), value: mode, button: true})
-			}
-		}
-		for _, name := range m.keys {
-			rows = append(rows, uiRow{text: keys.BindingLabel(name), value: name, hint: "Enter rebind, Del remove"})
-		}
-		for i := range rows {
-			rows[i].index = i
+		mode := actions.ModeOf(m.action)
+		rows := []uiRow{{index: 0, text: addKeyLabel(mode), value: mode, button: true}}
+		for i, name := range m.keys {
+			rows = append(rows, uiRow{index: i + 1, text: keys.BindingLabel(name), value: name, hint: "Enter rebind, Del remove"})
 		}
 		if m.capturing {
 			// The row being bound says so.
-			i := slices.IndexFunc(rows, func(r uiRow) bool {
-				if m.captureKey != "" {
-					return !r.button && r.value == m.captureKey
-				}
-				return r.button && r.value == m.captureMode
-			})
-			i = max(i, 0)
+			i := 0
+			if m.captureKey != "" {
+				i = slices.Index(m.keys, m.captureKey) + 1
+			}
 			rows[i].secondary = "press keys, Esc cancels"
 			if len(m.captured) > 0 {
 				rows[i].secondary = strings.Join(m.captured, " ") + " …"

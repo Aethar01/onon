@@ -129,6 +129,9 @@ onon.bind("<c-e>", onon.edit_in_editor, { mode = "i" })
 onon.bind("<C-e>", onon.quit)
 onon.unbind("<C-g>", { mode = "insert" })
 onon.unbind("0")
+onon.bind("m", onon.word_end)
+onon.bind("w", onon.fit_width)
+onon.bind("0", onon.fit_page)
 onon.bind("t", onon.next_word, { mode = { "n", "visual" } })
 `
 	if err := os.WriteFile(filepath.Join(dir, "config.lua"), []byte(config), 0o644); err != nil {
@@ -138,7 +141,8 @@ onon.bind("t", onon.next_word, { mode = { "n", "visual" } })
 	want := map[string]string{
 		"insert <C-e>": "edit_in_editor", "<C-e>": "quit",
 		"insert <C-g>": "", "<C-g>": "goto_page_prompt",
-		"0": "", "visual 0": "line_start",
+		"0": "fit_page", "visual 0": "",
+		"m": "toggle_render_mode", "visual m": "word_end", "w": "fit_width", "visual w": "next_word",
 		"t": "", "normal t": "next_word", "visual t": "next_word", "insert t": "",
 	}
 	for name, action := range want {

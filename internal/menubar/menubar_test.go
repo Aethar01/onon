@@ -30,6 +30,8 @@ func TestShortcut(t *testing.T) {
 		"<C-g>":   "goto_page_prompt",
 		"<D-q>":   "quit",
 		"<D-w>":   "quit",
+
+		"insert <D-v>": "paste",
 	}
 	tests := []struct {
 		item   Item
@@ -42,6 +44,8 @@ func TestShortcut(t *testing.T) {
 		{item: Item{Action: "goto_page_prompt"}, prefer: keys.Cmd, want: "<C-g>", ok: true},
 		{item: Item{Action: "first_page"}, prefer: keys.Cmd},
 		{item: Item{Action: "save"}, prefer: keys.Cmd},
+		{item: Item{Action: "paste"}, prefer: keys.Cmd, want: "<D-v>", ok: true},
+		{item: Item{Action: "paste", Key: "<D-v>"}, prefer: keys.Cmd, want: "<D-v>", ok: true},
 		{item: Item{Action: "quit", Key: "<D-w>"}, prefer: keys.Cmd, want: "<D-w>", ok: true},
 		{item: Item{Action: "quit", Key: "<D-q>"}, prefer: keys.Cmd, want: "<D-q>", ok: true},
 		{item: Item{Action: "zoom_in", Key: "<D-w>"}, prefer: keys.Cmd, want: "<D-=>", ok: true},

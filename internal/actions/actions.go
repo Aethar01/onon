@@ -6,8 +6,9 @@ type Action struct {
 	Name      string
 	Countable bool
 	Keys      []string
-	// Modes are its keys for one mode alone, by its name in the keys package.
-	Modes map[string][]string
+	// Mode is the one its keys are for, of the keys package's, for an action
+	// that does nothing in the others, and "" for every one.
+	Mode string
 }
 
 var registry = []Action{
@@ -40,9 +41,9 @@ var registry = []Action{
 	{Name: "outline", Keys: []string{"o"}},
 	{Name: "overview", Keys: []string{"O"}},
 	{Name: "confirm", Keys: []string{"<CR>"}},
-	{Name: "new_line", Keys: []string{"<S-CR>"}},
-	{Name: "expand_prompt"},
-	{Name: "edit_in_editor", Modes: map[string][]string{keys.Insert: {"<C-g>"}}},
+	{Name: "new_line", Mode: keys.Insert, Keys: []string{"<S-CR>"}},
+	{Name: "expand_prompt", Mode: keys.Insert},
+	{Name: "edit_in_editor", Mode: keys.Insert, Keys: []string{"<C-g>"}},
 	{Name: "zoom_in", Countable: true, Keys: []string{"+", "="}},
 	{Name: "zoom_out", Countable: true, Keys: []string{"-"}},
 	{Name: "reset_zoom", Keys: []string{"0"}},
@@ -59,15 +60,15 @@ var registry = []Action{
 	{Name: "clear_search"},
 	{Name: "select_text", Keys: []string{"v"}},
 	{Name: "select_lines", Keys: []string{"V"}},
-	{Name: "select_block", Modes: map[string][]string{keys.Visual: {"<C-v>"}}},
-	{Name: "next_word", Countable: true, Keys: []string{"w"}},
-	{Name: "prev_word", Countable: true, Keys: []string{"b"}},
-	{Name: "word_end", Countable: true, Keys: []string{"e"}},
-	{Name: "line_start", Keys: []string{"^"}, Modes: map[string][]string{keys.Visual: {"0"}}},
-	{Name: "line_end", Keys: []string{"$"}},
-	{Name: "next_paragraph", Countable: true, Keys: []string{"}"}},
-	{Name: "prev_paragraph", Countable: true, Keys: []string{"{"}},
-	{Name: "swap_ends", Modes: map[string][]string{keys.Visual: {"o"}}},
+	{Name: "select_block", Mode: keys.Visual, Keys: []string{"<C-v>"}},
+	{Name: "next_word", Mode: keys.Visual, Countable: true, Keys: []string{"w"}},
+	{Name: "prev_word", Mode: keys.Visual, Countable: true, Keys: []string{"b"}},
+	{Name: "word_end", Mode: keys.Visual, Countable: true, Keys: []string{"e"}},
+	{Name: "line_start", Mode: keys.Visual, Keys: []string{"^", "0"}},
+	{Name: "line_end", Mode: keys.Visual, Keys: []string{"$"}},
+	{Name: "next_paragraph", Mode: keys.Visual, Countable: true, Keys: []string{"}"}},
+	{Name: "prev_paragraph", Mode: keys.Visual, Countable: true, Keys: []string{"{"}},
+	{Name: "swap_ends", Mode: keys.Visual, Keys: []string{"o"}},
 	{Name: "highlight_selection", Keys: []string{"H"}},
 	{Name: "annotate", Keys: []string{"i"}},
 	{Name: "add_note", Keys: []string{"gn"}},
@@ -78,12 +79,12 @@ var registry = []Action{
 	{Name: "redo", Countable: true, Keys: []string{"U"}},
 	{Name: "delete_annotation", Keys: []string{"x"}},
 	{Name: "search_matches", Keys: []string{"gm"}},
-	{Name: "show_completion", Keys: []string{"<Tab>"}},
-	{Name: "next_completion"},
-	{Name: "prev_completion", Keys: []string{"<S-Tab>"}},
+	{Name: "show_completion", Mode: keys.Insert, Keys: []string{"<Tab>"}},
+	{Name: "next_completion", Mode: keys.Insert},
+	{Name: "prev_completion", Mode: keys.Insert, Keys: []string{"<S-Tab>"}},
 	{Name: "copy", Keys: []string{"y", "<C-c>"}},
-	{Name: "cut", Keys: []string{"<C-x>"}},
-	{Name: "paste", Keys: []string{"<C-v>"}},
+	{Name: "cut", Mode: keys.Insert, Keys: []string{"<C-x>"}},
+	{Name: "paste", Mode: keys.Insert, Keys: []string{"<C-v>"}},
 	{Name: "close", Keys: []string{"<Esc>"}},
 	{Name: "jump_forward", Countable: true, Keys: []string{"<C-i>"}},
 	{Name: "jump_backward", Countable: true, Keys: []string{"<C-o>"}},
@@ -137,7 +138,5 @@ func IsCountable(name string) bool {
 	return ok && action.Countable
 }
 
-// HasKeysFor reports whether the action name comes with keys for mode alone.
-func HasKeysFor(name, mode string) bool {
-	return len(byName[name].Modes[mode]) > 0
-}
+// ModeOf is the mode the keys of the action name are for, or "" for every one.
+func ModeOf(name string) string { return byName[name].Mode }
