@@ -4,6 +4,7 @@ import (
 	"math"
 	"unicode"
 
+	"onon/internal/config"
 	"onon/internal/mupdf"
 
 	"github.com/jupiterrider/purego-sdl3/sdl"
@@ -702,9 +703,8 @@ func (a *App) drawCaret(renderer *sdl.Renderer) {
 		return
 	}
 	minX, minY, maxX, maxY := a.quadScreenBounds(a.charAt(at).Quad, at.page, x, y)
-	clr := rgb(a.palette().Accent)
-	clr.A = 0xa0
+	st := a.style(config.ElementPageCursor)
 	// A space can be thin, and some fonts give characters no width at all.
 	width := max(maxX-minX, float64(a.px(3)))
-	_ = a.fillRect(renderer, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(width), H: float32(maxY - minY)}, clr)
+	a.drawBox(renderer, &st, sdl.FRect{X: float32(minX), Y: float32(minY), W: float32(width), H: float32(maxY - minY)})
 }
