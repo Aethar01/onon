@@ -65,7 +65,7 @@ func installable() error {
 
 // stage copies the app out of the disk image at file, and checks that it is
 // a whole onon that this Mac can run.
-func stage(ctx context.Context, file, version string) (_ staging, err error) {
+func stage(ctx context.Context, file, _, version string) (_ staging, err error) {
 	app, err := runningApp()
 	if err != nil {
 		return staging{}, err

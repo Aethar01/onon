@@ -2,8 +2,10 @@ package update
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,9 +27,10 @@ const setupCancelled = 2
 
 // staging is the new version's installer.
 type staging struct {
-	setup string
-	dir   string // where onon is installed
-	scope string // the installer's flag for whom it is installed for
+	setup  string
+	digest string // the installer's, as GitHub gives it
+	dir    string // where onon is installed
+	scope  string // the installer's flag for whom it is installed for
 }
 
 func assetName(version string) string { return "onon-" + version + "-windows-amd64-installer.exe" }
@@ -69,9 +72,30 @@ func installable() error {
 	return err
 }
 
-func stage(_ context.Context, file, _ string) (staging, error) {
+func stage(_ context.Context, file, digest, _ string) (staging, error) {
 	dir, scope, err := installed()
-	return staging{setup: file, dir: dir, scope: scope}, err
+	return staging{setup: file, digest: digest, dir: dir, scope: scope}, err
+}
+
+// lock opens the installer so that nothing can change it until it is
+// closed, and checks that nothing has since it was downloaded: it may have
+// waited a while, and is about to be run as an administrator.
+func (s staging) lock() (*os.File, error) {
+	handle, err := windows.CreateFile(windows.StringToUTF16Ptr(s.setup), windows.GENERIC_READ,
+		windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(handle), s.setup)
+	sum := sha256.New()
+	if _, err = io.Copy(sum, file); err == nil {
+		err = checkSum(sum, s.digest, filepath.Base(s.setup))
+	}
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+	return file, nil
 }
 
 // Install runs the installer, and returns once it waits for this process to
@@ -83,6 +107,11 @@ func stage(_ context.Context, file, _ string) (staging, error) {
 // as long as the process that made them: onon's own, which the installer is
 // given as /WAITFOR, and that with -ready after it, the installer's.
 func (s staging) Install(ctx context.Context) error {
+	file, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer file.Close()
 	name := "onon-update-" + strconv.Itoa(os.Getpid())
 	mutex, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(name))
 	if err != nil {

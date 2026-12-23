@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"os"
@@ -80,7 +81,7 @@ func Prepare(ctx context.Context, progress func(version string, percent int)) (*
 		err := download(ctx, a, file, func(percent int) { progress(latest.TagName, percent) })
 		if err == nil {
 			var staged staging
-			if staged, err = stage(ctx, file, latest.TagName); err == nil {
+			if staged, err = stage(ctx, file, a.Digest, latest.TagName); err == nil {
 				return &Staged{Version: latest.TagName, staging: staged}, nil
 			}
 		}
@@ -97,8 +98,7 @@ func CleanUp() error { return os.RemoveAll(downloadDir()) }
 
 // download writes a to file, failing unless it is what GitHub says it is.
 func download(ctx context.Context, a asset, file string, progress func(percent int)) error {
-	want, ok := strings.CutPrefix(a.Digest, "sha256:")
-	if !ok || a.Size <= 0 {
+	if !strings.HasPrefix(a.Digest, "sha256:") || a.Size <= 0 {
 		return fmt.Errorf("%s has no checksum to check it with", a.Name)
 	}
 	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
@@ -126,8 +126,13 @@ func download(ctx context.Context, a asset, file string, progress func(percent i
 	if err := errors.Join(err, out.Close()); err != nil {
 		return err
 	}
-	if got := hex.EncodeToString(sum.Sum(nil)); !strings.EqualFold(got, want) {
-		return fmt.Errorf("%s does not match its checksum", a.Name)
+	return checkSum(sum, a.Digest, a.Name)
+}
+
+// checkSum fails unless sum, of the file name, is digest.
+func checkSum(sum hash.Hash, digest, name string) error {
+	if got := "sha256:" + hex.EncodeToString(sum.Sum(nil)); !strings.EqualFold(got, digest) {
+		return fmt.Errorf("%s does not match its checksum", name)
 	}
 	return nil
 }
