@@ -160,12 +160,16 @@ func (s staging) staged() string { return filepath.Join(s.dir, "onon.app") }
 // once this process has quit, which it should then do.
 func (s staging) Install(context.Context) error {
 	defer s.Discard()
-	old := filepath.Join(s.dir, "old.app")
-	if err := os.Rename(s.app, old); err != nil {
-		return err
-	}
-	if err := os.Rename(s.staged(), s.app); err != nil {
-		return errors.Join(err, os.Rename(old, s.app))
+	// Swapped at once, so that there is an app whatever happens, or on a
+	// file system that cannot, one after the other.
+	if err := unix.RenamexNp(s.staged(), s.app, unix.RENAME_SWAP); err != nil {
+		old := filepath.Join(s.dir, "old.app")
+		if err := os.Rename(s.app, old); err != nil {
+			return err
+		}
+		if err := os.Rename(s.staged(), s.app); err != nil {
+			return errors.Join(err, os.Rename(old, s.app))
+		}
 	}
 	if err := restart(s.app); err != nil {
 		return fmt.Errorf("onon is updated, but could not restart: %w", err)
@@ -186,7 +190,7 @@ var restart = func(app string) error {
 	return cmd.Process.Release()
 }
 
-// Discard removes the new app, unless it has been installed.
+// Discard removes the new app, or once that is installed, the old one.
 func (s staging) Discard() { os.RemoveAll(s.dir) }
 
 // run runs a system tool and returns what it wrote, or as an error what it
