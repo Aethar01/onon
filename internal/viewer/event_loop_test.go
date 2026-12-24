@@ -377,3 +377,22 @@ func TestWindowSizeIsKeptInPixels(t *testing.T) {
 		t.Fatalf("a resize in pixels made the window %dx%d, not 2200x1800", app.winW, app.winH)
 	}
 }
+
+func TestPreferWaylandGPUMailbox(t *testing.T) {
+	tests := []struct {
+		video, renderer string
+		want            bool
+	}{
+		{"wayland", "gpu", true},
+		{"wayland", "opengl", false},
+		{"wayland", "vulkan", false},
+		{"x11", "gpu", false},
+		{"cocoa", "gpu", false},
+		{"windows", "gpu", false},
+	}
+	for _, tt := range tests {
+		if got := preferWaylandGPUMailbox(tt.video, tt.renderer); got != tt.want {
+			t.Errorf("preferWaylandGPUMailbox(%q, %q) = %v, want %v", tt.video, tt.renderer, got, tt.want)
+		}
+	}
+}

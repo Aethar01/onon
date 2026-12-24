@@ -82,9 +82,7 @@ func (a *App) openWindow() error {
 	platform.ConfigureTabbing(window, a.nativeTabbing)
 	// Frames are presented in step with the display, so animations move
 	// once per refresh rather than when a timer happens to fire.
-	if !sdl.SetRenderVSync(renderer, 1) {
-		a.logf("vsync unavailable: %s", sdl.GetError())
-	}
+	a.configureRendererVSync(window, renderer)
 	a.logf("created SDL window 1400x900 renderer=%s", sdl.GetRendererName(renderer))
 	a.window = window
 	a.renderer = renderer
@@ -216,6 +214,30 @@ func createRenderer(window *sdl.Window, name string, shaders bool) (*sdl.Rendere
 		return nil, ""
 	}
 	return renderer, fmt.Sprintf("renderer %q unavailable (%s); using %s", name, reason, sdl.GetRendererName(renderer))
+}
+
+// configureRendererVSync synchronizes presentation with the display. On
+// Wayland, SDL's GPU renderer uses Vulkan FIFO for vsync, which can stall on
+// swapchain acquisition under compositors such as Hyprland; mailbox stays
+// tear-free without blocking on the present queue.
+func (a *App) configureRendererVSync(window *sdl.Window, renderer *sdl.Renderer) {
+	if preferWaylandGPUMailbox(sdl.GetCurrentVideoDriver(), sdl.GetRendererName(renderer)) {
+		if device := sdl.GetGPURendererDevice(renderer); device != nil &&
+			sdl.WindowSupportsGPUPresentMode(device, window, sdl.GPUPresentModeMailbox) {
+			if sdl.SetGPUSwapchainParameters(device, window, sdl.GPUSwapchainCompositionSDR, sdl.GPUPresentModeMailbox) {
+				a.logf("gpu swapchain present mode=mailbox")
+				return
+			}
+			a.logf("gpu mailbox swapchain unavailable: %s", sdl.GetError())
+		}
+	}
+	if !sdl.SetRenderVSync(renderer, 1) {
+		a.logf("vsync unavailable: %s", sdl.GetError())
+	}
+}
+
+func preferWaylandGPUMailbox(videoDriver, rendererName string) bool {
+	return videoDriver == "wayland" && rendererName == "gpu"
 }
 
 func (a *App) openInitialDocument() error {
